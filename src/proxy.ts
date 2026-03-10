@@ -1,15 +1,4 @@
-import { NextResponse, type NextRequest } from 'next/server'
-
-export async function proxy(request: NextRequest) {
-  return NextResponse.next()
-}
-
-export const config = {
-  matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
-}
-
-
-/*import { createServerClient } from '@supabase/ssr'
+import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
 export async function proxy(request: NextRequest) {
@@ -33,18 +22,19 @@ export async function proxy(request: NextRequest) {
   )
 
   const { data: { user } } = await supabase.auth.getUser()
-
   const { pathname } = request.nextUrl
 
-  // Public routes — always accessible
-  const publicRoutes = ['/login', '/auth/callback', '/api/health']
-  const isPublic = publicRoutes.some(r => pathname.startsWith(r))
-  const isWebhook = pathname.startsWith('/api/webhooks')
-  const isPublish = pathname.startsWith('/api/publish')
+  // Always allow these routes
+  const isPublic =
+    pathname.startsWith('/login') ||
+    pathname.startsWith('/auth') ||
+    pathname.startsWith('/api/health') ||
+    pathname.startsWith('/api/webhooks') ||
+    pathname.startsWith('/api/publish') ||
+    pathname.startsWith('/_next') ||
+    pathname === '/'
 
-  if (isPublic || isWebhook || isPublish) {
-    return supabaseResponse
-  }
+  if (isPublic) return supabaseResponse
 
   // Not logged in — redirect to login
   if (!user) {
@@ -56,4 +46,4 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   matcher: ['/((?!_next/static|_next/image|favicon.ico).*)'],
-}*/
+}
