@@ -8,7 +8,6 @@ export async function proxy(request: NextRequest) {
   if (
     pathname === '/' ||
     pathname === '/login' ||
-    pathname === '/dashboard' ||
     pathname.startsWith('/auth') ||
     pathname.startsWith('/api') ||
     pathname.startsWith('/_next')
