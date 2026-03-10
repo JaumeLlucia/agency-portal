@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
-import { createHmac, timingSafeEqual } from 'crypto'
+import { timingSafeEqual } from 'crypto'
 
 async function getSupabase() {
   const cookieStore = await cookies()
@@ -37,9 +37,12 @@ export async function POST(req: NextRequest) {
 
   const body = await req.json()
   const client_id = String(body.client_id || '').trim().slice(0, 36)
-  const month     = String(body.month || '').trim().slice(0, 7) // YYYY-MM
-  const themes    = Array.isArray(body.themes) ? body.themes.slice(0, 20) : []
-  const notes     = String(body.notes || '').trim().slice(0, 1000) || null
+  const rawMonth = String(body.month || '').trim()
+  const month = rawMonth
+    ? new Date(rawMonth).toISOString().slice(0, 10)
+    : new Date().toISOString().slice(0, 10)
+  const themes = Array.isArray(body.themes) ? body.themes.slice(0, 20) : []
+  const notes = String(body.notes || '').trim().slice(0, 1000) || null
 
   if (!client_id || !month) {
     return NextResponse.json({ error: 'client_id and month are required' }, { status: 400 })
