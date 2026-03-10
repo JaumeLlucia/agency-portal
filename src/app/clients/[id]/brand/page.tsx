@@ -1,108 +1,82 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useRouter, useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 
-const PLATFORMS = ['instagram', 'linkedin', 'facebook', 'tiktok', 'twitter']
-
-const VOICE_OPTIONS = [
-  'Professional', 'Friendly', 'Playful', 'Authoritative', 'Inspirational',
-  'Educational', 'Conversational', 'Luxurious', 'Minimalist', 'Bold',
-  'Empathetic', 'Humorous', 'Direct', 'Warm', 'Innovative',
-]
-
-const PILLAR_OPTIONS = [
-  'Education', 'Behind the scenes', 'Promotions & offers', 'Customer stories',
-  'Product showcase', 'Team & culture', 'Industry news', 'Tips & tricks',
-  'Community', 'Events',
-]
-
-const CTA_OPTIONS = [
-  'DM us', 'Link in bio', 'Book a call', 'Visit our website',
-  'Call us', 'Comment below', 'Tag a friend', 'Save this post',
-]
+const VOICE_OPTIONS = ['Professional', 'Friendly', 'Bold', 'Warm', 'Playful', 'Authoritative', 'Inspiring', 'Minimalist']
+const VISUAL_STYLES = ['Clean & minimal', 'Bold & vibrant', 'Dark & moody', 'Natural & warm', 'Corporate & polished', 'Artistic & creative']
 
 export default function BrandProfilePage() {
-  const router = useRouter()
   const params = useParams()
-  const clientId = params.id as string
+  const router = useRouter()
+  const id = params.id as string
 
-  const [loading, setLoading] = useState(false)
+  const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState(false)
-  const [clientName, setClientName] = useState('')
+  const [client, setClient] = useState<any>(null)
 
   const [form, setForm] = useState({
     tagline: '',
+    mission: '',
     target_audience: '',
-    voice_adjectives: [] as string[],
+    brand_voice: [] as string[],
     words_to_avoid: '',
-    forbidden_topics: '',
+    content_pillars: '',
+    visual_style: '',
     primary_color: '#000000',
     secondary_color: '#ffffff',
-    accent_color: '#cccccc',
-    visual_style: '',
-    content_pillars: [] as string[],
-    cta_preferences: [] as string[],
-    competitor_handles: '',
-    platforms: [] as { platform: string; handle: string; posts_per_week: number }[],
+    font_preference: '',
+    cta_preferences: '',
+    competitors: '',
+    forbidden_topics: '',
+    platform_notes: '',
+    learned_preferences: '',
   })
 
   useEffect(() => {
     async function load() {
-      setLoading(true)
-      const res = await fetch(`/api/clients/${clientId}/brand`)
-      const data = await res.json()
-      if (data.client) setClientName(data.client.name)
-      if (data.brand) {
-        setForm({
-          tagline: data.brand.tagline || '',
-          target_audience: data.brand.target_audience || '',
-          voice_adjectives: data.brand.voice_adjectives || [],
-          words_to_avoid: (data.brand.words_to_avoid || []).join(', '),
-          forbidden_topics: (data.brand.forbidden_topics || []).join(', '),
-          primary_color: data.brand.primary_color || '#000000',
-          secondary_color: data.brand.secondary_color || '#ffffff',
-          accent_color: data.brand.accent_color || '#cccccc',
-          visual_style: data.brand.visual_style || '',
-          content_pillars: data.brand.content_pillars || [],
-          cta_preferences: data.brand.cta_preferences || [],
-          competitor_handles: (data.brand.competitor_handles || []).join(', '),
-          platforms: data.brand.platforms || [],
-        })
+      const [clientRes, brandRes] = await Promise.all([
+        fetch(`/api/clients/${id}`),
+        fetch(`/api/clients/${id}/brand`),
+      ])
+      const clientData = await clientRes.json()
+      setClient(clientData.client)
+
+      if (brandRes.ok) {
+        const { brand } = await brandRes.json()
+        if (brand) {
+          setForm({
+            tagline: brand.tagline || '',
+            mission: brand.mission || '',
+            target_audience: brand.target_audience || '',
+            brand_voice: brand.brand_voice || [],
+            words_to_avoid: (brand.words_to_avoid || []).join(', '),
+            content_pillars: (brand.content_pillars || []).join('\n'),
+            visual_style: brand.visual_style || '',
+            primary_color: brand.primary_color || '#000000',
+            secondary_color: brand.secondary_color || '#ffffff',
+            font_preference: brand.font_preference || '',
+            cta_preferences: (brand.cta_preferences || []).join('\n'),
+            competitors: (brand.competitors || []).join('\n'),
+            forbidden_topics: (brand.forbidden_topics || []).join('\n'),
+            platform_notes: brand.platform_notes || '',
+            learned_preferences: brand.learned_preferences || '',
+          })
+        }
       }
       setLoading(false)
     }
     load()
-  }, [clientId])
+  }, [id])
 
-  function toggleItem(field: 'voice_adjectives' | 'content_pillars' | 'cta_preferences', value: string) {
-    setForm(prev => {
-      const arr = prev[field]
-      return {
-        ...prev,
-        [field]: arr.includes(value) ? arr.filter(v => v !== value) : [...arr, value],
-      }
-    })
-  }
-
-  function togglePlatform(platform: string) {
-    setForm(prev => {
-      const exists = prev.platforms.find(p => p.platform === platform)
-      if (exists) {
-        return { ...prev, platforms: prev.platforms.filter(p => p.platform !== platform) }
-      }
-      return { ...prev, platforms: [...prev.platforms, { platform, handle: '', posts_per_week: 3 }] }
-    })
-  }
-
-  function updatePlatform(platform: string, field: 'handle' | 'posts_per_week', value: string | number) {
+  function toggleVoice(v: string) {
     setForm(prev => ({
       ...prev,
-      platforms: prev.platforms.map(p =>
-        p.platform === platform ? { ...p, [field]: value } : p
-      ),
+      brand_voice: prev.brand_voice.includes(v)
+        ? prev.brand_voice.filter(x => x !== v)
+        : prev.brand_voice.length < 3 ? [...prev.brand_voice, v] : prev.brand_voice,
     }))
   }
 
@@ -112,22 +86,23 @@ export default function BrandProfilePage() {
     setSuccess(false)
 
     const payload = {
-      tagline: form.tagline.trim().slice(0, 300),
+      tagline: form.tagline.trim().slice(0, 200),
+      mission: form.mission.trim().slice(0, 1000),
       target_audience: form.target_audience.trim().slice(0, 1000),
-      voice_adjectives: form.voice_adjectives,
+      brand_voice: form.brand_voice,
       words_to_avoid: form.words_to_avoid.split(',').map(s => s.trim()).filter(Boolean),
-      forbidden_topics: form.forbidden_topics.split(',').map(s => s.trim()).filter(Boolean),
+      content_pillars: form.content_pillars.split('\n').map(s => s.trim()).filter(Boolean),
+      visual_style: form.visual_style,
       primary_color: form.primary_color,
       secondary_color: form.secondary_color,
-      accent_color: form.accent_color,
-      visual_style: form.visual_style.trim().slice(0, 300),
-      content_pillars: form.content_pillars,
-      cta_preferences: form.cta_preferences,
-      competitor_handles: form.competitor_handles.split(',').map(s => s.trim()).filter(Boolean),
-      platforms: form.platforms,
+      font_preference: form.font_preference.trim().slice(0, 100),
+      cta_preferences: form.cta_preferences.split('\n').map(s => s.trim()).filter(Boolean),
+      competitors: form.competitors.split('\n').map(s => s.trim()).filter(Boolean),
+      forbidden_topics: form.forbidden_topics.split('\n').map(s => s.trim()).filter(Boolean),
+      platform_notes: form.platform_notes.trim().slice(0, 2000),
     }
 
-    const res = await fetch(`/api/clients/${clientId}/brand`, {
+    const res = await fetch(`/api/clients/${id}/brand`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(payload),
@@ -135,265 +110,248 @@ export default function BrandProfilePage() {
 
     const data = await res.json()
     if (!res.ok) {
-      setError(data.error || 'Something went wrong.')
+      setError(data.error || 'Save failed')
     } else {
       setSuccess(true)
-      setTimeout(() => setSuccess(false), 3000)
+      setTimeout(() => setSuccess(false), 2500)
     }
     setSaving(false)
   }
 
-  const inputStyle = {
-    width: '100%',
-    padding: '12px',
-    background: '#111',
-    border: '1px solid #2a2a2a',
-    borderRadius: '8px',
-    color: '#f0ede6',
-    fontSize: '14px',
-    boxSizing: 'border-box' as const,
-    outline: 'none',
+  const input: React.CSSProperties = {
+    width: '100%', padding: '10px 12px', background: '#111',
+    border: '1px solid #2a2a2a', borderRadius: '8px', color: '#f0ede6',
+    fontSize: '14px', boxSizing: 'border-box', outline: 'none',
+    fontFamily: 'system-ui, sans-serif',
   }
-
-  const labelStyle = {
-    fontSize: '11px',
-    letterSpacing: '2px',
-    color: '#555',
-    textTransform: 'uppercase' as const,
-    marginBottom: '8px',
-    display: 'block',
+  const label: React.CSSProperties = {
+    fontSize: '11px', letterSpacing: '2px', color: '#555',
+    textTransform: 'uppercase', marginBottom: '8px', display: 'block',
   }
-
-  const sectionStyle = {
-    background: '#141414',
-    border: '1px solid #1e1e1e',
-    borderRadius: '12px',
-    padding: '28px',
-    marginBottom: '20px',
+  const section: React.CSSProperties = {
+    background: '#141414', border: '1px solid #1e1e1e',
+    borderRadius: '12px', padding: '24px', marginBottom: '16px',
   }
-
-  const chipStyle = (active: boolean, color = '#8DB4A0') => ({
-    padding: '8px 16px',
-    borderRadius: '6px',
-    border: `1px solid ${active ? color : '#2a2a2a'}`,
-    background: active ? `${color}22` : '#111',
-    color: active ? color : '#555',
-    cursor: 'pointer' as const,
-    fontSize: '13px',
-    transition: 'all 0.1s',
-  })
 
   if (loading) return (
     <div style={{ minHeight: '100vh', background: '#0f0f0f', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <div style={{ color: '#444', fontSize: '14px' }}>Loading...</div>
+      <span style={{ color: '#444', fontSize: '14px' }}>Loading...</span>
     </div>
   )
 
   return (
-    <div style={{ minHeight: '100vh', background: '#0f0f0f', color: '#f0ede6' }}>
+    <div style={{ minHeight: '100vh', background: '#0f0f0f', color: '#f0ede6', fontFamily: 'system-ui, sans-serif' }}>
 
-      {/* Top bar */}
-      <div style={{
-        borderBottom: '1px solid #1e1e1e', padding: '20px 40px',
-        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-        position: 'sticky', top: 0, background: '#0f0f0f', zIndex: 10,
-      }}>
+      {/* Nav */}
+      <div style={{ borderBottom: '1px solid #1e1e1e', padding: '16px 32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <a href={`/clients/${clientId}`} style={{ color: '#444', fontSize: '14px', textDecoration: 'none' }}>← {clientName}</a>
-          <span style={{ color: '#2a2a2a' }}>/</span>
-          <span style={{ fontSize: '14px', color: '#f0ede6' }}>Brand Profile</span>
+          <a href="/dashboard" style={{ color: '#444', fontSize: '13px', textDecoration: 'none' }}>← Dashboard</a>
+          <span style={{ color: '#2a2a2a' }}>|</span>
+          <a href={`/clients/${id}`} style={{ color: '#444', fontSize: '13px', textDecoration: 'none' }}>{client?.name}</a>
+          <span style={{ color: '#2a2a2a' }}>|</span>
+          <span style={{ fontSize: '13px' }}>Brand profile</span>
         </div>
-        <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-          {success && <span style={{ fontSize: '13px', color: '#8DB4A0' }}>✓ Saved</span>}
-          {error && <span style={{ fontSize: '13px', color: '#e87461' }}>{error}</span>}
-          <button onClick={handleSave} disabled={saving} style={{
-            padding: '10px 24px', background: '#f0ede6', color: '#0f0f0f',
-            border: 'none', borderRadius: '8px', fontSize: '14px', fontWeight: '600',
-            cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.5 : 1,
-          }}>
-            {saving ? 'Saving...' : 'Save'}
-          </button>
-        </div>
+        <button
+          onClick={handleSave}
+          disabled={saving}
+          style={{
+            padding: '8px 20px', background: success ? '#3a5a3a' : '#f0ede6',
+            color: success ? '#8DB4A0' : '#0f0f0f', border: 'none',
+            borderRadius: '8px', fontSize: '13px', fontWeight: '500',
+            cursor: saving ? 'not-allowed' : 'pointer', transition: 'all 0.2s',
+          }}
+        >
+          {saving ? 'Saving...' : success ? 'Saved ✓' : 'Save profile'}
+        </button>
       </div>
 
-      <div style={{ maxWidth: '760px', margin: '0 auto', padding: '40px 24px' }}>
+      <div style={{ maxWidth: '780px', margin: '0 auto', padding: '40px 24px' }}>
+
+        {error && (
+          <div style={{ background: '#2a1a1a', border: '1px solid #5a2a2a', borderRadius: '8px', padding: '12px 16px', marginBottom: '24px', fontSize: '14px', color: '#e87461' }}>
+            {error}
+          </div>
+        )}
+
+        <h1 style={{ fontSize: '22px', fontWeight: '400', marginBottom: '32px' }}>Brand profile</h1>
 
         {/* Identity */}
-        <div style={sectionStyle}>
-          <div style={{ fontSize: '13px', color: '#888', marginBottom: '24px', letterSpacing: '1px', textTransform: 'uppercase' }}>
-            Identity
+        <div style={section}>
+          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#444', textTransform: 'uppercase', marginBottom: '20px' }}>Identity</div>
+
+          <div style={{ marginBottom: '16px' }}>
+            <span style={label}>Tagline / one-liner</span>
+            <input style={input} value={form.tagline} onChange={e => setForm(p => ({ ...p, tagline: e.target.value }))} placeholder="What the brand does in one sentence" />
           </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            <div>
-              <label style={labelStyle}>Tagline</label>
-              <input type="text" value={form.tagline} maxLength={300}
-                onChange={e => setForm(p => ({ ...p, tagline: e.target.value }))}
-                placeholder="e.g. Fresh food, honest prices" style={inputStyle} />
-            </div>
-            <div>
-              <label style={labelStyle}>Target audience</label>
-              <textarea value={form.target_audience} maxLength={1000}
-                onChange={e => setForm(p => ({ ...p, target_audience: e.target.value }))}
-                placeholder="e.g. Working professionals aged 28–45 in Barcelona who care about healthy eating but have limited time"
-                style={{ ...inputStyle, minHeight: '90px', resize: 'vertical' }} />
-            </div>
+
+          <div>
+            <span style={label}>Mission & values</span>
+            <textarea style={{ ...input, minHeight: '80px', resize: 'vertical' as const }} value={form.mission} onChange={e => setForm(p => ({ ...p, mission: e.target.value }))} placeholder="What the brand stands for, its core values..." />
           </div>
+        </div>
+
+        {/* Audience */}
+        <div style={section}>
+          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#444', textTransform: 'uppercase', marginBottom: '20px' }}>Target audience</div>
+          <textarea style={{ ...input, minHeight: '100px', resize: 'vertical' as const }} value={form.target_audience} onChange={e => setForm(p => ({ ...p, target_audience: e.target.value }))} placeholder="Demographics, pain points, desires, vocabulary they use..." />
         </div>
 
         {/* Voice */}
-        <div style={sectionStyle}>
-          <div style={{ fontSize: '13px', color: '#888', marginBottom: '24px', letterSpacing: '1px', textTransform: 'uppercase' }}>
-            Voice & Tone
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            <div>
-              <label style={labelStyle}>Brand voice (pick up to 4)</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                {VOICE_OPTIONS.map(v => (
-                  <button key={v} onClick={() => toggleItem('voice_adjectives', v)}
-                    style={chipStyle(form.voice_adjectives.includes(v))}>
-                    {v}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label style={labelStyle}>Words to avoid <span style={{ color: '#333' }}>(comma separated)</span></label>
-              <input type="text" value={form.words_to_avoid} maxLength={500}
-                onChange={e => setForm(p => ({ ...p, words_to_avoid: e.target.value }))}
-                placeholder="e.g. cheap, discount, best-in-class" style={inputStyle} />
-            </div>
-            <div>
-              <label style={labelStyle}>Forbidden topics <span style={{ color: '#333' }}>(comma separated)</span></label>
-              <input type="text" value={form.forbidden_topics} maxLength={500}
-                onChange={e => setForm(p => ({ ...p, forbidden_topics: e.target.value }))}
-                placeholder="e.g. politics, competitors, pricing" style={inputStyle} />
-            </div>
-          </div>
-        </div>
-
-        {/* Visual identity */}
-        <div style={sectionStyle}>
-          <div style={{ fontSize: '13px', color: '#888', marginBottom: '24px', letterSpacing: '1px', textTransform: 'uppercase' }}>
-            Visual Identity
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '16px' }}>
-              {[
-                { label: 'Primary colour', field: 'primary_color' as const },
-                { label: 'Secondary colour', field: 'secondary_color' as const },
-                { label: 'Accent colour', field: 'accent_color' as const },
-              ].map(({ label, field }) => (
-                <div key={field}>
-                  <label style={labelStyle}>{label}</label>
-                  <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-                    <input type="color" value={form[field]}
-                      onChange={e => setForm(p => ({ ...p, [field]: e.target.value }))}
-                      style={{ width: '44px', height: '44px', border: '1px solid #2a2a2a', borderRadius: '8px', background: 'none', cursor: 'pointer', padding: '2px' }} />
-                    <input type="text" value={form[field]} maxLength={7}
-                      onChange={e => setForm(p => ({ ...p, [field]: e.target.value }))}
-                      style={{ ...inputStyle, fontFamily: 'monospace', fontSize: '13px' }} />
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div>
-              <label style={labelStyle}>Visual style</label>
-              <input type="text" value={form.visual_style} maxLength={300}
-                onChange={e => setForm(p => ({ ...p, visual_style: e.target.value }))}
-                placeholder="e.g. Clean minimalist, warm earthy tones, lifestyle photography" style={inputStyle} />
-            </div>
-          </div>
-        </div>
-
-        {/* Content strategy */}
-        <div style={sectionStyle}>
-          <div style={{ fontSize: '13px', color: '#888', marginBottom: '24px', letterSpacing: '1px', textTransform: 'uppercase' }}>
-            Content Strategy
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-            <div>
-              <label style={labelStyle}>Content pillars (pick 3–5)</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                {PILLAR_OPTIONS.map(p => (
-                  <button key={p} onClick={() => toggleItem('content_pillars', p)}
-                    style={chipStyle(form.content_pillars.includes(p), '#8AA8D4')}>
-                    {p}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label style={labelStyle}>Preferred CTAs</label>
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
-                {CTA_OPTIONS.map(cta => (
-                  <button key={cta} onClick={() => toggleItem('cta_preferences', cta)}
-                    style={chipStyle(form.cta_preferences.includes(cta), '#C4956A')}>
-                    {cta}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div>
-              <label style={labelStyle}>Competitor handles <span style={{ color: '#333' }}>(comma separated)</span></label>
-              <input type="text" value={form.competitor_handles} maxLength={500}
-                onChange={e => setForm(p => ({ ...p, competitor_handles: e.target.value }))}
-                placeholder="e.g. @competitorA, @competitorB" style={inputStyle} />
-            </div>
-          </div>
-        </div>
-
-        {/* Platforms */}
-        <div style={sectionStyle}>
-          <div style={{ fontSize: '13px', color: '#888', marginBottom: '24px', letterSpacing: '1px', textTransform: 'uppercase' }}>
-            Platforms
-          </div>
-          <div style={{ display: 'flex', gap: '8px', marginBottom: '20px', flexWrap: 'wrap' }}>
-            {PLATFORMS.map(platform => (
-              <button key={platform} onClick={() => togglePlatform(platform)}
-                style={chipStyle(!!form.platforms.find(p => p.platform === platform))}>
-                {platform}
+        <div style={section}>
+          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#444', textTransform: 'uppercase', marginBottom: '20px' }}>Brand voice <span style={{ color: '#3a3a3a', letterSpacing: 0 }}>— pick up to 3</span></div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '20px' }}>
+            {VOICE_OPTIONS.map(v => (
+              <button
+                key={v}
+                onClick={() => toggleVoice(v)}
+                style={{
+                  padding: '6px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
+                  border: form.brand_voice.includes(v) ? '1px solid #8DB4A0' : '1px solid #2a2a2a',
+                  background: form.brand_voice.includes(v) ? '#1a2a1a' : 'transparent',
+                  color: form.brand_voice.includes(v) ? '#8DB4A0' : '#666',
+                  transition: 'all 0.15s',
+                }}
+              >
+                {v}
               </button>
             ))}
           </div>
-          {form.platforms.length > 0 && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              {form.platforms.map(p => (
-                <div key={p.platform} style={{
-                  display: 'grid', gridTemplateColumns: '120px 1fr 140px',
-                  gap: '12px', alignItems: 'center',
-                  background: '#1a1a1a', borderRadius: '8px', padding: '14px 16px',
-                }}>
-                  <span style={{ fontSize: '13px', color: '#888', textTransform: 'capitalize' }}>{p.platform}</span>
-                  <input type="text" value={p.handle} maxLength={100}
-                    onChange={e => updatePlatform(p.platform, 'handle', e.target.value)}
-                    placeholder="@handle" style={{ ...inputStyle, margin: 0 }} />
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <input type="number" value={p.posts_per_week} min={1} max={14}
-                      onChange={e => updatePlatform(p.platform, 'posts_per_week', parseInt(e.target.value) || 1)}
-                      style={{ ...inputStyle, margin: 0, width: '60px', textAlign: 'center' }} />
-                    <span style={{ fontSize: '11px', color: '#444', whiteSpace: 'nowrap' }}>posts/wk</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
+
+          <div>
+            <span style={label}>Words to never use (comma separated)</span>
+            <input style={input} value={form.words_to_avoid} onChange={e => setForm(p => ({ ...p, words_to_avoid: e.target.value }))} placeholder="cheap, deal, discount, limited time..." />
+          </div>
         </div>
 
-        {/* Save button bottom */}
-        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px' }}>
-          <a href={`/clients/${clientId}`} style={{
-            padding: '12px 24px', color: '#555', textDecoration: 'none',
-            border: '1px solid #2a2a2a', borderRadius: '8px', fontSize: '14px',
-          }}>
-            Cancel
-          </a>
-          <button onClick={handleSave} disabled={saving} style={{
-            padding: '12px 32px', background: '#f0ede6', color: '#0f0f0f',
-            border: 'none', borderRadius: '8px', fontSize: '14px', fontWeight: '600',
-            cursor: saving ? 'not-allowed' : 'pointer', opacity: saving ? 0.5 : 1,
-          }}>
-            {saving ? 'Saving...' : 'Save brand profile'}
+        {/* Content Pillars */}
+        <div style={section}>
+          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#444', textTransform: 'uppercase', marginBottom: '8px' }}>Content pillars</div>
+          <p style={{ fontSize: '13px', color: '#444', marginBottom: '12px' }}>4–6 recurring themes. One per line.</p>
+          <textarea
+            style={{ ...input, minHeight: '120px', resize: 'vertical' as const }}
+            value={form.content_pillars}
+            onChange={e => setForm(p => ({ ...p, content_pillars: e.target.value }))}
+            placeholder="Educational tips&#10;Behind the scenes&#10;Client success stories&#10;Product showcases&#10;Industry news"
+          />
+        </div>
+
+        {/* Visual */}
+        <div style={section}>
+          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#444', textTransform: 'uppercase', marginBottom: '20px' }}>Visual identity</div>
+
+          <div style={{ marginBottom: '16px' }}>
+            <span style={label}>Visual style</span>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+              {VISUAL_STYLES.map(s => (
+                <button
+                  key={s}
+                  onClick={() => setForm(p => ({ ...p, visual_style: s }))}
+                  style={{
+                    padding: '6px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
+                    border: form.visual_style === s ? '1px solid #C4956A' : '1px solid #2a2a2a',
+                    background: form.visual_style === s ? '#2a1a0a' : 'transparent',
+                    color: form.visual_style === s ? '#C4956A' : '#666',
+                    transition: 'all 0.15s',
+                  }}
+                >
+                  {s}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '16px' }}>
+            <div>
+              <span style={label}>Primary colour</span>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <input type="color" value={form.primary_color} onChange={e => setForm(p => ({ ...p, primary_color: e.target.value }))} style={{ width: '40px', height: '40px', border: '1px solid #2a2a2a', borderRadius: '6px', background: 'none', cursor: 'pointer' }} />
+                <input style={{ ...input, flex: 1 }} value={form.primary_color} onChange={e => setForm(p => ({ ...p, primary_color: e.target.value }))} placeholder="#000000" />
+              </div>
+            </div>
+            <div>
+              <span style={label}>Secondary colour</span>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <input type="color" value={form.secondary_color} onChange={e => setForm(p => ({ ...p, secondary_color: e.target.value }))} style={{ width: '40px', height: '40px', border: '1px solid #2a2a2a', borderRadius: '6px', background: 'none', cursor: 'pointer' }} />
+                <input style={{ ...input, flex: 1 }} value={form.secondary_color} onChange={e => setForm(p => ({ ...p, secondary_color: e.target.value }))} placeholder="#ffffff" />
+              </div>
+            </div>
+            <div>
+              <span style={label}>Font preference</span>
+              <input style={input} value={form.font_preference} onChange={e => setForm(p => ({ ...p, font_preference: e.target.value }))} placeholder="Serif, sans-serif, custom..." />
+            </div>
+          </div>
+        </div>
+
+        {/* CTAs & Limits */}
+        <div style={section}>
+          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#444', textTransform: 'uppercase', marginBottom: '20px' }}>CTAs & limits</div>
+
+          <div style={{ marginBottom: '16px' }}>
+            <span style={label}>Preferred CTAs (one per line)</span>
+            <textarea
+              style={{ ...input, minHeight: '80px', resize: 'vertical' as const }}
+              value={form.cta_preferences}
+              onChange={e => setForm(p => ({ ...p, cta_preferences: e.target.value }))}
+              placeholder="Book a free consultation&#10;DM us for more info&#10;Link in bio"
+            />
+          </div>
+
+          <div>
+            <span style={label}>Forbidden topics / hard limits (one per line)</span>
+            <textarea
+              style={{ ...input, minHeight: '80px', resize: 'vertical' as const }}
+              value={form.forbidden_topics}
+              onChange={e => setForm(p => ({ ...p, forbidden_topics: e.target.value }))}
+              placeholder="Politics&#10;Competitor mentions&#10;Pricing claims"
+            />
+          </div>
+        </div>
+
+        {/* Competitors & Platform */}
+        <div style={section}>
+          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#444', textTransform: 'uppercase', marginBottom: '20px' }}>Competitors & platforms</div>
+
+          <div style={{ marginBottom: '16px' }}>
+            <span style={label}>Competitor accounts for tone reference (one per line)</span>
+            <textarea
+              style={{ ...input, minHeight: '80px', resize: 'vertical' as const }}
+              value={form.competitors}
+              onChange={e => setForm(p => ({ ...p, competitors: e.target.value }))}
+              placeholder="@competitor1&#10;@competitor2"
+            />
+          </div>
+
+          <div>
+            <span style={label}>Platform-specific notes</span>
+            <textarea
+              style={{ ...input, minHeight: '80px', resize: 'vertical' as const }}
+              value={form.platform_notes}
+              onChange={e => setForm(p => ({ ...p, platform_notes: e.target.value }))}
+              placeholder="Instagram: focus on lifestyle photography. LinkedIn: thought leadership only. TikTok: behind-the-scenes casual tone."
+            />
+          </div>
+        </div>
+
+        {/* Learned preferences (auto-populated, read-only preview) */}
+        {form.learned_preferences && (
+          <div style={{ ...section, borderColor: '#2a2a2a' }}>
+            <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#444', textTransform: 'uppercase', marginBottom: '12px' }}>Learned preferences <span style={{ color: '#3a3a3a', letterSpacing: 0, textTransform: 'none', fontSize: '11px' }}>— auto-extracted from approved content</span></div>
+            <pre style={{ fontSize: '12px', color: '#555', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.6 }}>{form.learned_preferences}</pre>
+          </div>
+        )}
+
+        <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '8px' }}>
+          <button
+            onClick={handleSave}
+            disabled={saving}
+            style={{
+              padding: '12px 28px', background: success ? '#3a5a3a' : '#f0ede6',
+              color: success ? '#8DB4A0' : '#0f0f0f', border: 'none',
+              borderRadius: '8px', fontSize: '14px', fontWeight: '500',
+              cursor: saving ? 'not-allowed' : 'pointer', transition: 'all 0.2s',
+            }}
+          >
+            {saving ? 'Saving...' : success ? 'Saved ✓' : 'Save brand profile'}
           </button>
         </div>
 
