@@ -1,0 +1,266 @@
+import { createServerClient } from '@supabase/ssr'
+import { cookies } from 'next/headers'
+import Link from 'next/link'
+import { notFound } from 'next/navigation'
+
+export default async function ClientDetailPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params
+  const cookieStore = await cookies()
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    {
+      cookies: {
+        getAll: () => cookieStore.getAll(),
+        setAll: (cs) => cs.forEach(({ name, value, options }) =>
+          cookieStore.set(name, value, options)
+        ),
+      },
+    }
+  )
+
+  const { data: client } = await supabase
+    .from('clients')
+    .select('*')
+    .eq('id', id)
+    .single()
+
+  if (!client) notFound()
+
+  const { data: brand } = await supabase
+    .from('brand_profiles')
+    .select('id, brand_voice, content_pillars, platforms')
+    .eq('client_id', id)
+    .single()
+
+  const { data: contentItems } = await supabase
+    .from('content_items')
+    .select('id, platform, content_type, status, caption, image_url, created_at, scheduled_at')
+    .eq('client_id', id)
+    .order('created_at', { ascending: false })
+    .limit(30)
+
+  const { count: publishedCount } = await supabase
+    .from('content_items')
+    .select('*', { count: 'exact', head: true })
+    .eq('client_id', id)
+    .eq('status', 'published')
+
+  const { count: reviewCount } = await supabase
+    .from('content_items')
+    .select('*', { count: 'exact', head: true })
+    .eq('client_id', id)
+    .eq('status', 'in_review')
+
+  const STATUS_COLORS: Record<string, string> = {
+    in_review: '#C4956A',
+    approved: '#8DB4A0',
+    published: '#8DB4A0',
+    revision_requested: '#e87461',
+    generated: '#8AA8D4',
+    rejected: '#555',
+  }
+
+  const TIER_COLORS: Record<string, string> = {
+    starter: '#8AA8D4',
+    growth: '#C4956A',
+    pro: '#8DB4A0',
+  }
+
+  const card = {
+    background: '#141414',
+    border: '1px solid #1e1e1e',
+    borderRadius: '12px',
+    padding: '24px',
+  }
+
+  return (
+    <div style={{ minHeight: '100vh', background: '#0f0f0f', color: '#f0ede6', fontFamily: 'system-ui, sans-serif' }}>
+
+      {/* Nav */}
+      <div style={{
+        borderBottom: '1px solid #1e1e1e', padding: '16px 32px',
+        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <Link href="/dashboard" style={{ fontSize: '13px', color: '#555', textDecoration: 'none' }}>← Dashboard</Link>
+          <span style={{ color: '#2a2a2a' }}>|</span>
+          <span style={{ fontSize: '14px', fontWeight: '500' }}>{client.name}</span>
+          <span style={{
+            fontSize: '10px', padding: '2px 8px', borderRadius: '3px',
+            background: `${TIER_COLORS[client.tier] || '#555'}22`,
+            color: TIER_COLORS[client.tier] || '#555',
+            border: `1px solid ${TIER_COLORS[client.tier] || '#555'}44`,
+            textTransform: 'capitalize' as const,
+          }}>
+            {client.tier}
+          </span>
+        </div>
+        <div style={{ display: 'flex', gap: '10px' }}>
+          <Link href={`/clients/${id}/brand`} style={{
+            fontSize: '12px', color: '#666', textDecoration: 'none',
+            padding: '7px 14px', border: '1px solid #2a2a2a', borderRadius: '6px',
+          }}>
+            Brand profile
+          </Link>
+          <Link href={`/clients/${id}/content/new`} style={{
+            fontSize: '12px', color: '#0f0f0f', textDecoration: 'none',
+            padding: '7px 14px', background: '#f0ede6', borderRadius: '6px', fontWeight: '500',
+          }}>
+            + New content
+          </Link>
+        </div>
+      </div>
+
+      <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '40px 24px' }}>
+
+        {/* Stats */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '32px' }}>
+          {[
+            { label: 'Published', value: publishedCount || 0, color: '#8DB4A0' },
+            { label: 'In review', value: reviewCount || 0, color: '#C4956A' },
+            { label: 'Total created', value: contentItems?.length || 0, color: '#8AA8D4' },
+            { label: 'Plan', value: client.tier?.charAt(0).toUpperCase() + client.tier?.slice(1), color: TIER_COLORS[client.tier] || '#555' },
+          ].map(stat => (
+            <div key={stat.label} style={{ ...card, textAlign: 'center' as const }}>
+              <div style={{ fontSize: '26px', fontWeight: '300', color: stat.color }}>{stat.value}</div>
+              <div style={{ fontSize: '11px', color: '#555', marginTop: '4px', letterSpacing: '1px', textTransform: 'uppercase' as const }}>{stat.label}</div>
+            </div>
+          ))}
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '24px' }}>
+
+          {/* Content list */}
+          <div style={card}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const }}>
+                Content
+              </div>
+              <Link href={`/clients/${id}/content/new`} style={{
+                fontSize: '11px', color: '#555', textDecoration: 'none',
+                padding: '4px 10px', border: '1px solid #2a2a2a', borderRadius: '4px',
+              }}>
+                + Generate
+              </Link>
+            </div>
+            {contentItems && contentItems.length > 0 ? (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {contentItems.map(item => (
+                  <Link key={item.id} href={`/content/${item.id}`} style={{ textDecoration: 'none' }}>
+                    <div style={{
+                      display: 'grid', gridTemplateColumns: '48px 1fr auto',
+                      gap: '12px', alignItems: 'center', padding: '10px',
+                      borderRadius: '8px', background: '#111', border: '1px solid #1a1a1a',
+                    }}>
+                      {item.image_url ? (
+                        <img src={item.image_url} alt="" style={{ width: '48px', height: '48px', objectFit: 'cover', borderRadius: '4px' }} />
+                      ) : (
+                        <div style={{ width: '48px', height: '48px', background: '#1a1a1a', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                          <span style={{ fontSize: '9px', color: '#333', textTransform: 'capitalize' as const }}>{item.content_type}</span>
+                        </div>
+                      )}
+                      <div>
+                        <div style={{ fontSize: '11px', color: '#444', marginBottom: '3px', textTransform: 'capitalize' as const }}>
+                          {item.platform} · {item.content_type}
+                        </div>
+                        <div style={{ fontSize: '12px', color: '#888', overflow: 'hidden', whiteSpace: 'nowrap' as const, textOverflow: 'ellipsis', maxWidth: '380px' }}>
+                          {item.caption || 'No caption yet'}
+                        </div>
+                      </div>
+                      <span style={{
+                        fontSize: '10px', padding: '2px 8px', borderRadius: '3px', whiteSpace: 'nowrap' as const,
+                        background: `${STATUS_COLORS[item.status] || '#555'}22`,
+                        color: STATUS_COLORS[item.status] || '#555',
+                        border: `1px solid ${STATUS_COLORS[item.status] || '#555'}44`,
+                        textTransform: 'capitalize' as const,
+                      }}>
+                        {item.status.replace('_', ' ')}
+                      </span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            ) : (
+              <div style={{ textAlign: 'center' as const, padding: '40px 0' }}>
+                <p style={{ color: '#333', fontSize: '13px', marginBottom: '16px' }}>No content yet.</p>
+                <Link href={`/clients/${id}/content/new`} style={{
+                  fontSize: '13px', color: '#888', textDecoration: 'none',
+                  padding: '10px 20px', border: '1px solid #2a2a2a', borderRadius: '8px',
+                }}>
+                  Generate first piece
+                </Link>
+              </div>
+            )}
+          </div>
+
+          {/* Brand summary */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            <div style={card}>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '16px' }}>
+                Brand
+              </div>
+              {brand ? (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+                  {brand.brand_voice?.tone_adjectives?.length > 0 && (
+                    <div>
+                      <div style={{ fontSize: '10px', color: '#444', marginBottom: '6px', textTransform: 'uppercase' as const, letterSpacing: '1px' }}>Voice</div>
+                      <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' as const }}>
+                        {brand.brand_voice.tone_adjectives.map((adj: string) => (
+                          <span key={adj} style={{ fontSize: '11px', color: '#666', padding: '2px 8px', background: '#1a1a1a', borderRadius: '4px' }}>{adj}</span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  {brand.content_pillars?.length > 0 && (
+                    <div>
+                      <div style={{ fontSize: '10px', color: '#444', marginBottom: '6px', textTransform: 'uppercase' as const, letterSpacing: '1px' }}>Pillars</div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                        {brand.content_pillars.slice(0, 4).map((pillar: string) => (
+                          <span key={pillar} style={{ fontSize: '12px', color: '#666' }}>· {pillar}</span>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                  <Link href={`/clients/${id}/brand`} style={{ fontSize: '12px', color: '#555', textDecoration: 'none', marginTop: '4px' }}>
+                    Edit brand profile →
+                  </Link>
+                </div>
+              ) : (
+                <div>
+                  <p style={{ fontSize: '12px', color: '#444', marginBottom: '12px' }}>No brand profile yet.</p>
+                  <Link href={`/clients/${id}/brand`} style={{
+                    fontSize: '12px', color: '#888', textDecoration: 'none',
+                    padding: '8px 14px', border: '1px solid #2a2a2a', borderRadius: '6px',
+                  }}>
+                    Set up brand →
+                  </Link>
+                </div>
+              )}
+            </div>
+
+            {/* Client info */}
+            <div style={card}>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '16px' }}>
+                Details
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {[
+                  { label: 'Email', value: client.email },
+                  { label: 'Status', value: client.status },
+                  { label: 'Since', value: new Date(client.created_at).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }) },
+                ].map(row => (
+                  <div key={row.label} style={{ display: 'flex', justifyContent: 'space-between' }}>
+                    <span style={{ fontSize: '11px', color: '#444' }}>{row.label}</span>
+                    <span style={{ fontSize: '11px', color: '#666', textTransform: 'capitalize' as const }}>{row.value}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+    </div>
+  )
+}

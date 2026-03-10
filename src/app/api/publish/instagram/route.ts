@@ -1,0 +1,138 @@
+import { createServerClient } from '@supabase/ssr'
+import { cookies } from 'next/headers'
+import { NextResponse, type NextRequest } from 'next/server'
+
+async function getSupabase() {
+  const cookieStore = await cookies()
+  return createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    {
+      cookies: {
+        getAll: () => cookieStore.getAll(),
+        setAll: (cs) => cs.forEach(({ name, value, options }) =>
+          cookieStore.set(name, value, options)
+        ),
+      },
+    }
+  )
+}
+
+export async function POST(req: NextRequest) {
+  const body = await req.json()
+  const item_id = String(body.item_id || '').trim().slice(0, 36)
+
+  if (!item_id) {
+    return NextResponse.json({ error: 'item_id is required' }, { status: 400 })
+  }
+
+  const supabase = await getSupabase()
+
+  // Fetch content item
+  const { data: item, error: itemError } = await supabase
+    .from('content_items')
+    .select('*')
+    .eq('id', item_id)
+    .single()
+
+  if (itemError || !item) {
+    return NextResponse.json({ error: 'Content item not found' }, { status: 404 })
+  }
+
+  if (item.status !== 'approved') {
+    return NextResponse.json({ error: 'Content must be approved before publishing' }, { status: 400 })
+  }
+
+  // Fetch client OAuth token
+  const { data: client } = await supabase
+    .from('clients')
+    .select('id, name')
+    .eq('id', item.client_id)
+    .single()
+
+  if (!client) {
+    return NextResponse.json({ error: 'Client not found' }, { status: 404 })
+  }
+
+  // Fetch Instagram OAuth token from brand profile
+  const { data: brand } = await supabase
+    .from('brand_profiles')
+    .select('platforms')
+    .eq('client_id', item.client_id)
+    .single()
+
+  const igPlatform = brand?.platforms?.find((p: any) => p.platform === 'instagram')
+  const accessToken = igPlatform?.access_token
+  const igUserId = igPlatform?.platform_user_id
+
+  if (!accessToken || !igUserId) {
+    return NextResponse.json({
+      error: 'Instagram not connected. Client needs to connect their Instagram account first.',
+      needs_oauth: true,
+    }, { status: 400 })
+  }
+
+  try {
+    // Step 1 — Create media container
+    const caption = [
+      item.caption,
+      item.hashtags?.length > 0 ? '\n\n' + item.hashtags.map((h: string) => `#${h.replace(/^#/, '')}`).join(' ') : '',
+    ].filter(Boolean).join('')
+
+    const containerParams = new URLSearchParams({
+      access_token: accessToken,
+      caption: caption.slice(0, 2200),
+    })
+
+    if (item.content_type === 'reel' && item.video_url) {
+      containerParams.set('media_type', 'REELS')
+      containerParams.set('video_url', item.video_url)
+    } else if (item.image_url) {
+      containerParams.set('image_url', item.image_url)
+    } else {
+      return NextResponse.json({ error: 'No media to publish' }, { status: 400 })
+    }
+
+    const containerRes = await fetch(
+      `https://graph.facebook.com/v19.0/${igUserId}/media?${containerParams}`,
+      { method: 'POST' }
+    )
+    const container = await containerRes.json()
+
+    if (container.error) {
+      return NextResponse.json({ error: container.error.message }, { status: 400 })
+    }
+
+    // Step 2 — Publish container
+    const publishRes = await fetch(
+      `https://graph.facebook.com/v19.0/${igUserId}/media_publish`,
+      {
+        method: 'POST',
+        body: new URLSearchParams({
+          creation_id: container.id,
+          access_token: accessToken,
+        }),
+      }
+    )
+    const published = await publishRes.json()
+
+    if (published.error) {
+      return NextResponse.json({ error: published.error.message }, { status: 400 })
+    }
+
+    // Update content item status
+    await supabase
+      .from('content_items')
+      .update({
+        status: 'published',
+        published_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', item_id)
+
+    return NextResponse.json({ success: true, instagram_id: published.id })
+
+  } catch (err: any) {
+    return NextResponse.json({ error: `Publishing failed: ${err.message}` }, { status: 500 })
+  }
+}

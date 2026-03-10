@@ -1,0 +1,85 @@
+import { createServerClient } from '@supabase/ssr'
+import { cookies } from 'next/headers'
+import { NextResponse, type NextRequest } from 'next/server'
+import { timingSafeEqual } from 'crypto'
+
+async function getSupabase() {
+  const cookieStore = await cookies()
+  return createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    {
+      cookies: {
+        getAll: () => cookieStore.getAll(),
+        setAll: (cs) => cs.forEach(({ name, value, options }) =>
+          cookieStore.set(name, value, options)
+        ),
+      },
+    }
+  )
+}
+
+function verifyWebhookSecret(req: NextRequest): boolean {
+  const secret = process.env.WEBHOOK_SECRET
+  if (!secret) return false
+  const incoming = req.headers.get('x-webhook-secret') || ''
+  try {
+    return timingSafeEqual(Buffer.from(incoming), Buffer.from(secret))
+  } catch {
+    return false
+  }
+}
+
+export async function POST(req: NextRequest) {
+  if (!verifyWebhookSecret(req)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  const supabase = await getSupabase()
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+
+  // Fetch all approved items due to publish
+  const { data: items, error } = await supabase
+    .from('content_items')
+    .select('id, platform')
+    .eq('status', 'approved')
+    .lte('scheduled_at', new Date().toISOString())
+    .limit(20)
+
+  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (!items || items.length === 0) {
+    return NextResponse.json({ published: 0 })
+  }
+
+  const results = await Promise.allSettled(
+    items.map(async (item) => {
+      const platform = item.platform
+      const endpoint = platform === 'linkedin'
+        ? `${appUrl}/api/publish/linkedin`
+        : `${appUrl}/api/publish/instagram`
+
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item_id: item.id }),
+      })
+
+      if (!res.ok) {
+        const data = await res.json()
+        // Mark as failed after repeated attempts
+        await supabase
+          .from('content_items')
+          .update({ status: 'revision_requested', revision_notes: `Publish failed: ${data.error}` })
+          .eq('id', item.id)
+        throw new Error(data.error)
+      }
+
+      return item.id
+    })
+  )
+
+  const published = results.filter(r => r.status === 'fulfilled').length
+  const failed = results.filter(r => r.status === 'rejected').length
+
+  return NextResponse.json({ published, failed })
+}
