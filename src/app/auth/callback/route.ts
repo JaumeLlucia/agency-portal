@@ -14,18 +14,32 @@ export async function GET(request: NextRequest) {
       {
         cookies: {
           getAll: () => cookieStore.getAll(),
-          setAll: (cs) =>
-            cs.forEach(({ name, value, options }) =>
-              cookieStore.set(name, value, options)
-            ),
+          setAll: (cs) => cs.forEach(({ name, value, options }) =>
+            cookieStore.set(name, value, options)
+          ),
         },
       }
     )
-    const { error } = await supabase.auth.exchangeCodeForSession(code)
-    if (!error) {
-      return NextResponse.redirect(`${origin}/dashboard`)
+
+    const { data: { user }, error } = await supabase.auth.exchangeCodeForSession(code)
+
+    if (!error && user) {
+      // Check if this user is a client
+      const { data: client } = await supabase
+        .from('clients')
+        .select('id')
+        .eq('client_user_id', user.id)
+        .single()
+
+      if (client) {
+        // Client — send to portal
+        return NextResponse.redirect(`${origin}/portal`)
+      } else {
+        // Operator — send to dashboard
+        return NextResponse.redirect(`${origin}/dashboard`)
+      }
     }
   }
 
-  return NextResponse.redirect(`${origin}/login`)
+  return NextResponse.redirect(`${origin}/login?error=auth_failed`)
 }
