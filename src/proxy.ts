@@ -26,13 +26,13 @@ export async function proxy(request: NextRequest) {
 
   // Always allow these routes
   const isPublic =
-    pathname.startsWith('/login') ||
-    pathname.startsWith('/auth') ||
+    pathname === '/login' ||
+    pathname === '/' ||
+    pathname.startsWith('/auth/') ||
     pathname.startsWith('/api/health') ||
     pathname.startsWith('/api/webhooks') ||
     pathname.startsWith('/api/publish') ||
-    pathname.startsWith('/_next') ||
-    pathname === '/'
+    pathname.startsWith('/_next')
 
   if (isPublic) return supabaseResponse
 
