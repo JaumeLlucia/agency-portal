@@ -30,7 +30,6 @@ export default function NewContentPage() {
   const [generating, setGenerating] = useState(false)
   const [generatingImage, setGeneratingImage] = useState(false)
   const [result, setResult] = useState<any>(null)
-  const [savedItemId, setSavedItemId] = useState<string | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -81,19 +80,18 @@ export default function NewContentPage() {
     }
 
     setResult(data)
-    setSavedItemId(data.item_id || null)
     setGenerating(false)
   }
 
   async function generateImage() {
-    if (!result || !savedItemId) return
+    if (!result || !result.item_id) return
     setGeneratingImage(true)
 
     const res = await fetch('/api/content/generate-image', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        item_id: savedItemId,
+        item_id: result.item_id,
         client_id: clientId,
         prompt: result.image_prompt,
         platform,
@@ -114,8 +112,8 @@ export default function NewContentPage() {
   }
 
   async function updateSchedule() {
-    if (!savedItemId || !scheduledAt) return
-    await fetch(`/api/content/items/${savedItemId}`, {
+    if (!result?.item_id || !scheduledAt) return
+    await fetch(`/api/content/items/${result?.item_id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ scheduled_at: new Date(scheduledAt).toISOString() }),
@@ -331,7 +329,7 @@ export default function NewContentPage() {
             {/* Actions */}
             <div style={{ display: 'flex', gap: '10px' }}>
               <a
-                href={`/clients/${clientId}/content/${savedItemId}`}
+                href={`/clients/${clientId}/content/${result?.item_id}`}
                 style={{
                   flex: 1, display: 'block', textAlign: 'center',
                   padding: '12px', background: '#f0ede6', color: '#0f0f0f',
