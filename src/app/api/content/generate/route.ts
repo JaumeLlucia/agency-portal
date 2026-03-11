@@ -212,8 +212,28 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Failed to parse AI response', raw: rawText }, { status: 500 })
   }
 
-  const cost = estimateCost(useModel, inputTokens, outputTokens)
+ const cost = estimateCost(useModel, inputTokens, outputTokens)
   const modelName = useModel === 'claude' ? 'claude-sonnet-4-6' : 'deepseek-chat'
+
+  // Save content item
+  const { data: contentItem } = await supabase
+    .from('content_items')
+    .insert({
+      client_id,
+      platform,
+      content_type,
+      pillar: String(parsed.pillar || pillar || '').trim().slice(0, 100),
+      direction,
+      caption: String(parsed.caption || '').trim().slice(0, 2200),
+      hashtags: Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
+      image_prompt: String(parsed.image_prompt || '').trim().slice(0, 1000),
+      ai_model: modelName,
+      status: 'in_review',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .select('id')
+    .single()
 
   // Log generation job
   await supabase.from('generation_jobs').insert({
@@ -225,9 +245,22 @@ export async function POST(req: NextRequest) {
     cost_eur: cost,
     status: 'completed',
     triggered_by: 'operator',
-  })
+  })// Log generation job
+  try {
+    await supabase.from('generation_jobs').insert({
+      client_id,
+      job_type: `${platform}_${content_type}`,
+      model: modelName,
+      input_tokens: inputTokens,
+      output_tokens: outputTokens,
+      cost_eur: cost,
+      status: 'completed',
+      triggered_by: 'operator',
+    })
+  } catch { /* non-critical */ }
 
   return NextResponse.json({
+    item_id: contentItem?.id ?? null,
     caption: String(parsed.caption || '').trim().slice(0, 2200),
     hashtags: Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
     image_prompt: String(parsed.image_prompt || '').trim().slice(0, 1000),
