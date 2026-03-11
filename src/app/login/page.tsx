@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { createBrowserClient } from '@supabase/ssr'
 
 export default function LoginPage() {
@@ -13,6 +13,24 @@ export default function LoginPage() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
   )
+
+  // Handle hash-based tokens (Supabase implicit flow fallback)
+  useEffect(() => {
+    const hash = window.location.hash
+    if (!hash.includes('access_token=')) return
+
+    supabase.auth.getSession().then(async ({ data: { session } }) => {
+      if (!session) return
+
+      const { data: client } = await supabase
+        .from('clients')
+        .select('id')
+        .eq('client_user_id', session.user.id)
+        .single()
+
+      window.location.replace(client ? '/portal' : '/dashboard')
+    })
+  }, [])
 
   async function handleLogin() {
     setError('')
