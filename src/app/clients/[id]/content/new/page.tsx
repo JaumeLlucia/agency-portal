@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams } from 'next/navigation'
 
 const PLATFORMS = ['instagram', 'linkedin', 'tiktok', 'facebook']
 const CONTENT_TYPES: Record<string, string[]> = {
@@ -13,7 +13,6 @@ const CONTENT_TYPES: Record<string, string[]> = {
 
 export default function NewContentPage() {
   const params = useParams()
-  const router = useRouter()
   const clientId = params.id as string
 
   const [client, setClient] = useState<any>(null)
@@ -30,6 +29,7 @@ export default function NewContentPage() {
   const [generating, setGenerating] = useState(false)
   const [generatingImage, setGeneratingImage] = useState(false)
   const [result, setResult] = useState<any>(null)
+  const [itemId, setItemId] = useState<string | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -48,7 +48,6 @@ export default function NewContentPage() {
     load()
   }, [clientId])
 
-  // Reset content type when platform changes
   useEffect(() => {
     const types = CONTENT_TYPES[platform] || []
     if (!types.includes(contentType)) setContentType(types[0] || 'post')
@@ -58,6 +57,7 @@ export default function NewContentPage() {
     setGenerating(true)
     setError('')
     setResult(null)
+    // Don't reset itemId here — keep it so Review & approve still works after Regenerate
 
     const res = await fetch('/api/content/generate', {
       method: 'POST',
@@ -80,18 +80,19 @@ export default function NewContentPage() {
     }
 
     setResult(data)
+    if (data.item_id) setItemId(data.item_id) // only update if we got a real id
     setGenerating(false)
   }
 
   async function generateImage() {
-    if (!result || !result.item_id) return
+    if (!result || !itemId) return
     setGeneratingImage(true)
 
     const res = await fetch('/api/content/generate-image', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        item_id: result.item_id,
+        item_id: itemId,
         client_id: clientId,
         prompt: result.image_prompt,
         platform,
@@ -112,8 +113,8 @@ export default function NewContentPage() {
   }
 
   async function updateSchedule() {
-    if (!result?.item_id || !scheduledAt) return
-    await fetch(`/api/content/items/${result?.item_id}`, {
+    if (!itemId || !scheduledAt) return
+    await fetch(`/api/content/items/${itemId}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ scheduled_at: new Date(scheduledAt).toISOString() }),
@@ -226,9 +227,7 @@ export default function NewContentPage() {
             <span style={label}>Image quality</span>
             <div style={{ display: 'flex', gap: '8px' }}>
               {(['schnell', 'pro'] as const).map(q => (
-                <button key={q} onClick={() => setQuality(q)}
-                  style={quality === q ? chipActive : chipBase}
-                >
+                <button key={q} onClick={() => setQuality(q)} style={quality === q ? chipActive : chipBase}>
                   {q === 'schnell' ? 'Fast (Flux Schnell)' : 'Pro (Flux Pro)'}
                 </button>
               ))}
@@ -328,16 +327,22 @@ export default function NewContentPage() {
 
             {/* Actions */}
             <div style={{ display: 'flex', gap: '10px' }}>
-              <a
-                href={`/clients/${clientId}/content/${result?.item_id}`}
-                style={{
-                  flex: 1, display: 'block', textAlign: 'center',
-                  padding: '12px', background: '#f0ede6', color: '#0f0f0f',
-                  borderRadius: '8px', fontSize: '14px', fontWeight: '500', textDecoration: 'none',
-                }}
-              >
-                Review & approve →
-              </a>
+              {itemId ? (
+                <a
+                  href={`/clients/${clientId}/content/${itemId}`}
+                  style={{
+                    flex: 1, display: 'block', textAlign: 'center',
+                    padding: '12px', background: '#f0ede6', color: '#0f0f0f',
+                    borderRadius: '8px', fontSize: '14px', fontWeight: '500', textDecoration: 'none',
+                  }}
+                >
+                  Review & approve →
+                </a>
+              ) : (
+                <div style={{ flex: 1, padding: '12px', background: '#1a1a1a', borderRadius: '8px', fontSize: '13px', color: '#555', textAlign: 'center' }}>
+                  Saving...
+                </div>
+              )}
               <button
                 onClick={generate}
                 style={{
