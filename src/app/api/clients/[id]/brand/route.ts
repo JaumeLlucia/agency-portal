@@ -20,10 +20,10 @@ async function getSupabase() {
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id: client_id } = await params
   const supabase = await getSupabase()
-  const client_id = params.id
 
   const { data: brand, error } = await supabase
     .from('brand_profiles')
@@ -40,12 +40,11 @@ export async function GET(
 
 export async function POST(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id: client_id } = await params
   const supabase = await getSupabase()
-  const client_id = params.id
 
-  // Verify client exists
   const { data: client } = await supabase
     .from('clients')
     .select('id')
@@ -58,7 +57,6 @@ export async function POST(
 
   const body = await req.json()
 
-  // Sanitize all inputs
   const payload = {
     client_id,
     tagline: String(body.tagline || '').trim().slice(0, 200),

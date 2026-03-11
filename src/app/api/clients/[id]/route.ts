@@ -20,14 +20,15 @@ async function getSupabase() {
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params
   const supabase = await getSupabase()
 
   const { data: client, error } = await supabase
     .from('clients')
     .select('id, name, tier, status, industry, email, created_at, client_user_id')
-    .eq('id', params.id)
+    .eq('id', id)
     .single()
 
   if (error || !client) {
@@ -39,8 +40,9 @@ export async function GET(
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { id: string } }
+  { params }: { params: Promise<{ id: string }> }
 ) {
+  const { id } = await params
   const supabase = await getSupabase()
   const body = await req.json()
 
@@ -56,7 +58,7 @@ export async function PATCH(
   const { data: client, error } = await supabase
     .from('clients')
     .update(updates)
-    .eq('id', params.id)
+    .eq('id', id)
     .select()
     .single()
 

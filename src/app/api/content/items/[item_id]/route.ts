@@ -22,14 +22,15 @@ const ALLOWED_STATUSES = ['draft', 'scheduled', 'in_review', 'approved', 'revisi
 
 export async function GET(
   _req: NextRequest,
-  { params }: { params: { item_id: string } }
+  { params }: { params: Promise<{ item_id: string }> }
 ) {
+  const { item_id } = await params
   const supabase = await getSupabase()
 
   const { data: item, error } = await supabase
     .from('content_items')
     .select('*')
-    .eq('id', params.item_id)
+    .eq('id', item_id)
     .single()
 
   if (error || !item) {
@@ -41,12 +42,12 @@ export async function GET(
 
 export async function PATCH(
   req: NextRequest,
-  { params }: { params: { item_id: string } }
+  { params }: { params: Promise<{ item_id: string }> }
 ) {
+  const { item_id } = await params
   const supabase = await getSupabase()
   const body = await req.json()
 
-  // Build a safe update object — only allow known fields
   const updates: Record<string, any> = { updated_at: new Date().toISOString() }
 
   if (body.caption !== undefined) {
@@ -70,34 +71,32 @@ export async function PATCH(
     updates.image_url = String(body.image_url).trim().slice(0, 500)
   }
 
-  // Log to learning loop if approving
   if (body.status === 'approved') {
     const { data: existing } = await supabase
       .from('content_items')
       .select('client_id, caption, pillar, platform, content_type')
-      .eq('id', params.item_id)
+      .eq('id', item_id)
       .single()
 
     if (existing) {
-    // Graceful — RPC may not exist yet, wrap in try/catch
-try {
-  await supabase.rpc('append_approved_example', {
-    p_client_id: existing.client_id,
-    p_item_id: params.item_id,
-    p_platform: existing.platform,
-    p_content_type: existing.content_type,
-    p_pillar: existing.pillar,
-  })
-} catch {
-  // RPC not yet deployed — skip silently
-}
+      try {
+        await supabase.rpc('append_approved_example', {
+          p_client_id: existing.client_id,
+          p_item_id: item_id,
+          p_platform: existing.platform,
+          p_content_type: existing.content_type,
+          p_pillar: existing.pillar,
+        })
+      } catch {
+        // RPC not yet deployed — skip silently
+      }
     }
   }
 
   const { data: item, error } = await supabase
     .from('content_items')
     .update(updates)
-    .eq('id', params.item_id)
+    .eq('id', item_id)
     .select()
     .single()
 
