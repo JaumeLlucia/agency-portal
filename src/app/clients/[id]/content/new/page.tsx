@@ -79,8 +79,9 @@ export default function NewContentPage() {
       return
     }
 
+    console.log('item_id from API:', data.item_id)
     setResult(data)
-    if (data.item_id) setItemId(data.item_id) // only update if we got a real id
+    if (data.item_id) setItemId(data.item_id)
     setGenerating(false)
   }
 
