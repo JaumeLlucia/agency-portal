@@ -216,7 +216,7 @@ export async function POST(req: NextRequest) {
   const modelName = useModel === 'claude' ? 'claude-sonnet-4-6' : 'deepseek-chat'
 
   // Save content item
-  const { data: contentItem } = await supabase
+  const { data: contentItem, error: insertError } = await supabase
     .from('content_items')
     .insert({
       client_id,
@@ -235,17 +235,11 @@ export async function POST(req: NextRequest) {
     .select('id')
     .single()
 
+  if (insertError) {
+    console.error('content_items insert error:', insertError)
+  }
+
   // Log generation job
-  await supabase.from('generation_jobs').insert({
-    client_id,
-    job_type: `${platform}_${content_type}`,
-    model: modelName,
-    input_tokens: inputTokens,
-    output_tokens: outputTokens,
-    cost_eur: cost,
-    status: 'completed',
-    triggered_by: 'operator',
-  })// Log generation job
   try {
     await supabase.from('generation_jobs').insert({
       client_id,
