@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams } from 'next/navigation'
 
 const STATUS_LABELS: Record<string, string> = {
   draft: 'Draft',
@@ -32,19 +32,18 @@ const PLATFORM_ICONS: Record<string, string> = {
 
 export default function ContentDetailPage() {
   const params = useParams()
-  const router = useRouter()
   const clientId = params.id as string
   const itemId = params.item_id as string
 
   const [item, setItem] = useState<any>(null)
   const [client, setClient] = useState<any>(null)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState('')
   const [saving, setSaving] = useState(false)
   const [publishing, setPublishing] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
 
-  // Editable fields
   const [caption, setCaption] = useState('')
   const [hashtags, setHashtags] = useState('')
   const [revisionNotes, setRevisionNotes] = useState('')
@@ -52,18 +51,31 @@ export default function ContentDetailPage() {
 
   useEffect(() => {
     async function load() {
-      const [ir, cr] = await Promise.all([
-        fetch(`/api/content/items/${itemId}`),
-        fetch(`/api/clients/${clientId}`),
-      ])
-      const { item } = await ir.json()
-      const { client } = await cr.json()
-      setItem(item)
-      setClient(client)
-      setCaption(item?.caption || '')
-      setHashtags((item?.hashtags || []).join(', '))
-      setScheduledAt(item?.scheduled_at ? item.scheduled_at.slice(0, 16) : '')
-      setLoading(false)
+      try {
+        const [ir, cr] = await Promise.all([
+          fetch(`/api/content/items/${itemId}`),
+          fetch(`/api/clients/${clientId}`),
+        ])
+
+        const iData = await ir.json()
+        const cData = await cr.json()
+
+        if (!ir.ok || !iData.item) {
+          setLoadError(iData.error || 'Content item not found')
+          setLoading(false)
+          return
+        }
+
+        setItem(iData.item)
+        setClient(cData.client || null)
+        setCaption(iData.item.caption || '')
+        setHashtags((iData.item.hashtags || []).join(', '))
+        setScheduledAt(iData.item.scheduled_at ? iData.item.scheduled_at.slice(0, 16) : '')
+      } catch (e: any) {
+        setLoadError(e.message || 'Failed to load')
+      } finally {
+        setLoading(false)
+      }
     }
     load()
   }, [itemId, clientId])
@@ -75,7 +87,7 @@ export default function ContentDetailPage() {
       body: JSON.stringify(updates),
     })
     const data = await res.json()
-    if (res.ok) setItem(data.item)
+    if (res.ok && data.item) setItem(data.item)
     return res.ok
   }
 
@@ -84,7 +96,7 @@ export default function ContentDetailPage() {
     setError('')
     const ok = await patch({
       caption: caption.trim(),
-      hashtags: hashtags.split(',').map(s => s.trim()).filter(Boolean),
+      hashtags: hashtags.split(',').map((s: string) => s.trim()).filter(Boolean),
       scheduled_at: scheduledAt ? new Date(scheduledAt).toISOString() : null,
     })
     if (!ok) setError('Save failed')
@@ -94,9 +106,14 @@ export default function ContentDetailPage() {
 
   async function approve() {
     setSaving(true)
-    await saveEdits()
+    setError('')
+    await patch({
+      caption: caption.trim(),
+      hashtags: hashtags.split(',').map((s: string) => s.trim()).filter(Boolean),
+    })
     const ok = await patch({ status: 'approved' })
     if (ok) setSuccess('Approved ✓')
+    else setError('Approve failed')
     setSaving(false)
   }
 
@@ -115,6 +132,7 @@ export default function ContentDetailPage() {
   }
 
   async function publishNow() {
+    if (!item) return
     setPublishing(true)
     setError('')
     const endpoint = item.platform === 'linkedin'
@@ -138,18 +156,18 @@ export default function ContentDetailPage() {
   }
 
   async function regenerate() {
+    if (!item) return
     setSaving(true)
+    setError('')
     const res = await fetch('/api/content/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        item_id: itemId,
         client_id: clientId,
         platform: item.platform,
         content_type: item.content_type,
         pillar: item.pillar,
         direction: item.direction,
-        regenerate: true,
       }),
     })
     const data = await res.json()
@@ -176,9 +194,10 @@ export default function ContentDetailPage() {
     </div>
   )
 
-  if (!item) return (
-    <div style={{ minHeight: '100vh', background: '#0f0f0f', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <span style={{ color: '#555' }}>Content item not found</span>
+  if (loadError || !item) return (
+    <div style={{ minHeight: '100vh', background: '#0f0f0f', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '16px' }}>
+      <span style={{ color: '#555', fontSize: '14px' }}>{loadError || 'Content item not found'}</span>
+      <a href={`/clients/${clientId}`} style={{ color: '#444', fontSize: '13px' }}>← Back to client</a>
     </div>
   )
 
@@ -191,16 +210,16 @@ export default function ContentDetailPage() {
       {/* Nav */}
       <div style={{ borderBottom: '1px solid #1e1e1e', padding: '16px 32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <a href={`/clients/${clientId}`} style={{ color: '#444', fontSize: '13px', textDecoration: 'none' }}>← {client?.name}</a>
+          <a href={`/clients/${clientId}`} style={{ color: '#444', fontSize: '13px', textDecoration: 'none' }}>← {client?.name || 'Client'}</a>
           <span style={{ color: '#2a2a2a' }}>|</span>
-          <span style={{ fontSize: '11px', textTransform: 'capitalize' }}>
+          <span style={{ fontSize: '11px', textTransform: 'capitalize' as const }}>
             {PLATFORM_ICONS[item.platform] || '○'} {item.platform} · {item.content_type}
           </span>
           <span style={{
             fontSize: '10px', padding: '2px 8px', borderRadius: '3px',
-            background: `${STATUS_COLORS[item.status]}22`,
-            color: STATUS_COLORS[item.status],
-            border: `1px solid ${STATUS_COLORS[item.status]}44`,
+            background: `${STATUS_COLORS[item.status] || '#555'}22`,
+            color: STATUS_COLORS[item.status] || '#555',
+            border: `1px solid ${STATUS_COLORS[item.status] || '#555'}44`,
           }}>
             {STATUS_LABELS[item.status] || item.status}
           </span>
@@ -252,7 +271,6 @@ export default function ContentDetailPage() {
             </div>
           )}
 
-          {/* Metadata */}
           <div style={{ marginTop: '16px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
             {[
               { label: 'Platform', value: item.platform },
@@ -264,7 +282,7 @@ export default function ContentDetailPage() {
             ].map(({ label, value }) => (
               <div key={label} style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '8px', padding: '10px 12px' }}>
                 <div style={{ fontSize: '10px', color: '#444', letterSpacing: '1px', marginBottom: '3px' }}>{label.toUpperCase()}</div>
-                <div style={{ fontSize: '13px', color: '#888', textTransform: 'capitalize' }}>{value}</div>
+                <div style={{ fontSize: '13px', color: '#888', textTransform: 'capitalize' as const }}>{value}</div>
               </div>
             ))}
           </div>
@@ -272,12 +290,10 @@ export default function ContentDetailPage() {
 
         {/* Right — Edit */}
         <div>
-
-          {/* Caption */}
           <div style={{ marginBottom: '20px' }}>
-            <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase', marginBottom: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '8px', display: 'flex', justifyContent: 'space-between' }}>
               <span>Caption</span>
-              <span style={{ color: '#333', letterSpacing: 0, textTransform: 'none' }}>{caption.length}/2200</span>
+              <span style={{ color: '#333', letterSpacing: 0, textTransform: 'none' as const }}>{caption.length}/2200</span>
             </div>
             <textarea
               style={{ ...input, minHeight: '180px', resize: 'vertical' as const }}
@@ -287,9 +303,10 @@ export default function ContentDetailPage() {
             />
           </div>
 
-          {/* Hashtags */}
           <div style={{ marginBottom: '20px' }}>
-            <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase', marginBottom: '8px' }}>Hashtags <span style={{ color: '#333', letterSpacing: 0, textTransform: 'none' }}>comma separated, no #</span></div>
+            <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '8px' }}>
+              Hashtags <span style={{ color: '#333', letterSpacing: 0, textTransform: 'none' as const }}>comma separated, no #</span>
+            </div>
             <input
               style={input}
               value={hashtags}
@@ -297,17 +314,15 @@ export default function ContentDetailPage() {
               disabled={isPublished}
               placeholder="wellness, healthylifestyle, nutrition"
             />
-            {/* Preview */}
             {hashtags && (
               <div style={{ marginTop: '8px', fontSize: '13px', color: '#555', lineHeight: 1.6 }}>
-                {hashtags.split(',').map(h => h.trim()).filter(Boolean).map(h => `#${h}`).join(' ')}
+                {hashtags.split(',').map((h: string) => h.trim()).filter(Boolean).map((h: string) => `#${h}`).join(' ')}
               </div>
             )}
           </div>
 
-          {/* Schedule */}
           <div style={{ marginBottom: '24px' }}>
-            <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase', marginBottom: '8px' }}>Schedule</div>
+            <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '8px' }}>Schedule</div>
             <input
               type="datetime-local"
               style={input}
@@ -317,10 +332,9 @@ export default function ContentDetailPage() {
             />
           </div>
 
-          {/* Revision notes */}
           {!isPublished && (
             <div style={{ marginBottom: '24px' }}>
-              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase', marginBottom: '8px' }}>Revision notes</div>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '8px' }}>Revision notes</div>
               <textarea
                 style={{ ...input, minHeight: '80px', resize: 'vertical' as const }}
                 value={revisionNotes}
@@ -337,7 +351,6 @@ export default function ContentDetailPage() {
             </div>
           )}
 
-          {/* Existing revision notes display */}
           {item.revision_notes && (
             <div style={{ marginBottom: '20px', padding: '12px 16px', background: '#1a0a0a', border: '1px solid #3a1a1a', borderRadius: '8px' }}>
               <div style={{ fontSize: '11px', color: '#555', marginBottom: '6px' }}>PREVIOUS NOTES</div>
@@ -345,7 +358,6 @@ export default function ContentDetailPage() {
             </div>
           )}
 
-          {/* Regenerate */}
           {!isPublished && (
             <button
               onClick={regenerate}
@@ -355,7 +367,6 @@ export default function ContentDetailPage() {
               ↺ Regenerate caption
             </button>
           )}
-
         </div>
       </div>
     </div>
