@@ -43,6 +43,7 @@ function selectModel(platform: Platform, content_type: ContentType, is_hero: boo
   if (platform === 'email') return 'claude'
   if (content_type === 'newsletter') return 'claude'
   if (content_type === 'reel') return 'claude'
+  if (content_type === 'carousel') return 'claude'
   if (is_hero) return 'claude'
   return 'deepseek'
 }
@@ -61,7 +62,7 @@ function buildSystemPrompt(brand: Record<string, any>, platform: Platform, conte
   const forbidden = brand.forbidden_topics?.join(', ') || 'none'
   const ctas = brand.cta_preferences?.join(', ') || 'none specified'
 
-  return `You are a professional social media copywriter for a content agency.
+  const baseContext = `You are a professional social media copywriter for a content agency.
 
 BRAND: ${brand.tagline || 'No tagline provided'}
 TARGET AUDIENCE: ${brand.target_audience || 'General audience'}
@@ -73,7 +74,61 @@ WORDS TO NEVER USE: ${avoid}
 FORBIDDEN TOPICS: ${forbidden}
 
 PLATFORM: ${platform}
-CONTENT TYPE: ${content_type}
+CONTENT TYPE: ${content_type}`
+
+  if (content_type === 'carousel') {
+    return `${baseContext}
+
+INSTRUCTIONS:
+- Create a carousel with 5-7 slides
+- Each slide has a headline, body text, and image prompt
+- First slide is the hook — make it scroll-stopping
+- Last slide has a clear CTA
+- All slides follow the brand voice
+- Never use forbidden words or topics
+
+RESPONSE FORMAT — respond ONLY with valid JSON, no markdown, no preamble:
+{
+  "caption": "the main post caption that appears below the carousel",
+  "hashtags": ["hashtag1", "hashtag2"],
+  "pillar": "which content pillar this falls under",
+  "slides": [
+    {
+      "slide_number": 1,
+      "headline": "Hook headline text",
+      "body": "Supporting text for this slide",
+      "image_prompt": "detailed image generation prompt for this slide"
+    }
+  ]
+}`
+  }
+
+  if (content_type === 'reel') {
+    return `${baseContext}
+
+INSTRUCTIONS:
+- Write a reel script with hook, body, and CTA
+- Hook must grab attention in first 3 seconds
+- Keep it under 60 seconds when spoken aloud
+- Include visual direction notes
+- Never use forbidden words or topics
+
+RESPONSE FORMAT — respond ONLY with valid JSON, no markdown, no preamble:
+{
+  "caption": "the post caption for the reel",
+  "hashtags": ["hashtag1", "hashtag2"],
+  "image_prompt": "thumbnail image prompt matching brand visual style",
+  "pillar": "which content pillar this falls under",
+  "script": {
+    "hook": "Opening line or action (first 3 seconds)",
+    "body": "Main content broken into short punchy lines",
+    "cta": "Closing call to action",
+    "voiceover_notes": "Tone and delivery notes for voiceover"
+  }
+}`
+  }
+
+  return `${baseContext}
 
 INSTRUCTIONS:
 - Write in the brand voice described above
@@ -95,7 +150,7 @@ async function callClaude(systemPrompt: string, userPrompt: string) {
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
   const response = await client.messages.create({
     model: 'claude-sonnet-4-6',
-    max_tokens: 1024,
+    max_tokens: 2048,
     system: systemPrompt,
     messages: [{ role: 'user', content: userPrompt }],
   })
@@ -194,27 +249,36 @@ export async function POST(req: NextRequest) {
 
   const cost = estimateCost(useModel, inputTokens, outputTokens)
   const modelName = useModel === 'claude' ? 'claude-sonnet-4-6' : 'deepseek-chat'
-
-  // Generate ID upfront to avoid RLS issues with .select() after insert
   const newItemId = crypto.randomUUID()
+
+  // Build insert payload — store slides/script in metadata column if present
+  const insertPayload: Record<string, any> = {
+    id: newItemId,
+    client_id,
+    platform,
+    content_type,
+    pillar: String(parsed.pillar || pillar || '').trim().slice(0, 100),
+    direction,
+    caption: String(parsed.caption || '').trim().slice(0, 2200),
+    hashtags: Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
+    image_prompt: String(parsed.image_prompt || '').trim().slice(0, 1000),
+    ai_model: modelName,
+    status: 'in_review',
+    created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  }
+
+  // Store carousel slides or reel script in metadata if present
+  if (parsed.slides || parsed.script) {
+    insertPayload.metadata = JSON.stringify({
+      slides: parsed.slides || null,
+      script: parsed.script || null,
+    })
+  }
 
   const { error: insertError } = await supabase
     .from('content_items')
-    .insert({
-      id: newItemId,
-      client_id,
-      platform,
-      content_type,
-      pillar: String(parsed.pillar || pillar || '').trim().slice(0, 100),
-      direction,
-      caption: String(parsed.caption || '').trim().slice(0, 2200),
-      hashtags: Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
-      image_prompt: String(parsed.image_prompt || '').trim().slice(0, 1000),
-      ai_model: modelName,
-      status: 'in_review',
-      created_at: new Date().toISOString(),
-      updated_at: new Date().toISOString(),
-    })
+    .insert(insertPayload)
 
   if (insertError) {
     console.error('content_items insert error:', insertError.message)
@@ -238,9 +302,12 @@ export async function POST(req: NextRequest) {
     item_id: insertError ? null : newItemId,
     caption: String(parsed.caption || '').trim().slice(0, 2200),
     hashtags: Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
-    image_prompt: String(parsed.image_prompt || '').trim().slice(0, 1000),
+    image_prompt: String(parsed.image_prompt || parsed.slides?.[0]?.image_prompt || '').trim().slice(0, 1000),
     pillar: String(parsed.pillar || pillar || '').trim().slice(0, 100),
     model_used: modelName,
     estimated_cost_eur: cost,
+    // Extra fields for carousel/reel
+    slides: parsed.slides || null,
+    script: parsed.script || null,
   })
 }
