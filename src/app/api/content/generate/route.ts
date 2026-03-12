@@ -1,4 +1,3 @@
-// src/app/api/content/generate
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
@@ -73,55 +72,26 @@ WORDS TO NEVER USE: ${avoid}
 FORBIDDEN TOPICS: ${forbidden}
 
 PLATFORM: ${platform}
-CONTENT TYPE: ${content_type}`
+CONTENT TYPE: ${content_type}
+
+CRITICAL: Your response must be ONLY a valid JSON object. No text before or after. No explanation. No markdown. No code blocks. Just the raw JSON object starting with { and ending with }.`
 
   if (content_type === 'carousel') {
     return `${baseContext}
 
-INSTRUCTIONS:
-- Create a carousel with exactly 5 slides (no more)
-- Each slide has a short headline, brief body text, and image prompt
-- First slide is the hook — make it scroll-stopping
-- Last slide has a clear CTA
-- Keep each slide short and punchy
-- Never use forbidden words or topics
+Create a carousel with exactly 5 slides. First slide is the hook. Last slide has a CTA. Keep each slide short and punchy. Never use forbidden words or topics.
 
-RESPONSE FORMAT — respond ONLY with valid JSON, no markdown, no preamble:
+JSON format:
 {
-  "caption": "main post caption below the carousel (max 300 chars)",
+  "caption": "main post caption (max 300 chars)",
   "hashtags": ["hashtag1", "hashtag2", "hashtag3"],
   "pillar": "content pillar name",
   "slides": [
-    {
-      "slide_number": 1,
-      "headline": "Short hook headline",
-      "body": "1-2 sentences max",
-      "image_prompt": "brief image prompt for this slide"
-    },
-    {
-      "slide_number": 2,
-      "headline": "Slide 2 headline",
-      "body": "1-2 sentences max",
-      "image_prompt": "brief image prompt"
-    },
-    {
-      "slide_number": 3,
-      "headline": "Slide 3 headline",
-      "body": "1-2 sentences max",
-      "image_prompt": "brief image prompt"
-    },
-    {
-      "slide_number": 4,
-      "headline": "Slide 4 headline",
-      "body": "1-2 sentences max",
-      "image_prompt": "brief image prompt"
-    },
-    {
-      "slide_number": 5,
-      "headline": "CTA headline",
-      "body": "Call to action text",
-      "image_prompt": "brief image prompt"
-    }
+    { "slide_number": 1, "headline": "Hook headline", "body": "1-2 sentences", "image_prompt": "image prompt" },
+    { "slide_number": 2, "headline": "Slide 2 headline", "body": "1-2 sentences", "image_prompt": "image prompt" },
+    { "slide_number": 3, "headline": "Slide 3 headline", "body": "1-2 sentences", "image_prompt": "image prompt" },
+    { "slide_number": 4, "headline": "Slide 4 headline", "body": "1-2 sentences", "image_prompt": "image prompt" },
+    { "slide_number": 5, "headline": "CTA headline", "body": "Call to action", "image_prompt": "image prompt" }
   ]
 }`
   }
@@ -129,21 +99,17 @@ RESPONSE FORMAT — respond ONLY with valid JSON, no markdown, no preamble:
   if (content_type === 'reel') {
     return `${baseContext}
 
-INSTRUCTIONS:
-- Write a reel script with hook, body, and CTA
-- Hook must grab attention in first 3 seconds
-- Keep total script under 60 seconds when spoken
-- Never use forbidden words or topics
+Write a reel script. Hook grabs attention in first 3 seconds. Under 60 seconds total. Never use forbidden words or topics.
 
-RESPONSE FORMAT — respond ONLY with valid JSON, no markdown, no preamble:
+JSON format:
 {
-  "caption": "post caption for the reel",
+  "caption": "post caption",
   "hashtags": ["hashtag1", "hashtag2"],
   "image_prompt": "thumbnail image prompt",
   "pillar": "content pillar name",
   "script": {
     "hook": "Opening line (first 3 seconds)",
-    "body": "Main content in short punchy lines",
+    "body": "Main content",
     "cta": "Closing call to action",
     "voiceover_notes": "Tone and delivery notes"
   }
@@ -152,20 +118,32 @@ RESPONSE FORMAT — respond ONLY with valid JSON, no markdown, no preamble:
 
   return `${baseContext}
 
-INSTRUCTIONS:
-- Write in the brand voice described above
-- Never use forbidden words or topics
-- Tailor length and tone to the platform
-- Include a natural CTA when appropriate
-- Generate an image prompt matching the visual style
+Write in the brand voice. Tailor to the platform. Include a CTA when appropriate. Never use forbidden words or topics.
 
-RESPONSE FORMAT — respond ONLY with valid JSON, no markdown, no preamble:
+JSON format:
 {
-  "caption": "the full caption text",
+  "caption": "full caption text",
   "hashtags": ["hashtag1", "hashtag2"],
   "image_prompt": "detailed image generation prompt",
   "pillar": "content pillar name"
 }`
+}
+
+function extractJSON(text: string): any {
+  // Remove markdown code blocks
+  let clean = text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim()
+  
+  // Try direct parse
+  try { return JSON.parse(clean) } catch {}
+  
+  // Find the outermost JSON object
+  const start = clean.indexOf('{')
+  const end = clean.lastIndexOf('}')
+  if (start !== -1 && end !== -1 && end > start) {
+    try { return JSON.parse(clean.slice(start, end + 1)) } catch {}
+  }
+  
+  throw new Error('No valid JSON found in response')
 }
 
 async function callClaude(systemPrompt: string, userPrompt: string, maxTokens = 1024) {
@@ -236,12 +214,12 @@ export async function POST(req: NextRequest) {
   }
 
   const systemPrompt = buildSystemPrompt(brand, platform, content_type)
-  const userPrompt = `Create a ${content_type} for ${platform}.${pillar ? ` Content pillar: ${pillar}.` : ''}${direction ? ` Direction: ${direction}.` : ''} Return only the JSON object.`
+  const userPrompt = direction
+    ? `Create a ${content_type} for ${platform}.${pillar ? ` Content pillar: ${pillar}.` : ''}\n\nBrief from operator:\n${direction}`
+    : `Create a ${content_type} for ${platform}.${pillar ? ` Content pillar: ${pillar}.` : ''}`
 
   const modelChoice = selectModel(platform, content_type, is_hero)
   const useModel = modelChoice === 'deepseek' && process.env.DEEPSEEK_API_KEY ? 'deepseek' : 'claude'
-
-  // Carousels need more tokens
   const maxTokens = content_type === 'carousel' ? 3000 : 1024
 
   let rawText: string
@@ -266,16 +244,7 @@ export async function POST(req: NextRequest) {
 
   let parsed: any
   try {
-    const clean = rawText.replace(/```json|```/g, '').trim()
-    // Try direct parse first
-    try {
-      parsed = JSON.parse(clean)
-    } catch {
-      // Extract JSON object from response if Claude added surrounding text
-      const match = clean.match(/\{[\s\S]*\}/)
-      if (!match) throw new Error('No JSON object found')
-      parsed = JSON.parse(match[0])
-    }
+    parsed = extractJSON(rawText)
   } catch {
     console.error('Parse failed. Raw response:', rawText.slice(0, 500))
     return NextResponse.json({ error: 'Failed to parse AI response', raw: rawText.slice(0, 500) }, { status: 500 })
