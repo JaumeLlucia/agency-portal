@@ -22,12 +22,12 @@ async function getSupabase() {
   )
 }
 
-// Platform aspect ratios
 const ASPECT_RATIOS: Record<string, string> = {
   instagram_post: 'square_hd',
   instagram_story: 'portrait_4_3',
   instagram_reel: 'portrait_16_9',
-  tiktok_reel: 'portrait_16_9',
+  instagram_carousel: 'square_hd',
+  tiktok_video: 'portrait_16_9',
   linkedin_post: 'landscape_4_3',
   facebook_post: 'landscape_4_3',
   default: 'square_hd',
@@ -36,41 +36,37 @@ const ASPECT_RATIOS: Record<string, string> = {
 export async function POST(req: NextRequest) {
   const body = await req.json()
 
-  const item_id    = String(body.item_id || '').trim().slice(0, 36)
-  const client_id  = String(body.client_id || '').trim().slice(0, 36)
-  const prompt     = String(body.prompt || '').trim().slice(0, 1000)
-  const platform   = String(body.platform || '').trim().slice(0, 20)
+  const item_id      = String(body.item_id || '').trim().slice(0, 36) || null
+  const client_id    = String(body.client_id || '').trim().slice(0, 36)
+  const prompt       = String(body.prompt || '').trim().slice(0, 1000)
+  const platform     = String(body.platform || '').trim().slice(0, 20)
   const content_type = String(body.content_type || 'post').trim().slice(0, 20)
-  const quality    = body.quality === 'pro' ? 'pro' : 'schnell'
+  const quality      = body.quality === 'pro' ? 'pro' : 'schnell'
 
-  if (!item_id || !client_id || !prompt) {
-    return NextResponse.json({ error: 'item_id, client_id, and prompt are required' }, { status: 400 })
+  // item_id is now OPTIONAL — image gen works before DB save
+  if (!client_id || !prompt) {
+    return NextResponse.json({ error: 'client_id and prompt are required' }, { status: 400 })
   }
 
   const supabase = await getSupabase()
 
-  // Fetch brand colors to enrich prompt
+  // Fetch brand visual style to enrich prompt
   const { data: brand } = await supabase
     .from('brand_profiles')
     .select('primary_color, secondary_color, visual_style')
     .eq('client_id', client_id)
     .single()
 
-  // Enrich prompt with brand visual style
   const enrichedPrompt = [
     prompt,
     brand?.visual_style ? `Style: ${brand.visual_style}` : '',
     'High quality, professional photography, social media ready',
   ].filter(Boolean).join('. ')
 
-  // Pick aspect ratio
   const ratioKey = `${platform}_${content_type}`
   const imageSize = ASPECT_RATIOS[ratioKey] || ASPECT_RATIOS.default
 
-  // Call fal.ai
-  const model = quality === 'pro'
-    ? 'fal-ai/flux-pro'
-    : 'fal-ai/flux/schnell'
+  const model = quality === 'pro' ? 'fal-ai/flux-pro' : 'fal-ai/flux/schnell'
 
   let falResult: any
   try {
@@ -91,13 +87,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'No image returned from fal.ai' }, { status: 500 })
   }
 
-  // Download image and upload to Supabase Storage (fal.ai URLs expire)
+  // Download and store in Supabase Storage (fal.ai URLs expire)
   let storedUrl = imageUrl
   try {
     const imageRes = await fetch(imageUrl)
-    const arrayBuffer = await imageRes.arrayBuffer()
-    const buffer = Buffer.from(arrayBuffer)
-    const filename = `${client_id}/${item_id}-${Date.now()}.jpg`
+    const buffer = Buffer.from(await imageRes.arrayBuffer())
+    const filename = `${client_id}/${item_id || 'temp'}-${Date.now()}.jpg`
 
     const { error: uploadError } = await supabase.storage
       .from('content-images')
@@ -110,26 +105,33 @@ export async function POST(req: NextRequest) {
       storedUrl = publicUrl.publicUrl
     }
   } catch {
-    // If storage fails, fall back to fal.ai URL
+    // Fall back to fal.ai URL if storage fails
     storedUrl = imageUrl
   }
 
-  // Update content_item with image_url
-  await supabase
-    .from('content_items')
-    .update({ image_url: storedUrl, image_model: model, updated_at: new Date().toISOString() })
-    .eq('id', item_id)
+  // Only update content_item if we have an item_id
+  if (item_id) {
+    await supabase
+      .from('content_items')
+      .update({
+        image_url: storedUrl,
+        image_model: model,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', item_id)
 
-  // Log generation job
-  await supabase.from('generation_jobs').insert({
-    client_id,
-    item_id,
-    job_type: 'image_generation',
-    model,
-    cost_eur: quality === 'pro' ? 0.05 : 0.003,
-    status: 'completed',
-    triggered_by: 'operator',
-  })
+    try {
+      await supabase.from('generation_jobs').insert({
+        client_id,
+        item_id,
+        job_type: 'image_generation',
+        model,
+        cost_eur: quality === 'pro' ? 0.05 : 0.003,
+        status: 'completed',
+        triggered_by: 'operator',
+      })
+    } catch { /* non-critical */ }
+  }
 
   return NextResponse.json({ image_url: storedUrl })
 }
