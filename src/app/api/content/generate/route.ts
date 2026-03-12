@@ -267,7 +267,15 @@ export async function POST(req: NextRequest) {
   let parsed: any
   try {
     const clean = rawText.replace(/```json|```/g, '').trim()
-    parsed = JSON.parse(clean)
+    // Try direct parse first
+    try {
+      parsed = JSON.parse(clean)
+    } catch {
+      // Extract JSON object from response if Claude added surrounding text
+      const match = clean.match(/\{[\s\S]*\}/)
+      if (!match) throw new Error('No JSON object found')
+      parsed = JSON.parse(match[0])
+    }
   } catch {
     console.error('Parse failed. Raw response:', rawText.slice(0, 500))
     return NextResponse.json({ error: 'Failed to parse AI response', raw: rawText.slice(0, 500) }, { status: 500 })
