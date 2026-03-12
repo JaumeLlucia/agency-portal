@@ -100,12 +100,12 @@ export default async function DashboardPage() {
             {reviewQueue && reviewQueue.length > 0 ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
                 {reviewQueue.map((item: any) => (
-                  <Link key={item.id} href={`/content/${item.id}`} style={{ textDecoration: 'none' }}>
+                  <Link key={item.id} href={`/clients/${item.client_id}/content/${item.id}`} style={{ textDecoration: 'none' }}>
                     <div style={{
                       display: 'grid', gridTemplateColumns: '48px 1fr', gap: '12px',
                       alignItems: 'center', padding: '10px', borderRadius: '8px',
                       background: '#111', border: '1px solid #1a1a1a',
-                      cursor: 'pointer', transition: 'border-color 0.15s',
+                      cursor: 'pointer',
                     }}>
                       {item.image_url ? (
                         <img src={item.image_url} alt="" style={{ width: '48px', height: '48px', objectFit: 'cover', borderRadius: '4px' }} />
@@ -114,9 +114,9 @@ export default async function DashboardPage() {
                           <span style={{ fontSize: '9px', color: '#333', textTransform: 'capitalize' }}>{item.content_type}</span>
                         </div>
                       )}
-                      <div>
+                      <div style={{ overflow: 'hidden' }}>
                         <div style={{ fontSize: '11px', color: '#555', marginBottom: '3px', textTransform: 'capitalize' }}>
-                          {item.clients?.name} · {item.platform}
+                          {(item.clients as any)?.name} · {item.platform}
                         </div>
                         <div style={{ fontSize: '12px', color: '#888', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
                           {item.caption || 'No caption yet'}
@@ -173,7 +173,7 @@ export default async function DashboardPage() {
                           border: `1px solid ${STATUS_COLORS[client.status] || '#555'}44`,
                           textTransform: 'capitalize',
                         }}>
-                          {client.status}
+                          {client.status || 'active'}
                         </span>
                       </div>
                     </div>
