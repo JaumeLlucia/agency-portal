@@ -49,9 +49,7 @@ function selectModel(platform: Platform, content_type: ContentType, is_hero: boo
 }
 
 function estimateCost(model: 'claude' | 'deepseek', inputTokens: number, outputTokens: number): number {
-  if (model === 'claude') {
-    return (inputTokens * 2.77 + outputTokens * 13.9) / 1_000_000
-  }
+  if (model === 'claude') return (inputTokens * 2.77 + outputTokens * 13.9) / 1_000_000
   return (inputTokens * 0.25 + outputTokens * 1.01) / 1_000_000
 }
 
@@ -80,24 +78,48 @@ CONTENT TYPE: ${content_type}`
     return `${baseContext}
 
 INSTRUCTIONS:
-- Create a carousel with 5-7 slides
-- Each slide has a headline, body text, and image prompt
+- Create a carousel with exactly 5 slides (no more)
+- Each slide has a short headline, brief body text, and image prompt
 - First slide is the hook — make it scroll-stopping
 - Last slide has a clear CTA
-- All slides follow the brand voice
+- Keep each slide short and punchy
 - Never use forbidden words or topics
 
 RESPONSE FORMAT — respond ONLY with valid JSON, no markdown, no preamble:
 {
-  "caption": "the main post caption that appears below the carousel",
-  "hashtags": ["hashtag1", "hashtag2"],
-  "pillar": "which content pillar this falls under",
+  "caption": "main post caption below the carousel (max 300 chars)",
+  "hashtags": ["hashtag1", "hashtag2", "hashtag3"],
+  "pillar": "content pillar name",
   "slides": [
     {
       "slide_number": 1,
-      "headline": "Hook headline text",
-      "body": "Supporting text for this slide",
-      "image_prompt": "detailed image generation prompt for this slide"
+      "headline": "Short hook headline",
+      "body": "1-2 sentences max",
+      "image_prompt": "brief image prompt for this slide"
+    },
+    {
+      "slide_number": 2,
+      "headline": "Slide 2 headline",
+      "body": "1-2 sentences max",
+      "image_prompt": "brief image prompt"
+    },
+    {
+      "slide_number": 3,
+      "headline": "Slide 3 headline",
+      "body": "1-2 sentences max",
+      "image_prompt": "brief image prompt"
+    },
+    {
+      "slide_number": 4,
+      "headline": "Slide 4 headline",
+      "body": "1-2 sentences max",
+      "image_prompt": "brief image prompt"
+    },
+    {
+      "slide_number": 5,
+      "headline": "CTA headline",
+      "body": "Call to action text",
+      "image_prompt": "brief image prompt"
     }
   ]
 }`
@@ -109,21 +131,20 @@ RESPONSE FORMAT — respond ONLY with valid JSON, no markdown, no preamble:
 INSTRUCTIONS:
 - Write a reel script with hook, body, and CTA
 - Hook must grab attention in first 3 seconds
-- Keep it under 60 seconds when spoken aloud
-- Include visual direction notes
+- Keep total script under 60 seconds when spoken
 - Never use forbidden words or topics
 
 RESPONSE FORMAT — respond ONLY with valid JSON, no markdown, no preamble:
 {
-  "caption": "the post caption for the reel",
+  "caption": "post caption for the reel",
   "hashtags": ["hashtag1", "hashtag2"],
-  "image_prompt": "thumbnail image prompt matching brand visual style",
-  "pillar": "which content pillar this falls under",
+  "image_prompt": "thumbnail image prompt",
+  "pillar": "content pillar name",
   "script": {
-    "hook": "Opening line or action (first 3 seconds)",
-    "body": "Main content broken into short punchy lines",
+    "hook": "Opening line (first 3 seconds)",
+    "body": "Main content in short punchy lines",
     "cta": "Closing call to action",
-    "voiceover_notes": "Tone and delivery notes for voiceover"
+    "voiceover_notes": "Tone and delivery notes"
   }
 }`
   }
@@ -133,24 +154,24 @@ RESPONSE FORMAT — respond ONLY with valid JSON, no markdown, no preamble:
 INSTRUCTIONS:
 - Write in the brand voice described above
 - Never use forbidden words or topics
-- Tailor length and tone to the platform (Instagram: punchy, LinkedIn: professional, TikTok: casual/energetic)
-- Include a natural CTA from the preferred list when appropriate
-- Generate an image prompt that matches the visual style
+- Tailor length and tone to the platform
+- Include a natural CTA when appropriate
+- Generate an image prompt matching the visual style
 
 RESPONSE FORMAT — respond ONLY with valid JSON, no markdown, no preamble:
 {
   "caption": "the full caption text",
   "hashtags": ["hashtag1", "hashtag2"],
-  "image_prompt": "detailed image generation prompt matching brand visual style",
-  "pillar": "which content pillar this falls under"
+  "image_prompt": "detailed image generation prompt",
+  "pillar": "content pillar name"
 }`
 }
 
-async function callClaude(systemPrompt: string, userPrompt: string) {
+async function callClaude(systemPrompt: string, userPrompt: string, maxTokens = 1024) {
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
   const response = await client.messages.create({
     model: 'claude-sonnet-4-6',
-    max_tokens: 2048,
+    max_tokens: maxTokens,
     system: systemPrompt,
     messages: [{ role: 'user', content: userPrompt }],
   })
@@ -219,6 +240,9 @@ export async function POST(req: NextRequest) {
   const modelChoice = selectModel(platform, content_type, is_hero)
   const useModel = modelChoice === 'deepseek' && process.env.DEEPSEEK_API_KEY ? 'deepseek' : 'claude'
 
+  // Carousels need more tokens
+  const maxTokens = content_type === 'carousel' ? 3000 : 1024
+
   let rawText: string
   let inputTokens: number
   let outputTokens: number
@@ -230,7 +254,7 @@ export async function POST(req: NextRequest) {
       inputTokens = result.inputTokens
       outputTokens = result.outputTokens
     } else {
-      const result = await callClaude(systemPrompt, userPrompt)
+      const result = await callClaude(systemPrompt, userPrompt, maxTokens)
       rawText = result.text
       inputTokens = result.inputTokens
       outputTokens = result.outputTokens
@@ -244,14 +268,14 @@ export async function POST(req: NextRequest) {
     const clean = rawText.replace(/```json|```/g, '').trim()
     parsed = JSON.parse(clean)
   } catch {
-    return NextResponse.json({ error: 'Failed to parse AI response', raw: rawText }, { status: 500 })
+    console.error('Parse failed. Raw response:', rawText.slice(0, 500))
+    return NextResponse.json({ error: 'Failed to parse AI response', raw: rawText.slice(0, 500) }, { status: 500 })
   }
 
   const cost = estimateCost(useModel, inputTokens, outputTokens)
   const modelName = useModel === 'claude' ? 'claude-sonnet-4-6' : 'deepseek-chat'
   const newItemId = crypto.randomUUID()
 
-  // Build insert payload — store slides/script in metadata column if present
   const insertPayload: Record<string, any> = {
     id: newItemId,
     client_id,
@@ -261,14 +285,13 @@ export async function POST(req: NextRequest) {
     direction,
     caption: String(parsed.caption || '').trim().slice(0, 2200),
     hashtags: Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
-    image_prompt: String(parsed.image_prompt || '').trim().slice(0, 1000),
+    image_prompt: String(parsed.image_prompt || parsed.slides?.[0]?.image_prompt || '').trim().slice(0, 1000),
     ai_model: modelName,
     status: 'in_review',
     created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
   }
 
-  // Store carousel slides or reel script in metadata if present
   if (parsed.slides || parsed.script) {
     insertPayload.metadata = JSON.stringify({
       slides: parsed.slides || null,
@@ -284,7 +307,6 @@ export async function POST(req: NextRequest) {
     console.error('content_items insert error:', insertError.message)
   }
 
-  // Log generation job (non-critical)
   try {
     await supabase.from('generation_jobs').insert({
       client_id,
@@ -306,7 +328,6 @@ export async function POST(req: NextRequest) {
     pillar: String(parsed.pillar || pillar || '').trim().slice(0, 100),
     model_used: modelName,
     estimated_cost_eur: cost,
-    // Extra fields for carousel/reel
     slides: parsed.slides || null,
     script: parsed.script || null,
   })
