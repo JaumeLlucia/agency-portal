@@ -1,3 +1,4 @@
+// src/app/api/content/generate
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
