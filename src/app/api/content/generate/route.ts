@@ -3,10 +3,9 @@ import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 
-// ── Rate limiting (in-memory, per IP) ────────────────────────────
 const rateLimitMap = new Map<string, { count: number; reset: number }>()
 const RATE_LIMIT = 20
-const RATE_WINDOW = 60_000 // 1 minute
+const RATE_WINDOW = 60_000
 
 function checkRateLimit(ip: string): boolean {
   const now = Date.now()
@@ -20,7 +19,6 @@ function checkRateLimit(ip: string): boolean {
   return true
 }
 
-// ── Supabase (service role) ───────────────────────────────────────
 async function getSupabase() {
   const cookieStore = await cookies()
   return createServerClient(
@@ -37,8 +35,7 @@ async function getSupabase() {
   )
 }
 
-// ── Model routing ─────────────────────────────────────────────────
-type ContentType = 'post' | 'reel' | 'story' | 'newsletter' | 'ad'
+type ContentType = 'post' | 'reel' | 'story' | 'newsletter' | 'ad' | 'article' | 'video' | 'carousel'
 type Platform = 'instagram' | 'linkedin' | 'facebook' | 'tiktok' | 'twitter' | 'email'
 
 function selectModel(platform: Platform, content_type: ContentType, is_hero: boolean): 'claude' | 'deepseek' {
@@ -50,7 +47,6 @@ function selectModel(platform: Platform, content_type: ContentType, is_hero: boo
   return 'deepseek'
 }
 
-// ── Cost estimates (EUR) ──────────────────────────────────────────
 function estimateCost(model: 'claude' | 'deepseek', inputTokens: number, outputTokens: number): number {
   if (model === 'claude') {
     return (inputTokens * 2.77 + outputTokens * 13.9) / 1_000_000
@@ -58,9 +54,8 @@ function estimateCost(model: 'claude' | 'deepseek', inputTokens: number, outputT
   return (inputTokens * 0.25 + outputTokens * 1.01) / 1_000_000
 }
 
-// ── System prompt builder ─────────────────────────────────────────
 function buildSystemPrompt(brand: Record<string, any>, platform: Platform, content_type: ContentType): string {
-  const voice = brand.voice_adjectives?.join(', ') || 'professional, friendly'
+  const voice = brand.brand_voice?.join(', ') || 'professional, friendly'
   const pillars = brand.content_pillars?.join(', ') || 'general content'
   const avoid = brand.words_to_avoid?.join(', ') || 'none'
   const forbidden = brand.forbidden_topics?.join(', ') || 'none'
@@ -96,7 +91,6 @@ RESPONSE FORMAT — respond ONLY with valid JSON, no markdown, no preamble:
 }`
 }
 
-// ── Call Claude ───────────────────────────────────────────────────
 async function callClaude(systemPrompt: string, userPrompt: string) {
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
   const response = await client.messages.create({
@@ -106,15 +100,10 @@ async function callClaude(systemPrompt: string, userPrompt: string) {
     messages: [{ role: 'user', content: userPrompt }],
   })
   const text = response.content[0].type === 'text' ? response.content[0].text : ''
-  return {
-    text,
-    inputTokens: response.usage.input_tokens,
-    outputTokens: response.usage.output_tokens,
-  }
+  return { text, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens }
 }
 
-// ── Call Deepseek ─────────────────────────────────────────────────
-async function callDeeseek(systemPrompt: string, userPrompt: string) {
+async function callDeepseek(systemPrompt: string, userPrompt: string) {
   const response = await fetch('https://api.deepseek.com/chat/completions', {
     method: 'POST',
     headers: {
@@ -132,20 +121,19 @@ async function callDeeseek(systemPrompt: string, userPrompt: string) {
   })
   const data = await response.json()
   const text = data.choices?.[0]?.message?.content || ''
-  const inputTokens = data.usage?.prompt_tokens || 0
-  const outputTokens = data.usage?.completion_tokens || 0
-  return { text, inputTokens, outputTokens }
+  return {
+    text,
+    inputTokens: data.usage?.prompt_tokens || 0,
+    outputTokens: data.usage?.completion_tokens || 0,
+  }
 }
 
-// ── Main route ────────────────────────────────────────────────────
 export async function POST(req: NextRequest) {
-  // Rate limit
   const ip = req.headers.get('x-forwarded-for') ?? 'unknown'
   if (!checkRateLimit(ip)) {
     return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 })
   }
 
-  // Parse + sanitize body
   const body = await req.json()
   const client_id = String(body.client_id || '').trim().slice(0, 36)
   const platform = String(body.platform || '').trim().slice(0, 20) as Platform
@@ -160,7 +148,6 @@ export async function POST(req: NextRequest) {
 
   const supabase = await getSupabase()
 
-  // Fetch brand profile
   const { data: brand, error: brandError } = await supabase
     .from('brand_profiles')
     .select('*')
@@ -168,20 +155,14 @@ export async function POST(req: NextRequest) {
     .single()
 
   if (brandError || !brand) {
-    return NextResponse.json({ error: 'Brand profile not found' }, { status: 404 })
+    return NextResponse.json({ error: 'Brand profile not found. Please complete the brand profile first.' }, { status: 404 })
   }
 
-  // Build prompts
   const systemPrompt = buildSystemPrompt(brand, platform, content_type)
   const userPrompt = `Create a ${content_type} for ${platform}.${pillar ? ` Content pillar: ${pillar}.` : ''}${direction ? ` Direction: ${direction}.` : ''} Return only the JSON object.`
 
-  // Select model + call API
   const modelChoice = selectModel(platform, content_type, is_hero)
-
-  // Fallback to Claude if Deepseek key not set
-  const useModel = modelChoice === 'deepseek' && process.env.DEEPSEEK_API_KEY
-    ? 'deepseek'
-    : 'claude'
+  const useModel = modelChoice === 'deepseek' && process.env.DEEPSEEK_API_KEY ? 'deepseek' : 'claude'
 
   let rawText: string
   let inputTokens: number
@@ -189,7 +170,7 @@ export async function POST(req: NextRequest) {
 
   try {
     if (useModel === 'deepseek') {
-      const result = await callDeeseek(systemPrompt, userPrompt)
+      const result = await callDeepseek(systemPrompt, userPrompt)
       rawText = result.text
       inputTokens = result.inputTokens
       outputTokens = result.outputTokens
@@ -203,7 +184,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `AI call failed: ${err.message}` }, { status: 500 })
   }
 
-  // Parse JSON response
   let parsed: any
   try {
     const clean = rawText.replace(/```json|```/g, '').trim()
@@ -212,13 +192,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Failed to parse AI response', raw: rawText }, { status: 500 })
   }
 
- const cost = estimateCost(useModel, inputTokens, outputTokens)
+  const cost = estimateCost(useModel, inputTokens, outputTokens)
   const modelName = useModel === 'claude' ? 'claude-sonnet-4-6' : 'deepseek-chat'
 
-  // Save content item
-  const { data: contentItem, error: insertError } = await supabase
+  // Generate ID upfront to avoid RLS issues with .select() after insert
+  const newItemId = crypto.randomUUID()
+
+  const { error: insertError } = await supabase
     .from('content_items')
     .insert({
+      id: newItemId,
       client_id,
       platform,
       content_type,
@@ -232,14 +215,12 @@ export async function POST(req: NextRequest) {
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     })
-    .select('id')
-    .single()
 
   if (insertError) {
-    console.error('content_items insert error:', insertError)
+    console.error('content_items insert error:', insertError.message)
   }
 
-  // Log generation job
+  // Log generation job (non-critical)
   try {
     await supabase.from('generation_jobs').insert({
       client_id,
@@ -254,7 +235,7 @@ export async function POST(req: NextRequest) {
   } catch { /* non-critical */ }
 
   return NextResponse.json({
-    item_id: contentItem?.id ?? null,
+    item_id: insertError ? null : newItemId,
     caption: String(parsed.caption || '').trim().slice(0, 2200),
     hashtags: Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
     image_prompt: String(parsed.image_prompt || '').trim().slice(0, 1000),
