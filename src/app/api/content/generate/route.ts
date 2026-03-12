@@ -216,7 +216,7 @@ export async function POST(req: NextRequest) {
   const platform = String(body.platform || '').trim().slice(0, 20) as Platform
   const content_type = String(body.content_type || 'post').trim().slice(0, 20) as ContentType
   const pillar = String(body.pillar || '').trim().slice(0, 100)
-  const direction = String(body.direction || '').trim().slice(0, 500)
+  const direction = String(body.direction || '').trim().slice(0, 2000)
   const is_hero = Boolean(body.is_hero)
 
   if (!client_id || !platform) {
