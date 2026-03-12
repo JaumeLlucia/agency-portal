@@ -27,23 +27,28 @@ export default function NewContentPage() {
   const [quality, setQuality] = useState<'schnell' | 'pro'>('schnell')
 
   const [generating, setGenerating] = useState(false)
-  const [generatingImage, setGeneratingImage] = useState(false)
+  const [generatingImage, setGeneratingImage] = useState<number | 'main' | null>(null)
   const [result, setResult] = useState<any>(null)
   const [itemId, setItemId] = useState<string | null>(null)
   const [error, setError] = useState('')
 
   useEffect(() => {
     async function load() {
-      const [cr, br] = await Promise.all([
-        fetch(`/api/clients/${clientId}`),
-        fetch(`/api/clients/${clientId}/brand`),
-      ])
-      const { client } = await cr.json()
-      const { brand } = await br.json()
-      setClient(client)
-      setBrand(brand)
-      if (brand?.content_pillars?.[0]) setPillar(brand.content_pillars[0])
-      setLoading(false)
+      try {
+        const [cr, br] = await Promise.all([
+          fetch(`/api/clients/${clientId}`),
+          fetch(`/api/clients/${clientId}/brand`),
+        ])
+        const { client } = await cr.json()
+        const { brand } = await br.json()
+        setClient(client)
+        setBrand(brand)
+        if (brand?.content_pillars?.[0]) setPillar(brand.content_pillars[0])
+      } catch (e) {
+        console.error('Load error:', e)
+      } finally {
+        setLoading(false)
+      }
     }
     load()
   }, [clientId])
@@ -57,7 +62,6 @@ export default function NewContentPage() {
     setGenerating(true)
     setError('')
     setResult(null)
-    // Don't reset itemId here — keep it so Review & approve still works after Regenerate
 
     const res = await fetch('/api/content/generate', {
       method: 'POST',
@@ -79,23 +83,30 @@ export default function NewContentPage() {
       return
     }
 
-    console.log('item_id from API:', data.item_id)
     setResult(data)
     if (data.item_id) setItemId(data.item_id)
     setGenerating(false)
   }
 
-  async function generateImage() {
-    if (!result || !itemId) return
-    setGeneratingImage(true)
+  async function generateImage(slideIndex?: number) {
+    if (!result) return
+
+    // Determine which prompt to use
+    const prompt = slideIndex !== undefined
+      ? result.slides?.[slideIndex]?.image_prompt
+      : result.image_prompt
+
+    if (!prompt) return
+
+    setGeneratingImage(slideIndex !== undefined ? slideIndex : 'main')
 
     const res = await fetch('/api/content/generate-image', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        item_id: itemId,
+        item_id: itemId, // may be null — API handles it gracefully
         client_id: clientId,
-        prompt: result.image_prompt,
+        prompt,
         platform,
         content_type: contentType,
         quality,
@@ -104,13 +115,22 @@ export default function NewContentPage() {
 
     const data = await res.json()
 
-    if (res.ok) {
-      setResult((prev: any) => ({ ...prev, image_url: data.image_url }))
+    if (res.ok && data.image_url) {
+      if (slideIndex !== undefined) {
+        // Update specific slide image
+        setResult((prev: any) => {
+          const slides = [...(prev.slides || [])]
+          slides[slideIndex] = { ...slides[slideIndex], image_url: data.image_url }
+          return { ...prev, slides }
+        })
+      } else {
+        setResult((prev: any) => ({ ...prev, image_url: data.image_url }))
+      }
     } else {
       setError(data.error || 'Image generation failed')
     }
 
-    setGeneratingImage(false)
+    setGeneratingImage(null)
   }
 
   async function updateSchedule() {
@@ -134,7 +154,7 @@ export default function NewContentPage() {
   const chipBase: React.CSSProperties = {
     padding: '6px 14px', borderRadius: '20px', fontSize: '13px',
     cursor: 'pointer', border: '1px solid #2a2a2a', background: 'transparent',
-    color: '#666', transition: 'all 0.15s',
+    color: '#666',
   }
   const chipActive: React.CSSProperties = {
     ...chipBase, border: '1px solid #8AA8D4', background: '#0a1a2a', color: '#8AA8D4',
@@ -171,7 +191,7 @@ export default function NewContentPage() {
           {/* Platform */}
           <div style={{ marginBottom: '24px' }}>
             <span style={label}>Platform</span>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' as const }}>
               {PLATFORMS.map(p => (
                 <button key={p} onClick={() => setPlatform(p)} style={platform === p ? chipActive : chipBase}>
                   {p.charAt(0).toUpperCase() + p.slice(1)}
@@ -183,7 +203,7 @@ export default function NewContentPage() {
           {/* Content type */}
           <div style={{ marginBottom: '24px' }}>
             <span style={label}>Content type</span>
-            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+            <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' as const }}>
               {(CONTENT_TYPES[platform] || []).map(t => (
                 <button key={t} onClick={() => setContentType(t)} style={contentType === t ? chipActive : chipBase}>
                   {t.charAt(0).toUpperCase() + t.slice(1)}
@@ -196,7 +216,7 @@ export default function NewContentPage() {
           <div style={{ marginBottom: '24px' }}>
             <span style={label}>Content pillar</span>
             {brand?.content_pillars?.length > 0 ? (
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' as const }}>
                 {brand.content_pillars.map((p: string) => (
                   <button key={p} onClick={() => setPillar(p)}
                     style={pillar === p
@@ -214,13 +234,14 @@ export default function NewContentPage() {
 
           {/* Direction */}
           <div style={{ marginBottom: '24px' }}>
-            <span style={label}>Direction <span style={{ color: '#3a3a3a', textTransform: 'none', letterSpacing: 0 }}>— optional brief for this post</span></span>
+            <span style={label}>Direction <span style={{ color: '#3a3a3a', textTransform: 'none' as const, letterSpacing: 0 }}>— optional brief for this post</span></span>
             <textarea
-              style={{ ...input, minHeight: '80px', resize: 'vertical' as const }}
+              style={{ ...input, minHeight: '100px', resize: 'vertical' as const }}
               value={direction}
-              onChange={e => setDirection(e.target.value.slice(0, 500))}
-              placeholder="Focus on the new summer menu launch, mention the 15% opening discount..."
+              onChange={e => setDirection(e.target.value.slice(0, 2000))}
+              placeholder="Topic, angle, key message, references, specific details to include..."
             />
+            <div style={{ fontSize: '11px', color: '#3a3a3a', marginTop: '4px', textAlign: 'right' as const }}>{direction.length}/2000</div>
           </div>
 
           {/* Image quality */}
@@ -248,7 +269,7 @@ export default function NewContentPage() {
               cursor: generating ? 'not-allowed' : 'pointer',
             }}
           >
-            {generating ? 'Generating caption...' : '✦ Generate'}
+            {generating ? 'Generating...' : '✦ Generate'}
           </button>
         </div>
 
@@ -257,41 +278,80 @@ export default function NewContentPage() {
           <div>
             <h2 style={{ fontSize: '16px', fontWeight: '400', marginBottom: '24px', color: '#888' }}>Result</h2>
 
-            {/* Image */}
-            <div style={{ marginBottom: '20px' }}>
-              {result.image_url ? (
-                <img
-                  src={result.image_url}
-                  alt="Generated"
-                  style={{ width: '100%', borderRadius: '10px', display: 'block', border: '1px solid #1e1e1e' }}
-                />
-              ) : (
-                <div style={{
-                  background: '#141414', border: '1px dashed #2a2a2a', borderRadius: '10px',
-                  padding: '24px', textAlign: 'center',
-                }}>
-                  <p style={{ fontSize: '13px', color: '#444', marginBottom: '12px' }}>
-                    Prompt: <em style={{ color: '#555' }}>{result.image_prompt?.slice(0, 120)}...</em>
-                  </p>
-                  <button
-                    onClick={generateImage}
-                    disabled={generatingImage}
-                    style={{
-                      padding: '10px 20px', background: '#1a1a1a', border: '1px solid #2a2a2a',
-                      borderRadius: '8px', color: '#888', fontSize: '13px',
-                      cursor: generatingImage ? 'not-allowed' : 'pointer',
-                    }}
-                  >
-                    {generatingImage ? 'Generating image...' : '→ Generate image'}
-                  </button>
+            {/* === CAROUSEL SLIDES === */}
+            {result.slides && result.slides.length > 0 ? (
+              <div style={{ marginBottom: '20px' }}>
+                <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>
+                  Carousel — {result.slides.length} slides
                 </div>
-              )}
-            </div>
+                <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '12px' }}>
+                  {result.slides.map((slide: any, i: number) => (
+                    <div key={i} style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '10px', padding: '16px' }}>
+                      <div style={{ fontSize: '10px', color: '#444', marginBottom: '8px' }}>SLIDE {slide.slide_number}</div>
+                      <div style={{ fontSize: '14px', fontWeight: '500', color: '#f0ede6', marginBottom: '6px' }}>{slide.headline}</div>
+                      <div style={{ fontSize: '13px', color: '#888', marginBottom: '10px', lineHeight: 1.5 }}>{slide.body}</div>
+                      {slide.image_url ? (
+                        <img src={slide.image_url} alt="" style={{ width: '100%', borderRadius: '6px', display: 'block' }} />
+                      ) : (
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                          <div style={{ fontSize: '11px', color: '#333', flex: 1, fontStyle: 'italic' }}>{slide.image_prompt?.slice(0, 80)}...</div>
+                          <button
+                            onClick={() => generateImage(i)}
+                            disabled={generatingImage !== null}
+                            style={{ padding: '6px 12px', background: '#1a1a1a', border: '1px solid #2a2a2a', borderRadius: '6px', color: '#666', fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap' as const }}
+                          >
+                            {generatingImage === i ? '...' : '→ Image'}
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              /* === SINGLE IMAGE === */
+              <div style={{ marginBottom: '20px' }}>
+                {result.image_url ? (
+                  <img src={result.image_url} alt="Generated" style={{ width: '100%', borderRadius: '10px', display: 'block', border: '1px solid #1e1e1e' }} />
+                ) : (
+                  <div style={{ background: '#141414', border: '1px dashed #2a2a2a', borderRadius: '10px', padding: '24px', textAlign: 'center' as const }}>
+                    <p style={{ fontSize: '13px', color: '#444', marginBottom: '12px' }}>
+                      Prompt: <em style={{ color: '#555' }}>{result.image_prompt?.slice(0, 120)}...</em>
+                    </p>
+                    <button
+                      onClick={() => generateImage()}
+                      disabled={generatingImage !== null}
+                      style={{ padding: '10px 20px', background: '#1a1a1a', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#888', fontSize: '13px', cursor: generatingImage !== null ? 'not-allowed' : 'pointer' }}
+                    >
+                      {generatingImage === 'main' ? 'Generating image...' : '→ Generate image'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* === REEL SCRIPT === */}
+            {result.script && (
+              <div style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '10px', padding: '16px', marginBottom: '16px' }}>
+                <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>Reel Script</div>
+                {[
+                  { label: 'Hook (0–3s)', value: result.script.hook },
+                  { label: 'Body', value: result.script.body },
+                  { label: 'CTA', value: result.script.cta },
+                  { label: 'Delivery notes', value: result.script.voiceover_notes },
+                ].map(({ label: l, value }) => value && (
+                  <div key={l} style={{ marginBottom: '10px' }}>
+                    <div style={{ fontSize: '10px', color: '#444', marginBottom: '4px' }}>{l.toUpperCase()}</div>
+                    <div style={{ fontSize: '13px', color: '#d0cdc6', lineHeight: 1.5 }}>{value}</div>
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* Caption */}
             <div style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '10px', padding: '20px', marginBottom: '16px' }}>
-              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase', marginBottom: '12px' }}>Caption</div>
-              <p style={{ fontSize: '14px', color: '#d0cdc6', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' }}>{result.caption}</p>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>Caption</div>
+              <p style={{ fontSize: '14px', color: '#d0cdc6', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' as const }}>{result.caption}</p>
               {result.hashtags?.length > 0 && (
                 <p style={{ fontSize: '13px', color: '#555', marginTop: '12px', marginBottom: 0 }}>
                   {result.hashtags.map((h: string) => `#${h}`).join(' ')}
@@ -299,7 +359,6 @@ export default function NewContentPage() {
               )}
             </div>
 
-            {/* Pillar tag */}
             {result.pillar && (
               <div style={{ marginBottom: '16px' }}>
                 <span style={{ fontSize: '11px', color: '#555' }}>Pillar: </span>
@@ -332,7 +391,7 @@ export default function NewContentPage() {
                 <a
                   href={`/clients/${clientId}/content/${itemId}`}
                   style={{
-                    flex: 1, display: 'block', textAlign: 'center',
+                    flex: 1, display: 'block', textAlign: 'center' as const,
                     padding: '12px', background: '#f0ede6', color: '#0f0f0f',
                     borderRadius: '8px', fontSize: '14px', fontWeight: '500', textDecoration: 'none',
                   }}
@@ -340,17 +399,14 @@ export default function NewContentPage() {
                   Review & approve →
                 </a>
               ) : (
-                <div style={{ flex: 1, padding: '12px', background: '#1a1a1a', borderRadius: '8px', fontSize: '13px', color: '#555', textAlign: 'center' }}>
+                <div style={{ flex: 1, padding: '12px', background: '#1a1a1a', borderRadius: '8px', fontSize: '13px', color: '#555', textAlign: 'center' as const }}>
                   Saving...
                 </div>
               )}
               <button
                 onClick={generate}
-                style={{
-                  padding: '12px 20px', background: 'transparent',
-                  border: '1px solid #2a2a2a', borderRadius: '8px',
-                  color: '#666', fontSize: '14px', cursor: 'pointer',
-                }}
+                disabled={generating}
+                style={{ padding: '12px 20px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#666', fontSize: '14px', cursor: 'pointer' }}
               >
                 ↺ Regenerate
               </button>
@@ -358,7 +414,6 @@ export default function NewContentPage() {
 
           </div>
         )}
-
       </div>
     </div>
   )
