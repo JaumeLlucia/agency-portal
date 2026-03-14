@@ -1,9 +1,14 @@
-// src/app/api/content/generate-carousel
+// src/app/api/content/generate-carousel/route.ts
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import * as fal from '@fal-ai/serverless-client'
+import {
+  buildCarouselSystemPrompt,
+  enrichImagePrompt,
+  estimateCost,
+} from '@/lib/brand-context'
 
 fal.config({ credentials: process.env.FAL_API_KEY! })
 
@@ -23,13 +28,24 @@ async function getSupabase() {
   )
 }
 
+function extractJSON(text: string): any {
+  let clean = text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim()
+  try { return JSON.parse(clean) } catch {}
+  const start = clean.indexOf('{')
+  const end = clean.lastIndexOf('}')
+  if (start !== -1 && end !== -1 && end > start) {
+    try { return JSON.parse(clean.slice(start, end + 1)) } catch {}
+  }
+  throw new Error('No valid JSON found')
+}
+
 export async function POST(req: NextRequest) {
-  const body = await req.json()
-  const client_id    = String(body.client_id || '').trim().slice(0, 36)
-  const item_id      = String(body.item_id || '').trim().slice(0, 36)
-  const direction    = String(body.direction || '').trim().slice(0, 500)
-  const pillar       = String(body.pillar || '').trim().slice(0, 100)
-  const slide_count  = Math.min(Math.max(parseInt(body.slide_count) || 5, 3), 10)
+  const body       = await req.json()
+  const client_id  = String(body.client_id || '').trim().slice(0, 36)
+  const item_id    = String(body.item_id || '').trim().slice(0, 36)
+  const direction  = String(body.direction || '').trim().slice(0, 500)
+  const pillar     = String(body.pillar || '').trim().slice(0, 100)
+  const slide_count = Math.min(Math.max(parseInt(body.slide_count) || 5, 3), 10)
 
   if (!client_id || !item_id) {
     return NextResponse.json({ error: 'client_id and item_id are required' }, { status: 400 })
@@ -45,93 +61,74 @@ export async function POST(req: NextRequest) {
 
   if (!brand) return NextResponse.json({ error: 'Brand profile not found' }, { status: 404 })
 
-  const voice = brand.voice_adjectives?.join(', ') || 'professional, friendly'
-
-  // Step 1 — Generate carousel structure via Claude
+  // Step 1 — Generate carousel structure via Claude (always Sonnet for carousels)
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
 
-  const systemPrompt = `You are a professional social media carousel designer.
+  const systemPrompt = buildCarouselSystemPrompt(brand, slide_count)
+  const userPrompt = [
+    `Create a ${slide_count}-slide carousel.`,
+    pillar ? `Pillar: ${pillar}.` : '',
+    direction ? `Direction: ${direction}.` : '',
+    'Return only the JSON object.',
+  ].filter(Boolean).join(' ')
 
-BRAND: ${brand.tagline || 'No tagline'}
-TARGET AUDIENCE: ${brand.target_audience || 'General audience'}
-BRAND VOICE: ${voice}
-VISUAL STYLE: ${brand.visual_style || 'Not specified'}
-PRIMARY COLOR: ${brand.primary_color || '#000000'}
-SECONDARY COLOR: ${brand.secondary_color || '#ffffff'}
+  const aiResponse = await anthropic.messages.create({
+    model: 'claude-sonnet-4-6',
+    max_tokens: 3000,
+    system: systemPrompt,
+    messages: [{ role: 'user', content: userPrompt }],
+  })
 
-Design a ${slide_count}-slide carousel. Each slide should flow naturally into the next.
-Slide 1 is always the hook — make it stop the scroll.
-Last slide always has a CTA.
-
-RESPONSE FORMAT — respond ONLY with valid JSON, no markdown:
-{
-  "title": "carousel topic/title",
-  "caption": "social media caption for the carousel post",
-  "hashtags": ["hashtag1", "hashtag2"],
-  "slides": [
-    {
-      "order": 1,
-      "headline": "short punchy text shown on slide",
-      "body": "supporting text on slide (1-2 sentences max) or null",
-      "image_prompt": "detailed visual generation prompt for this slide's background image",
-      "cta": null
-    }
-  ]
-}`
-
-  const userPrompt = `Create a ${slide_count}-slide carousel.${pillar ? ` Pillar: ${pillar}.` : ''}${direction ? ` Direction: ${direction}.` : ''} Return only the JSON.`
+  const rawText = aiResponse.content[0].type === 'text' ? aiResponse.content[0].text : ''
+  const inputTokens = aiResponse.usage.input_tokens
+  const outputTokens = aiResponse.usage.output_tokens
 
   let parsed: any
-  let inputTokens = 0
-  let outputTokens = 0
-
   try {
-    const response = await anthropic.messages.create({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 2048,
-      system: systemPrompt,
-      messages: [{ role: 'user', content: userPrompt }],
-    })
-    const rawText = response.content[0].type === 'text' ? response.content[0].text : ''
-    inputTokens = response.usage.input_tokens
-    outputTokens = response.usage.output_tokens
-    const clean = rawText.replace(/```json|```/g, '').trim()
-    parsed = JSON.parse(clean)
-  } catch (err: any) {
-    return NextResponse.json({ error: `Carousel structure generation failed: ${err.message}` }, { status: 500 })
+    parsed = extractJSON(rawText)
+  } catch {
+    return NextResponse.json({ error: 'Failed to parse carousel structure from AI' }, { status: 500 })
   }
 
-  // Step 2 — Generate images for each slide in parallel
-  const slides = parsed.slides || []
-  const slideResults = await Promise.allSettled(
-    slides.map(async (slide: any) => {
-      const enrichedPrompt = [
-        slide.image_prompt,
-        brand.visual_style ? `Style: ${brand.visual_style}` : '',
-        'Square format, clean composition, social media carousel slide',
-      ].filter(Boolean).join('. ')
+  if (!Array.isArray(parsed.slides) || parsed.slides.length === 0) {
+    return NextResponse.json({ error: 'AI returned no slides' }, { status: 500 })
+  }
+
+  // Step 2 — Enrich image prompts with brand visual context, then generate images in parallel
+  const enrichedSlides = parsed.slides.map((slide: any) => ({
+    ...slide,
+    image_prompt: slide.image_prompt
+      ? enrichImagePrompt(slide.image_prompt, brand, 'instagram', 'carousel')
+      : null,
+  }))
+
+  const imageResults = await Promise.allSettled(
+    enrichedSlides.map(async (slide: any, i: number) => {
+      if (!slide.image_prompt) return { ...slide, image_url: null }
 
       try {
-        const result: any = await fal.run('fal-ai/flux/schnell', {
+        const falResult: any = await fal.run('fal-ai/flux/schnell', {
           input: {
-            prompt: enrichedPrompt,
+            prompt: slide.image_prompt,
             image_size: 'square_hd',
             num_images: 1,
             enable_safety_checker: true,
           },
         })
 
-        const imageUrl = result?.images?.[0]?.url
-        if (!imageUrl) throw new Error('No image returned')
+        const imageUrl = falResult?.images?.[0]?.url
+        if (!imageUrl) return { ...slide, image_url: null }
 
-        // Store in Supabase Storage
+        // Store in Supabase Storage (fal.ai URLs expire)
         const imageRes = await fetch(imageUrl)
         const buffer = Buffer.from(await imageRes.arrayBuffer())
-        const filename = `${client_id}/${item_id}-slide-${slide.order}.jpg`
+        const filename = `${client_id}/${item_id}-slide-${i + 1}-${Date.now()}.jpg`
 
-        await supabase.storage
+        const { error: uploadErr } = await supabase.storage
           .from('content-images')
           .upload(filename, buffer, { contentType: 'image/jpeg', upsert: true })
+
+        if (uploadErr) return { ...slide, image_url: imageUrl }
 
         const { data: pub } = supabase.storage
           .from('content-images')
@@ -144,37 +141,40 @@ RESPONSE FORMAT — respond ONLY with valid JSON, no markdown:
     })
   )
 
-  const completedSlides = slideResults.map((r, i) =>
-    r.status === 'fulfilled' ? r.value : { ...slides[i], image_url: null }
+  const completedSlides = imageResults.map((r, i) =>
+    r.status === 'fulfilled' ? r.value : { ...enrichedSlides[i], image_url: null }
   )
 
-  // Update content_item caption + hashtags
+  // Update content_item
   await supabase
     .from('content_items')
     .update({
-      caption: parsed.caption?.trim().slice(0, 2200) || null,
-      hashtags: Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
-      image_url: completedSlides[0]?.image_url || null, // Cover slide
+      caption:    parsed.caption?.trim().slice(0, 2200) || null,
+      hashtags:   Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
+      image_url:  completedSlides[0]?.image_url || null,
+      status:     'in_review',
       updated_at: new Date().toISOString(),
     })
     .eq('id', item_id)
 
   // Log job
-  const cost = (inputTokens * 2.77 + outputTokens * 13.9) / 1_000_000 + completedSlides.length * 0.003
+  const textCost = estimateCost('claude', inputTokens, outputTokens)
+  const imageCost = completedSlides.filter((s: any) => s.image_url).length * 0.003
+  try {
   await supabase.from('generation_jobs').insert({
     client_id, item_id,
     job_type: 'carousel',
     model: 'claude-sonnet-4-6 + flux-schnell',
-    cost_eur: cost,
-    status: 'completed',
-    triggered_by: 'operator',
+    cost_eur: textCost + imageCost,
+    status: 'completed', triggered_by: 'operator',
   })
+} catch { /* non-critical */ }
 
   return NextResponse.json({
-    title: parsed.title,
-    caption: parsed.caption,
-    hashtags: parsed.hashtags,
-    slides: completedSlides,
+    title:        parsed.title,
+    caption:      parsed.caption,
+    hashtags:     parsed.hashtags,
+    slides:       completedSlides,
     total_slides: completedSlides.length,
   })
 }
