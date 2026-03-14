@@ -202,16 +202,16 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
               </div>
               {brand ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                  {brand.brand_voice?.tone_adjectives?.length > 0 && (
-                    <div>
-                      <div style={{ fontSize: '10px', color: '#444', marginBottom: '6px', textTransform: 'uppercase' as const, letterSpacing: '1px' }}>Voice</div>
-                      <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' as const }}>
-                        {brand.brand_voice.tone_adjectives.map((adj: string) => (
-                          <span key={adj} style={{ fontSize: '11px', color: '#666', padding: '2px 8px', background: '#1a1a1a', borderRadius: '4px' }}>{adj}</span>
-                        ))}
-                      </div>
-                    </div>
-                  )}
+                  {Array.isArray(brand.brand_voice) && brand.brand_voice.length > 0 && (
+  <div>
+    <div style={{ fontSize: '10px', color: '#444', marginBottom: '6px', textTransform: 'uppercase' as const, letterSpacing: '1px' }}>Voice</div>
+    <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' as const }}>
+      {brand.brand_voice.map((adj: string) => (
+        <span key={adj} style={{ fontSize: '11px', color: '#666', padding: '2px 8px', background: '#1a1a1a', borderRadius: '4px' }}>{adj}</span>
+      ))}
+    </div>
+  </div>
+)}
                   {brand.content_pillars?.length > 0 && (
                     <div>
                       <div style={{ fontSize: '10px', color: '#444', marginBottom: '6px', textTransform: 'uppercase' as const, letterSpacing: '1px' }}>Pillars</div>
