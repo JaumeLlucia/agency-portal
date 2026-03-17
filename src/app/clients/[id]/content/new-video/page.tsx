@@ -30,10 +30,20 @@ export default function NewVideoPage() {
   const [step, setStep]     = useState<Step>('script')
 
   // Script config
-  const [platform,  setPlatform]  = useState('instagram')
+  // Script config — pre-populated from URL params if arriving via redirect
+  const [platform,  setPlatform]  = useState(() => {
+    if (typeof window === 'undefined') return 'instagram'
+    return new URLSearchParams(window.location.search).get('platform') || 'instagram'
+  })
   const [duration,  setDuration]  = useState(30)
-  const [pillar,    setPillar]    = useState('')
-  const [direction, setDirection] = useState('')
+  const [pillar,    setPillar]    = useState(() => {
+    if (typeof window === 'undefined') return ''
+    return new URLSearchParams(window.location.search).get('pillar') || ''
+  })
+  const [direction, setDirection] = useState(() => {
+    if (typeof window === 'undefined') return ''
+    return new URLSearchParams(window.location.search).get('direction') || ''
+  })
   const [quality,   setQuality]   = useState<'fast' | 'pro'>('fast')
 
   // Generated data

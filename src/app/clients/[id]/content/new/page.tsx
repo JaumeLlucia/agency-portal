@@ -1,36 +1,43 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { useParams } from 'next/navigation'
+import { useParams, useRouter } from 'next/navigation'
 
 const PLATFORMS = ['instagram', 'linkedin', 'tiktok', 'facebook']
+
 const CONTENT_TYPES: Record<string, string[]> = {
   instagram: ['post', 'story', 'reel', 'carousel'],
-  linkedin: ['post', 'article'],
-  tiktok: ['video'],
-  facebook: ['post', 'story'],
+  linkedin:  ['post', 'article'],
+  tiktok:    ['video'],
+  facebook:  ['post', 'story'],
 }
 
+// These types use the video wizard — redirect instead of in-page generation
+const VIDEO_TYPES = new Set(['reel', 'video'])
+
 export default function NewContentPage() {
-  const params = useParams()
+  const params   = useParams()
+  const router   = useRouter()
   const clientId = params.id as string
 
-  const [client, setClient] = useState<any>(null)
-  const [brand, setBrand] = useState<any>(null)
-  const [loading, setLoading] = useState(true)
+  const [client,   setClient]   = useState<any>(null)
+  const [brand,    setBrand]    = useState<any>(null)
+  const [loading,  setLoading]  = useState(true)
 
-  const [platform, setPlatform] = useState('instagram')
+  const [platform,    setPlatform]    = useState('instagram')
   const [contentType, setContentType] = useState('post')
-  const [pillar, setPillar] = useState('')
-  const [direction, setDirection] = useState('')
+  const [pillar,      setPillar]      = useState('')
+  const [direction,   setDirection]   = useState('')
   const [scheduledAt, setScheduledAt] = useState('')
-  const [quality, setQuality] = useState<'schnell' | 'pro'>('schnell')
+  const [quality,     setQuality]     = useState<'schnell' | 'pro'>('schnell')
 
-  const [generating, setGenerating] = useState(false)
+  const [generating,      setGenerating]      = useState(false)
   const [generatingImage, setGeneratingImage] = useState<number | 'main' | null>(null)
-  const [result, setResult] = useState<any>(null)
-  const [itemId, setItemId] = useState<string | null>(null)
-  const [error, setError] = useState('')
+  const [result,          setResult]          = useState<any>(null)
+  const [itemId,          setItemId]          = useState<string | null>(null)
+  const [error,           setError]           = useState('')
+
+  const isVideoType = VIDEO_TYPES.has(contentType)
 
   useEffect(() => {
     async function load() {
@@ -40,7 +47,7 @@ export default function NewContentPage() {
           fetch(`/api/clients/${clientId}/brand`),
         ])
         const { client } = await cr.json()
-        const { brand } = await br.json()
+        const { brand }  = await br.json()
         setClient(client)
         setBrand(brand)
         if (brand?.content_pillars?.[0]) setPillar(brand.content_pillars[0])
@@ -53,28 +60,60 @@ export default function NewContentPage() {
     load()
   }, [clientId])
 
+  // Reset content type when platform changes
   useEffect(() => {
     const types = CONTENT_TYPES[platform] || []
     if (!types.includes(contentType)) setContentType(types[0] || 'post')
   }, [platform])
+
+  function goToVideoWizard() {
+    const params = new URLSearchParams({
+      platform,
+      ...(pillar    ? { pillar }    : {}),
+      ...(direction ? { direction } : {}),
+    })
+    router.push(`/clients/${clientId}/content/new-video?${params}`)
+  }
 
   async function generate() {
     setGenerating(true)
     setError('')
     setResult(null)
 
-    const res = await fetch('/api/content/generate', {
-      method: 'POST',
+    // First create a content_item so we have an ID upfront
+    const createRes = await fetch('/api/content/items/create', {
+      method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        client_id: clientId,
+      body:    JSON.stringify({
+        client_id:    clientId,
         platform,
         content_type: contentType,
         pillar,
-        direction: direction.trim(),
+        direction:    direction.trim(),
+        status:       'in_review',
       }),
     })
+    const createData = await createRes.json()
+    if (!createRes.ok) {
+      setError(createData.error || 'Failed to create content item')
+      setGenerating(false)
+      return
+    }
+    const newItemId = createData.item.id
+    setItemId(newItemId)
 
+    const res  = await fetch('/api/content/generate', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({
+        client_id:    clientId,
+        item_id:      newItemId,
+        platform,
+        content_type: contentType,
+        pillar,
+        direction:    direction.trim(),
+      }),
+    })
     const data = await res.json()
 
     if (!res.ok) {
@@ -84,40 +123,34 @@ export default function NewContentPage() {
     }
 
     setResult(data)
-    if (data.item_id) setItemId(data.item_id)
     setGenerating(false)
   }
 
   async function generateImage(slideIndex?: number) {
     if (!result) return
-
-    // Determine which prompt to use
     const prompt = slideIndex !== undefined
       ? result.slides?.[slideIndex]?.image_prompt
       : result.image_prompt
-
     if (!prompt) return
 
     setGeneratingImage(slideIndex !== undefined ? slideIndex : 'main')
 
-    const res = await fetch('/api/content/generate-image', {
-      method: 'POST',
+    const res  = await fetch('/api/content/generate-image', {
+      method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        item_id: itemId, // may be null — API handles it gracefully
-        client_id: clientId,
+      body:    JSON.stringify({
+        item_id:      itemId,
+        client_id:    clientId,
         prompt,
         platform,
         content_type: contentType,
         quality,
       }),
     })
-
     const data = await res.json()
 
     if (res.ok && data.image_url) {
       if (slideIndex !== undefined) {
-        // Update specific slide image
         setResult((prev: any) => {
           const slides = [...(prev.slides || [])]
           slides[slideIndex] = { ...slides[slideIndex], image_url: data.image_url }
@@ -129,16 +162,15 @@ export default function NewContentPage() {
     } else {
       setError(data.error || 'Image generation failed')
     }
-
     setGeneratingImage(null)
   }
 
   async function updateSchedule() {
     if (!itemId || !scheduledAt) return
     await fetch(`/api/content/items/${itemId}`, {
-      method: 'PATCH',
+      method:  'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ scheduled_at: new Date(scheduledAt).toISOString() }),
+      body:    JSON.stringify({ scheduled_at: new Date(scheduledAt).toISOString() }),
     })
   }
 
@@ -153,8 +185,7 @@ export default function NewContentPage() {
   }
   const chipBase: React.CSSProperties = {
     padding: '6px 14px', borderRadius: '20px', fontSize: '13px',
-    cursor: 'pointer', border: '1px solid #2a2a2a', background: 'transparent',
-    color: '#666',
+    cursor: 'pointer', border: '1px solid #2a2a2a', background: 'transparent', color: '#666',
   }
   const chipActive: React.CSSProperties = {
     ...chipBase, border: '1px solid #8AA8D4', background: '#0a1a2a', color: '#8AA8D4',
@@ -205,7 +236,8 @@ export default function NewContentPage() {
             <span style={label}>Content type</span>
             <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' as const }}>
               {(CONTENT_TYPES[platform] || []).map(t => (
-                <button key={t} onClick={() => setContentType(t)} style={contentType === t ? chipActive : chipBase}>
+                <button key={t} onClick={() => setContentType(t)}
+                  style={contentType === t ? chipActive : chipBase}>
                   {t.charAt(0).toUpperCase() + t.slice(1)}
                 </button>
               ))}
@@ -234,43 +266,83 @@ export default function NewContentPage() {
 
           {/* Direction */}
           <div style={{ marginBottom: '24px' }}>
-            <span style={label}>Direction <span style={{ color: '#3a3a3a', textTransform: 'none' as const, letterSpacing: 0 }}>— optional brief for this post</span></span>
+            <span style={label}>Direction <span style={{ color: '#3a3a3a', textTransform: 'none' as const, letterSpacing: 0 }}>— optional brief</span></span>
             <textarea
               style={{ ...input, minHeight: '100px', resize: 'vertical' as const }}
               value={direction}
               onChange={e => setDirection(e.target.value.slice(0, 2000))}
-              placeholder="Topic, angle, key message, references, specific details to include..."
+              placeholder="Topic, angle, key message, specific details to include..."
             />
             <div style={{ fontSize: '11px', color: '#3a3a3a', marginTop: '4px', textAlign: 'right' as const }}>{direction.length}/2000</div>
           </div>
 
-          {/* Image quality */}
-          <div style={{ marginBottom: '32px' }}>
-            <span style={label}>Image quality</span>
-            <div style={{ display: 'flex', gap: '8px' }}>
-              {(['schnell', 'pro'] as const).map(q => (
-                <button key={q} onClick={() => setQuality(q)} style={quality === q ? chipActive : chipBase}>
-                  {q === 'schnell' ? 'Fast (Flux Schnell)' : 'Pro (Flux Pro)'}
-                </button>
-              ))}
+          {/* Image quality — only for non-video types */}
+          {!isVideoType && (
+            <div style={{ marginBottom: '32px' }}>
+              <span style={label}>Image quality</span>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                {(['schnell', 'pro'] as const).map(q => (
+                  <button key={q} onClick={() => setQuality(q)} style={quality === q ? chipActive : chipBase}>
+                    {q === 'schnell' ? 'Fast (Flux Schnell)' : 'Pro (Flux Pro)'}
+                  </button>
+                ))}
+              </div>
+              <p style={{ fontSize: '12px', color: '#444', marginTop: '8px' }}>
+                {quality === 'pro' ? '~€0.05 per image — higher quality' : '~€0.003 per image — great for testing'}
+              </p>
             </div>
-            <p style={{ fontSize: '12px', color: '#444', marginTop: '8px' }}>
-              {quality === 'pro' ? '~€0.05 per image — higher quality' : '~€0.003 per image — great for testing'}
-            </p>
-          </div>
+          )}
 
-          <button
-            onClick={generate}
-            disabled={generating}
-            style={{
-              width: '100%', padding: '14px', background: generating ? '#1a1a1a' : '#f0ede6',
-              color: generating ? '#444' : '#0f0f0f', border: 'none',
-              borderRadius: '10px', fontSize: '15px', fontWeight: '500',
-              cursor: generating ? 'not-allowed' : 'pointer',
-            }}
-          >
-            {generating ? 'Generating...' : '✦ Generate'}
-          </button>
+          {/* ── VIDEO REDIRECT CARD ── */}
+          {isVideoType ? (
+            <div style={{
+              background: '#141414', border: '1px solid #2a3a2a',
+              borderRadius: '12px', padding: '24px',
+            }}>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#8DB4A0', textTransform: 'uppercase', marginBottom: '12px' }}>
+                {platform === 'tiktok' ? 'TikTok Video' : 'Instagram Reel'} — Video wizard
+              </div>
+              <p style={{ fontSize: '13px', color: '#555', marginBottom: '20px', lineHeight: 1.6 }}>
+                Videos use a dedicated 4-step workflow: AI script → voiceover → video clips → assembly. Your pillar and direction will carry over.
+              </p>
+              <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                <button
+                  onClick={goToVideoWizard}
+                  style={{
+                    padding: '11px 24px', background: '#f0ede6', color: '#0f0f0f',
+                    border: 'none', borderRadius: '8px', fontSize: '13px',
+                    fontWeight: '500', cursor: 'pointer',
+                  }}
+                >
+                  Open video wizard →
+                </button>
+                <a
+                  href={`/clients/${clientId}/content/new-video`}
+                  style={{
+                    padding: '11px 20px', background: 'transparent', color: '#555',
+                    border: '1px solid #2a2a2a', borderRadius: '8px', fontSize: '13px',
+                    textDecoration: 'none', display: 'inline-block',
+                  }}
+                >
+                  Start fresh
+                </a>
+              </div>
+            </div>
+          ) : (
+            <button
+              onClick={generate}
+              disabled={generating}
+              style={{
+                width: '100%', padding: '14px',
+                background: generating ? '#1a1a1a' : '#f0ede6',
+                color: generating ? '#444' : '#0f0f0f',
+                border: 'none', borderRadius: '10px', fontSize: '15px',
+                fontWeight: '500', cursor: generating ? 'not-allowed' : 'pointer',
+              }}
+            >
+              {generating ? 'Generating...' : '✦ Generate'}
+            </button>
+          )}
         </div>
 
         {/* Right — Result */}
@@ -278,7 +350,7 @@ export default function NewContentPage() {
           <div>
             <h2 style={{ fontSize: '16px', fontWeight: '400', marginBottom: '24px', color: '#888' }}>Result</h2>
 
-            {/* === CAROUSEL SLIDES === */}
+            {/* Carousel slides */}
             {result.slides && result.slides.length > 0 ? (
               <div style={{ marginBottom: '20px' }}>
                 <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>
@@ -287,7 +359,7 @@ export default function NewContentPage() {
                 <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '12px' }}>
                   {result.slides.map((slide: any, i: number) => (
                     <div key={i} style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '10px', padding: '16px' }}>
-                      <div style={{ fontSize: '10px', color: '#444', marginBottom: '8px' }}>SLIDE {slide.slide_number}</div>
+                      <div style={{ fontSize: '10px', color: '#444', marginBottom: '8px' }}>SLIDE {slide.slide_number || i + 1}</div>
                       <div style={{ fontSize: '14px', fontWeight: '500', color: '#f0ede6', marginBottom: '6px' }}>{slide.headline}</div>
                       <div style={{ fontSize: '13px', color: '#888', marginBottom: '10px', lineHeight: 1.5 }}>{slide.body}</div>
                       {slide.image_url ? (
@@ -309,7 +381,7 @@ export default function NewContentPage() {
                 </div>
               </div>
             ) : (
-              /* === SINGLE IMAGE === */
+              /* Single image */
               <div style={{ marginBottom: '20px' }}>
                 {result.image_url ? (
                   <img src={result.image_url} alt="Generated" style={{ width: '100%', borderRadius: '10px', display: 'block', border: '1px solid #1e1e1e' }} />
@@ -323,28 +395,10 @@ export default function NewContentPage() {
                       disabled={generatingImage !== null}
                       style={{ padding: '10px 20px', background: '#1a1a1a', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#888', fontSize: '13px', cursor: generatingImage !== null ? 'not-allowed' : 'pointer' }}
                     >
-                      {generatingImage === 'main' ? 'Generating image...' : '→ Generate image'}
+                      {generatingImage === 'main' ? 'Generating...' : '→ Generate image'}
                     </button>
                   </div>
                 )}
-              </div>
-            )}
-
-            {/* === REEL SCRIPT === */}
-            {result.script && (
-              <div style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '10px', padding: '16px', marginBottom: '16px' }}>
-                <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>Reel Script</div>
-                {[
-                  { label: 'Hook (0–3s)', value: result.script.hook },
-                  { label: 'Body', value: result.script.body },
-                  { label: 'CTA', value: result.script.cta },
-                  { label: 'Delivery notes', value: result.script.voiceover_notes },
-                ].map(({ label: l, value }) => value && (
-                  <div key={l} style={{ marginBottom: '10px' }}>
-                    <div style={{ fontSize: '10px', color: '#444', marginBottom: '4px' }}>{l.toUpperCase()}</div>
-                    <div style={{ fontSize: '13px', color: '#d0cdc6', lineHeight: 1.5 }}>{value}</div>
-                  </div>
-                ))}
               </div>
             )}
 
@@ -399,7 +453,7 @@ export default function NewContentPage() {
                   Review & approve →
                 </a>
               ) : (
-                <div style={{ flex: 1, padding: '12px', background: '#1a1a1a', borderRadius: '8px', fontSize: '13px', color: '#555', textAlign: 'center' as const }}>
+                <div style={{ flex: 1, padding: '12px', background: '#1a1a1a', borderRadius: '8px', fontSize: '13px', color: '#555', textAlign: 'center' }}>
                   Saving...
                 </div>
               )}
@@ -411,7 +465,6 @@ export default function NewContentPage() {
                 ↺ Regenerate
               </button>
             </div>
-
           </div>
         )}
       </div>
