@@ -74,9 +74,8 @@ export async function POST(req: NextRequest) {
     const audioStream = await elevenlabs.textToSpeech.convert(voice_id, {
       text:           voiceover,
       model_id:       'eleven_multilingual_v2',
-      language_code:  language !== 'en' ? language : undefined,
       voice_settings: settings,
-    } as any)
+    })
 
     const chunks: Buffer[] = []
     for await (const chunk of audioStream) {
