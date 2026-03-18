@@ -180,12 +180,11 @@ export default function NewVideoPage() {
     setError('')
     setLoadingClips(true)
     setClipProgress(0)
- 
-    // Submit all shots to fal.ai queue — returns request_ids in ~2s, no timeout risk
-    const res  = await fetch('/api/content/generate-video', {
-      method:  'POST',
+
+    const res = await fetch('/api/content/generate-video', {
+      method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({
+      body: JSON.stringify({
         client_id: clientId,
         item_id:   itemId,
         shots:     script.shots,
@@ -193,35 +192,33 @@ export default function NewVideoPage() {
       }),
     })
     const data = await res.json()
- 
     if (!res.ok) { setError(data.error); setLoadingClips(false); return }
- 
+
     setLoadingClips(false)
     setClipQueue(data.clip_queue)
     setPollingClips(true)
- 
-    // Poll every 5 seconds until all clips are ready
+
     let remaining = [...data.clip_queue]
-    let allClips:  any[] = []
-    let attempts   = 0
- 
-    while (remaining.length > 0 && attempts < 72) { // max 6 minutes
+    let allClips: any[] = []
+    let attempts = 0
+
+    while (remaining.length > 0 && attempts < 72) {
       await new Promise(r => setTimeout(r, 5000))
- 
-      const statusRes  = await fetch('/api/content/generate-video/status', {
+
+      const statusRes = await fetch('/api/content/generate-video/status', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({ client_id: clientId, item_id: itemId, clip_queue: remaining }),
       })
       const statusData = await statusRes.json()
- 
+
       if (!statusRes.ok) { setError(statusData.error || 'Status check failed'); setPollingClips(false); return }
- 
+
       allClips = [...allClips, ...(statusData.clips || [])].sort((a, b) => a.order - b.order)
       setClips(allClips)
       setClipProgress(statusData.progress_pct || 0)
       remaining = statusData.pending_queue || []
- 
+
       if (statusData.status === 'complete' || statusData.status === 'complete_with_errors') {
         setPollingClips(false)
         if (allClips.length > 0) setStep('assemble')
@@ -230,10 +227,10 @@ export default function NewVideoPage() {
       }
       attempts++
     }
- 
+
     setPollingClips(false)
     if (allClips.length > 0) setStep('assemble')
-    else setError('Clip generation timed out. Reduce shot count or try again.')
+    else setError('Clip generation timed out. Try again.')
   }
 
   // ── Step 4: Assemble final video ─────────────────────────────────
