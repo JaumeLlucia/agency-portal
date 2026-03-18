@@ -1,4 +1,4 @@
-// src/app/api/content/generate-voiceover
+// src/app/api/content/generate-voiceover/route.ts
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
@@ -20,34 +20,64 @@ async function getSupabase() {
   )
 }
 
-// Default voice IDs from ElevenLabs free tier
-const DEFAULT_VOICE_ID = 'JBFqnCBsd6RMkjVDRZzb' // George — natural, warm
+const DEFAULT_VOICE_ID = 'JBFqnCBsd6RMkjVDRZzb' // George
+
+// Romance languages need lower stability for natural prosody
+function getVoiceSettings(language: string) {
+  const isRomance = ['ca', 'es', 'fr', 'it', 'pt', 'gl'].includes(language)
+  if (isRomance) {
+    return {
+      stability:         0.35,
+      similarity_boost:  0.85,
+      style:             0.20,
+      use_speaker_boost: true,
+    }
+  }
+  return {
+    stability:         0.50,
+    similarity_boost:  0.75,
+    style:             0.0,
+    use_speaker_boost: true,
+  }
+}
+
+// Lightweight language detection — Catalan-specific markers
+function detectLanguage(text: string): string {
+  const catalanWords = /\b(però|perquè|això|també|aquí|quan|amb|dels|les|molt|tots|podem|volem|tenim|avui|ahir|demà|mercat|cuina|taula|pagès|sabor|verdura|feina|portes|casa|ametller|botifarra|mongetes|escalivada)\b/i
+  const spanishWords = /\b(pero|porque|esto|también|cuando|con|los|muy|todos|podemos|queremos|tenemos|hoy|ayer|mañana|mercado|cocina|mesa|agricultor|trabajo)\b/i
+
+  const catScore = (text.match(catalanWords) || []).length
+  const esScore  = (text.match(spanishWords) || []).length
+
+  if (catScore > esScore && catScore >= 2) return 'ca'
+  if (esScore >= 2) return 'es'
+  return 'en'
+}
 
 export async function POST(req: NextRequest) {
-  const body = await req.json()
-  const client_id  = String(body.client_id || '').trim().slice(0, 36)
-  const item_id    = String(body.item_id || '').trim().slice(0, 36)
-  const voiceover  = String(body.voiceover || '').trim().slice(0, 5000)
-  const voice_id   = String(body.voice_id || DEFAULT_VOICE_ID).trim().slice(0, 100)
+  const body      = await req.json()
+  const client_id = String(body.client_id || '').trim().slice(0, 36)
+  const item_id   = String(body.item_id   || '').trim().slice(0, 36)
+  const voiceover = String(body.voiceover || '').trim().slice(0, 5000)
+  const voice_id  = String(body.voice_id  || DEFAULT_VOICE_ID).trim().slice(0, 100)
+  const language  = String(body.language  || detectLanguage(voiceover)).trim().slice(0, 5)
 
   if (!client_id || !item_id || !voiceover) {
     return NextResponse.json({ error: 'client_id, item_id, and voiceover are required' }, { status: 400 })
   }
 
   const elevenlabs = new ElevenLabsClient({ apiKey: process.env.ELEVENLABS_API_KEY! })
+  const settings   = getVoiceSettings(language)
 
   let audioBuffer: Buffer
   try {
     const audioStream = await elevenlabs.textToSpeech.convert(voice_id, {
-      text: voiceover,
-      model_id: 'eleven_multilingual_v2',
-      voice_settings: {
-        stability: 0.5,
-        similarity_boost: 0.75,
-      },
-    })
+      text:           voiceover,
+      model_id:       'eleven_multilingual_v2',
+      language_code:  language !== 'en' ? language : undefined,
+      voice_settings: settings,
+    } as any)
 
-    // Collect stream into buffer
     const chunks: Buffer[] = []
     for await (const chunk of audioStream) {
       chunks.push(Buffer.from(chunk))
@@ -57,7 +87,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Voiceover generation failed: ${err.message}` }, { status: 500 })
   }
 
-  // Upload to Supabase Storage
   const supabase = await getSupabase()
   const filename = `${client_id}/${item_id}-voiceover.mp3`
 
@@ -69,19 +98,21 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Storage upload failed: ${uploadError.message}` }, { status: 500 })
   }
 
-  const { data: publicUrl } = supabase.storage
-    .from('content-videos')
-    .getPublicUrl(filename)
+  const { data: pub } = supabase.storage.from('content-videos').getPublicUrl(filename)
 
-  // Log job
-  await supabase.from('generation_jobs').insert({
-    client_id, item_id,
-    job_type: 'voiceover',
-    model: 'eleven_multilingual_v2',
-    cost_eur: (voiceover.length / 1000) * 0.03,
-    status: 'completed',
-    triggered_by: 'operator',
+  try {
+    await supabase.from('generation_jobs').insert({
+      client_id, item_id,
+      job_type:     'voiceover',
+      model:        `eleven_multilingual_v2/${language}`,
+      cost_eur:     (voiceover.length / 1000) * 0.03,
+      status:       'completed',
+      triggered_by: 'operator',
+    })
+  } catch { /* non-critical */ }
+
+  return NextResponse.json({
+    voiceover_url:     pub.publicUrl,
+    language_detected: language,
   })
-
-  return NextResponse.json({ voiceover_url: publicUrl.publicUrl })
 }

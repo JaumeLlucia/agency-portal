@@ -61,6 +61,9 @@ export default function NewVideoPage() {
   const [loadingVoiceover, setLoadingVoiceover] = useState(false)
   const [loadingClips,     setLoadingClips]     = useState(false)
   const [loadingAssemble,  setLoadingAssemble]  = useState(false)
+  const [clipQueue,     setClipQueue]     = useState<any[]>([])
+  const [clipProgress,  setClipProgress]  = useState(0)
+  const [pollingClips,  setPollingClips]  = useState(false)
 
   const [error, setError] = useState('')
 
@@ -151,24 +154,61 @@ export default function NewVideoPage() {
     if (!script || !itemId) return
     setError('')
     setLoadingClips(true)
-
-    const res = await fetch('/api/content/generate-video', {
-      method: 'POST',
+    setClipProgress(0)
+ 
+    // Submit all shots to fal.ai queue — returns request_ids in ~2s, no timeout risk
+    const res  = await fetch('/api/content/generate-video', {
+      method:  'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
+      body:    JSON.stringify({
         client_id: clientId,
-        item_id: itemId,
-        shots: script.shots,
-        voiceover_url: voiceoverUrl,
+        item_id:   itemId,
+        shots:     script.shots,
         quality,
       }),
     })
     const data = await res.json()
+ 
     if (!res.ok) { setError(data.error); setLoadingClips(false); return }
-
-    setClips(data.clips || [])
-    setStep('assemble')
+ 
     setLoadingClips(false)
+    setClipQueue(data.clip_queue)
+    setPollingClips(true)
+ 
+    // Poll every 5 seconds until all clips are ready
+    let remaining = [...data.clip_queue]
+    let allClips:  any[] = []
+    let attempts   = 0
+ 
+    while (remaining.length > 0 && attempts < 72) { // max 6 minutes
+      await new Promise(r => setTimeout(r, 5000))
+ 
+      const statusRes  = await fetch('/api/content/generate-video/status', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ client_id: clientId, item_id: itemId, clip_queue: remaining }),
+      })
+      const statusData = await statusRes.json()
+ 
+      if (!statusRes.ok) { setError(statusData.error || 'Status check failed'); setPollingClips(false); return }
+ 
+      allClips = [...allClips, ...(statusData.clips || [])].sort((a, b) => a.order - b.order)
+      setClips(allClips)
+      setClipProgress(statusData.progress_pct || 0)
+      remaining = statusData.pending_queue || []
+ 
+      if (statusData.status === 'complete' || statusData.status === 'complete_with_errors') {
+        setPollingClips(false)
+        if (allClips.length > 0) setStep('assemble')
+        else setError('All clips failed to generate')
+        return
+      }
+      attempts++
+    }
+ 
+    setPollingClips(false)
+    if (allClips.length > 0) setStep('assemble')
+    else setError('Clip generation timed out. Reduce shot count or try again.')
   }
 
   // ── Step 4: Assemble final video ─────────────────────────────────
@@ -433,11 +473,36 @@ export default function NewVideoPage() {
               <button onClick={() => setStep('voiceover')} style={{ ...primaryBtn(false), background: 'transparent', border: '1px solid #2a2a2a', color: '#666' }}>
                 ← Back
               </button>
-              <button onClick={generateClips} disabled={loadingClips} style={primaryBtn(loadingClips)}>
-                {loadingClips
-                  ? `Generating clips... (${script.shots?.length} shots, ~${script.shots?.length * 30}s)`
-                  : clips.length > 0 ? '↺ Regenerate clips' : `▶ Generate ${script.shots?.length} clips`}
-              </button>
+              {/* Progress bar while polling */}
+              {pollingClips && (
+                <div style={{ marginBottom: '16px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+                    <span style={{ fontSize: '12px', color: '#555' }}>Generating clips...</span>
+                    <span style={{ fontSize: '12px', color: '#8DB4A0' }}>{clipProgress}%</span>
+                  </div>
+                  <div style={{ background: '#1a1a1a', borderRadius: '4px', height: '4px', overflow: 'hidden' }}>
+                    <div style={{ background: '#8DB4A0', height: '100%', width: `${clipProgress}%`, transition: 'width 0.5s ease' }} />
+                  </div>
+                  <p style={{ fontSize: '12px', color: '#444', marginTop: '8px' }}>
+                    Kling is rendering {script.shots?.length} clips — this takes 2–5 minutes. You can leave this page open.
+                  </p>
+                </div>
+              )}
+ 
+              <div style={{ display: 'flex', gap: '10px' }}>
+                <button onClick={() => setStep('voiceover')} disabled={pollingClips} style={{ ...primaryBtn(false), background: 'transparent', border: '1px solid #2a2a2a', color: pollingClips ? '#333' : '#666' }}>
+                  ← Back
+                </button>
+                <button onClick={generateClips} disabled={loadingClips || pollingClips} style={primaryBtn(loadingClips || pollingClips)}>
+                  {pollingClips
+                    ? `Rendering... ${clips.length}/${script.shots?.length} ready`
+                    : loadingClips
+                    ? 'Submitting to queue...'
+                    : clips.length > 0
+                    ? '↺ Regenerate clips'
+                    : `▶ Generate ${script.shots?.length} clips`}
+                </button>
+              </div>
             </div>
           </div>
         )}
