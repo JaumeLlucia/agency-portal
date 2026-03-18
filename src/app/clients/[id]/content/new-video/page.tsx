@@ -64,7 +64,8 @@ export default function NewVideoPage() {
   const [clipQueue,     setClipQueue]     = useState<any[]>([])
   const [clipProgress,  setClipProgress]  = useState(0)
   const [pollingClips,  setPollingClips]  = useState(false)
-
+  const [voiceMode,         setVoiceMode]         = useState<'tts' | 'upload'>('tts')
+  const [uploadingAudio,    setUploadingAudio]     = useState(false)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -147,6 +148,30 @@ export default function NewVideoPage() {
     setVoiceoverUrl(data.voiceover_url)
     setStep('clips')
     setLoadingVoiceover(false)
+  }
+
+  //Upload voiceover mp3
+  async function uploadVoiceover(file: File) {
+    if (!itemId) return
+    setError('')
+    setUploadingAudio(true)
+ 
+    const formData = new FormData()
+    formData.append('file',      file)
+    formData.append('client_id', clientId)
+    formData.append('item_id',   itemId)
+ 
+    const res  = await fetch('/api/content/upload-audio', {
+      method: 'POST',
+      body:   formData,
+    })
+    const data = await res.json()
+ 
+    if (!res.ok) { setError(data.error); setUploadingAudio(false); return }
+ 
+    setVoiceoverUrl(data.voiceover_url)
+    setStep('clips')
+    setUploadingAudio(false)
   }
 
   // ── Step 3: Generate video clips ─────────────────────────────────
@@ -403,31 +428,96 @@ export default function NewVideoPage() {
               ))}
             </div>
 
-            <div style={card}>
-              <span style={label}>Voice</span>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                {ELEVENLABS_VOICES.map(v => (
-                  <button key={v.id} onClick={() => setVoiceId(v.id)}
-                    style={{
-                      padding: '10px 14px', borderRadius: '8px', textAlign: 'left', cursor: 'pointer',
-                      border: voiceId === v.id ? '1px solid #8DB4A0' : '1px solid #2a2a2a',
-                      background: voiceId === v.id ? '#1a2a1a' : 'transparent',
-                      color: voiceId === v.id ? '#8DB4A0' : '#666', fontSize: '13px',
-                    }}>
-                    {v.name}
+            {/* Mode toggle */}
+            <div style={{ ...card, display: 'flex', gap: '8px', padding: '16px' }}>
+              {[
+                { key: 'tts',    label: '✦ Generate with AI' },
+                { key: 'upload', label: '↑ Upload audio file' },
+              ].map(m => (
+                <button key={m.key} onClick={() => setVoiceMode(m.key as 'tts' | 'upload')}
+                  style={{
+                    flex: 1, padding: '10px', borderRadius: '8px', fontSize: '13px',
+                    cursor: 'pointer', border: 'none', transition: 'all 0.15s',
+                    background: voiceMode === m.key ? '#f0ede6' : '#111',
+                    color:      voiceMode === m.key ? '#0f0f0f'  : '#555',
+                    fontWeight: voiceMode === m.key ? '500' : '400',
+                  }}>
+                  {m.label}
+                </button>
+              ))}
+            </div>
+ 
+            {/* TTS mode */}
+            {voiceMode === 'tts' && (
+              <>
+                <div style={card}>
+                  <span style={label}>Voice</span>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {ELEVENLABS_VOICES.map(v => (
+                      <button key={v.id} onClick={() => setVoiceId(v.id)}
+                        style={{
+                          padding: '10px 14px', borderRadius: '8px', textAlign: 'left', cursor: 'pointer',
+                          border:     voiceId === v.id ? '1px solid #8DB4A0' : '1px solid #2a2a2a',
+                          background: voiceId === v.id ? '#1a2a1a' : 'transparent',
+                          color:      voiceId === v.id ? '#8DB4A0' : '#666', fontSize: '13px',
+                        }}>
+                        {v.name}
+                      </button>
+                    ))}
+                  </div>
+                  <p style={{ fontSize: '12px', color: '#444', marginTop: '12px', marginBottom: 0 }}>
+                    Tip: for Catalan or Spanish content, AI voiceover quality varies. Use "Upload audio" to record it yourself for a more natural result.
+                  </p>
+                </div>
+ 
+                <div style={{ display: 'flex', gap: '10px' }}>
+                  <button onClick={() => setStep('script')} style={{ ...primaryBtn(false), background: 'transparent', border: '1px solid #2a2a2a', color: '#666' }}>
+                    ← Back
                   </button>
-                ))}
-              </div>
-            </div>
-
-            <div style={{ display: 'flex', gap: '10px' }}>
-              <button onClick={() => setStep('script')} style={{ ...primaryBtn(false), background: 'transparent', border: '1px solid #2a2a2a', color: '#666' }}>
-                ← Back
-              </button>
-              <button onClick={generateVoiceover} disabled={loadingVoiceover} style={primaryBtn(loadingVoiceover)}>
-                {loadingVoiceover ? 'Generating voiceover...' : '▶ Generate voiceover'}
-              </button>
-            </div>
+                  <button onClick={generateVoiceover} disabled={loadingVoiceover} style={primaryBtn(loadingVoiceover)}>
+                    {loadingVoiceover ? 'Generating voiceover...' : '▶ Generate voiceover'}
+                  </button>
+                </div>
+              </>
+            )}
+ 
+            {/* Upload mode */}
+            {voiceMode === 'upload' && (
+              <>
+                <div style={card}>
+                  <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase', marginBottom: '12px' }}>Upload audio file</div>
+                  <p style={{ fontSize: '13px', color: '#555', marginBottom: '20px', lineHeight: 1.6 }}>
+                    Record the voiceover on your phone using any voice memo app, then upload it here. Accepted formats: MP3, WAV, M4A. Max 25MB.
+                  </p>
+                  <p style={{ fontSize: '13px', color: '#888', marginBottom: '20px', fontStyle: 'italic' }}>
+                    Script to record:<br />
+                    <span style={{ color: '#d0cdc6', fontStyle: 'normal', lineHeight: 1.7, display: 'block', marginTop: '8px' }}>{script?.voiceover}</span>
+                  </p>
+                  <label style={{
+                    display: 'block', padding: '14px 24px', background: uploadingAudio ? '#1a1a1a' : '#f0ede6',
+                    color: uploadingAudio ? '#444' : '#0f0f0f', borderRadius: '8px', fontSize: '13px',
+                    fontWeight: '500', cursor: uploadingAudio ? 'not-allowed' : 'pointer',
+                    textAlign: 'center', transition: 'all 0.15s',
+                  }}>
+                    {uploadingAudio ? 'Uploading...' : '↑ Choose audio file'}
+                    <input
+                      type="file"
+                      accept=".mp3,.wav,.m4a,.ogg,audio/*"
+                      style={{ display: 'none' }}
+                      disabled={uploadingAudio}
+                      onChange={e => {
+                        const file = e.target.files?.[0]
+                        if (file) uploadVoiceover(file)
+                      }}
+                    />
+                  </label>
+                </div>
+ 
+                <button onClick={() => setStep('script')} style={{ ...primaryBtn(false), background: 'transparent', border: '1px solid #2a2a2a', color: '#666' }}>
+                  ← Back
+                </button>
+              </>
+            )}
           </div>
         )}
 
