@@ -71,14 +71,45 @@ export async function PATCH(
     updates.image_url = String(body.image_url).trim().slice(0, 500)
   }
 
+  // ── Approval logic ──────────────────────────────────────────────────────────
   if (body.status === 'approved') {
+    // Get the item to know which client it belongs to
     const { data: existing } = await supabase
       .from('content_items')
-      .select('client_id, caption, pillar, platform, content_type')
+      .select('client_id, caption, pillar, platform, content_type, status')
       .eq('id', item_id)
       .single()
 
-    if (existing) {
+    if (existing && existing.status !== 'approved') {
+      // Increment approved_count on brand_profiles
+      const { data: brandProfile } = await supabase
+        .from('brand_profiles')
+        .select('approved_count')
+        .eq('client_id', existing.client_id)
+        .single()
+
+      const newCount = (brandProfile?.approved_count || 0) + 1
+
+      await supabase
+        .from('brand_profiles')
+        .update({ approved_count: newCount })
+        .eq('client_id', existing.client_id)
+
+      // Every 5 approvals, trigger learning extraction asynchronously
+      // Fire-and-forget: don't block the PATCH response
+      if (newCount % 5 === 0) {
+        const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+        fetch(`${appUrl}/api/brand/extract-learnings`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-webhook-secret': process.env.WEBHOOK_SECRET || '',
+          },
+          body: JSON.stringify({ client_id: existing.client_id }),
+        }).catch(err => console.error('Learning extraction failed silently:', err))
+      }
+
+      // Try the existing RPC for backward compatibility
       try {
         await supabase.rpc('append_approved_example', {
           p_client_id: existing.client_id,

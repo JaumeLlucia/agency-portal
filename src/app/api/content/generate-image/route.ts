@@ -1,8 +1,8 @@
-// src/app/api/content/generate-image
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import * as fal from '@fal-ai/serverless-client'
+import { buildBrandedImagePrompt } from '@/lib/brand-prompt'
 
 fal.config({ credentials: process.env.FAL_API_KEY! })
 
@@ -36,36 +36,35 @@ const ASPECT_RATIOS: Record<string, string> = {
 export async function POST(req: NextRequest) {
   const body = await req.json()
 
-  const item_id      = String(body.item_id || '').trim().slice(0, 36) || null
-  const client_id    = String(body.client_id || '').trim().slice(0, 36)
-  const prompt       = String(body.prompt || '').trim().slice(0, 1000)
-  const platform     = String(body.platform || '').trim().slice(0, 20)
+  const item_id = String(body.item_id || '').trim().slice(0, 36) || null
+  const client_id = String(body.client_id || '').trim().slice(0, 36)
+  const prompt = String(body.prompt || '').trim().slice(0, 1000)
+  const platform = String(body.platform || '').trim().slice(0, 20)
   const content_type = String(body.content_type || 'post').trim().slice(0, 20)
-  const quality      = body.quality === 'pro' ? 'pro' : 'schnell'
+  const quality = body.quality === 'pro' ? 'pro' : 'schnell'
 
-  // item_id is now OPTIONAL — image gen works before DB save
   if (!client_id || !prompt) {
     return NextResponse.json({ error: 'client_id and prompt are required' }, { status: 400 })
   }
 
   const supabase = await getSupabase()
 
-  // Fetch brand visual style to enrich prompt
+  // Fetch full brand profile to enrich the image prompt
   const { data: brand } = await supabase
     .from('brand_profiles')
-    .select('primary_color, secondary_color, visual_style')
+    .select('*')
     .eq('client_id', client_id)
     .single()
 
-  const enrichedPrompt = [
-    prompt,
-    brand?.visual_style ? `Style: ${brand.visual_style}` : '',
-    'High quality, professional photography, social media ready',
-  ].filter(Boolean).join('. ')
+  // Build a deeply brand-aware image prompt
+  // This is the key upgrade: instead of appending 2 generic words,
+  // we layer the full visual identity onto the base prompt
+  const enrichedPrompt = brand
+    ? buildBrandedImagePrompt(prompt, brand, platform, content_type)
+    : `${prompt}, professional photography, high quality, social media ready`
 
   const ratioKey = `${platform}_${content_type}`
   const imageSize = ASPECT_RATIOS[ratioKey] || ASPECT_RATIOS.default
-
   const model = quality === 'pro' ? 'fal-ai/flux-pro' : 'fal-ai/flux/schnell'
 
   let falResult: any
@@ -109,7 +108,7 @@ export async function POST(req: NextRequest) {
     storedUrl = imageUrl
   }
 
-  // Only update content_item if we have an item_id
+  // Update content_item if item_id provided
   if (item_id) {
     await supabase
       .from('content_items')
@@ -133,5 +132,8 @@ export async function POST(req: NextRequest) {
     } catch { /* non-critical */ }
   }
 
-  return NextResponse.json({ image_url: storedUrl })
+  return NextResponse.json({
+    image_url: storedUrl,
+    prompt_used: enrichedPrompt, // Return so operator can see what was sent to fal.ai
+  })
 }
