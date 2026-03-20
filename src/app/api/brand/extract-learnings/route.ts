@@ -40,7 +40,7 @@ async function getSupabase() {
     {
       cookies: {
         getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
+        setAll: (cs: {name: string; value: string; options: Record<string, unknown>}[]) => cs.forEach(({ name, value, options }) =>
           cookieStore.set(name, value, options)
         ),
       },
@@ -95,7 +95,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Build the examples text for Claude to analyze
-  const examplesText = items.map((item, i) => {
+  const examplesText = (items as any[]).map((item: any, i: number) => {
     const lines = [
       `[Post ${i + 1}] Platform: ${item.platform} | Type: ${item.content_type}${item.pillar ? ` | Pillar: ${item.pillar}` : ''}`,
       `Caption: ${item.caption}`,
