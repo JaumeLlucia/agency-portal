@@ -35,6 +35,7 @@ export default function BrandProfilePage() {
     platform_notes: '',
     learned_preferences: '',
     website_url: '',
+    visual_brief: '',
     approved_count: 0,
   })
 
@@ -67,6 +68,7 @@ export default function BrandProfilePage() {
             platform_notes: brand.platform_notes || '',
             learned_preferences: brand.learned_preferences || '',
             website_url: brand.website_url || '',
+            visual_brief: brand.visual_brief || '',
             approved_count: brand.approved_count || 0,
           })
         }
@@ -106,6 +108,7 @@ export default function BrandProfilePage() {
       forbidden_topics: form.forbidden_topics.split('\n').map(s => s.trim()).filter(Boolean),
       platform_notes: form.platform_notes.trim().slice(0, 2000),
       website_url: form.website_url.trim().slice(0, 500),
+      visual_brief: form.visual_brief.trim().slice(0, 5000),
     }
 
     const res = await fetch(`/api/clients/${id}/brand`, {
@@ -445,6 +448,25 @@ export default function BrandProfilePage() {
             value={form.competitors}
             onChange={e => setForm(p => ({ ...p, competitors: e.target.value }))}
             placeholder="@competitor1&#10;@competitor2&#10;(used for reference only — content is never copied)"
+          />
+        </div>
+
+        {/* ── VISUAL BRIEF ── */}
+        <div style={{ ...section, borderColor: '#2a2a3a' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+            <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#8A9EC4', textTransform: 'uppercase' }}>
+              Visual Brief — Photographic Art Direction
+            </div>
+            <span style={{ fontSize: '11px', color: '#444' }}>Injected into every image prompt</span>
+          </div>
+          <p style={{ fontSize: '12px', color: '#444', marginBottom: '12px', lineHeight: 1.6 }}>
+            Describe the brand's photographic identity in detail: hero visual elements, interior environment, signature lighting, color story in photography, what to always/never shoot. The more specific, the better the images. This overrides all automatic style inference.
+          </p>
+          <textarea
+            style={{ ...input, minHeight: '220px', resize: 'vertical' as const, fontFamily: 'system-ui, sans-serif', lineHeight: 1.6 }}
+            value={form.visual_brief}
+            onChange={e => setForm(p => ({ ...p, visual_brief: e.target.value }))}
+            placeholder={`Example for a pizzeria:\n\nHERO VISUAL ELEMENTS:\n1. The wood-fired oven — always glowing, always present\n2. Hands working the dough — action over still life\n3. The leopard-spotted cornicione — char marks are beauty\n\nLIGHTING SIGNATURE:\nMixed practical: cool industrial overhead + warm orange oven glow split-tone\n\nCOLOR STORY:\nDeep olive green (brand color) in aprons and signage. Cream from the dough. Char black. Amber fire.\n\nNEVER:\nPerfect symmetrical plating, white backgrounds, generic Italian clichés`}
           />
         </div>
 

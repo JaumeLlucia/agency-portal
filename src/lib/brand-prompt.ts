@@ -107,6 +107,12 @@ export function buildBrandDNACard(brand: Record<string, any>): string {
 export function buildVisualMoodBoard(brand: Record<string, any>): string {
   const lines: string[] = []
 
+  // If a manual visual_brief exists, it is the operator's specific art direction.
+  // It takes complete priority over all automatic inference.
+  if (brand.visual_brief?.trim()) {
+    return `BRAND PHOTOGRAPHIC BRIEF — FOLLOW THIS PRECISELY:\n${brand.visual_brief.trim()}`
+  }
+
   if (brand.visual_style) {
     lines.push(`Visual direction: ${expandVisualStyleToPhotography(brand.visual_style)}`)
   }
@@ -209,36 +215,38 @@ export function buildBrandedImagePrompt(
   platform: string,
   content_type: string
 ): string {
-  // Claude's prompt should already be rich if buildSystemPrompt ran correctly.
-  // Here we enforce brand visual signature and platform requirements as a final layer.
   const parts: string[] = [basePrompt.trim()]
 
-  // Brand color grading — only add if Claude didn't already include color language
-  const colorNote = hexToPhotographicToning(brand.primary_color)
-  if (colorNote && !basePrompt.toLowerCase().includes('color') && !basePrompt.toLowerCase().includes('tone')) {
-    parts.push(colorNote)
-  }
-
-  // Visual style enforcement
-  if (brand.visual_style && !basePrompt.toLowerCase().includes('light')) {
-    parts.push(inferLightingFromStyle(brand.visual_style))
-  }
-
-  // Platform framing
   const framingNote = getPlatformFraming(platform, content_type)
-  if (framingNote) parts.push(framingNote)
 
-  // Industry photography reference — anchor the quality level
-  const industryRef = inferIndustryPhotographyConventions(
-    brand.target_audience, brand.tagline, brand.mission
-  )
-  if (industryRef && !basePrompt.toLowerCase().includes('photography')) {
-    parts.push(industryRef)
+  if (brand.visual_brief?.trim()) {
+    // visual_brief was already in the system prompt — Claude's base prompt
+    // should already reflect it. We only enforce color grading and platform
+    // framing as final layers to avoid diluting Claude's specific art direction.
+    const colorNote = hexToPhotographicToning(brand.primary_color)
+    if (colorNote && !basePrompt.toLowerCase().includes('color') && !basePrompt.toLowerCase().includes('tone')) {
+      parts.push(colorNote)
+    }
+    if (framingNote) parts.push(framingNote)
+  } else {
+    // No visual_brief — apply full automatic enrichment
+    const colorNote = hexToPhotographicToning(brand.primary_color)
+    if (colorNote && !basePrompt.toLowerCase().includes('color') && !basePrompt.toLowerCase().includes('tone')) {
+      parts.push(colorNote)
+    }
+    if (brand.visual_style && !basePrompt.toLowerCase().includes('light')) {
+      parts.push(inferLightingFromStyle(brand.visual_style))
+    }
+    if (framingNote) parts.push(framingNote)
+    const industryRef = inferIndustryPhotographyConventions(
+      brand.target_audience, brand.tagline, brand.mission
+    )
+    if (industryRef && !basePrompt.toLowerCase().includes('photography')) {
+      parts.push(industryRef)
+    }
   }
 
-  // Anti-stock-photo anchors
   parts.push('authentic brand photography, not stock photo aesthetic, no text overlays, no watermarks')
-
   return parts.filter(Boolean).join('. ')
 }
 
