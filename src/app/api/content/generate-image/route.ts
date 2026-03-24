@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import * as fal from '@fal-ai/serverless-client'
-import { buildBrandedImagePrompt } from '@/lib/brand-prompt'
+import { buildBrandedImagePrompt, buildNegativePrompt } from '@/lib/brand-prompt'
 
 fal.config({ credentials: process.env.FAL_API_KEY! })
 
@@ -14,7 +14,7 @@ async function getSupabase() {
     {
       cookies: {
         getAll: () => cookieStore.getAll(),
-        setAll: (cs: {name: string; value: string; options: Record<string, unknown>}[]) => cs.forEach(({ name, value, options }) =>
+        setAll: (cs) => cs.forEach(({ name, value, options }) =>
           cookieStore.set(name, value, options)
         ),
       },
@@ -33,12 +33,19 @@ const ASPECT_RATIOS: Record<string, string> = {
   default: 'square_hd',
 }
 
+// Flux Pro supports negative prompts — Schnell does not as reliably
+// We send them regardless and let fal.ai handle it
+const FAL_MODELS = {
+  pro: 'fal-ai/flux-pro',
+  schnell: 'fal-ai/flux/schnell',
+}
+
 export async function POST(req: NextRequest) {
   const body = await req.json()
 
   const item_id = String(body.item_id || '').trim().slice(0, 36) || null
   const client_id = String(body.client_id || '').trim().slice(0, 36)
-  const prompt = String(body.prompt || '').trim().slice(0, 1000)
+  const prompt = String(body.prompt || '').trim().slice(0, 1500)
   const platform = String(body.platform || '').trim().slice(0, 20)
   const content_type = String(body.content_type || 'post').trim().slice(0, 20)
   const quality = body.quality === 'pro' ? 'pro' : 'schnell'
@@ -49,32 +56,43 @@ export async function POST(req: NextRequest) {
 
   const supabase = await getSupabase()
 
-  // Fetch full brand profile to enrich the image prompt
+  // Fetch full brand profile
   const { data: brand } = await supabase
     .from('brand_profiles')
     .select('*')
     .eq('client_id', client_id)
     .single()
 
-  // Build a deeply brand-aware image prompt
-  // This is the key upgrade: instead of appending 2 generic words,
-  // we layer the full visual identity onto the base prompt
+  // Build fully brand-aware image prompt
   const enrichedPrompt = brand
     ? buildBrandedImagePrompt(prompt, brand, platform, content_type)
-    : `${prompt}, professional photography, high quality, social media ready`
+    : `${prompt}, professional photography, authentic, high quality`
+
+  // Build negative prompt — kills the stock photo / generic AI look
+  const negativePrompt = brand
+    ? buildNegativePrompt(brand)
+    : 'stock photo, generic, watermark, text, artificial lighting, overprocessed'
 
   const ratioKey = `${platform}_${content_type}`
   const imageSize = ASPECT_RATIOS[ratioKey] || ASPECT_RATIOS.default
-  const model = quality === 'pro' ? 'fal-ai/flux-pro' : 'fal-ai/flux/schnell'
+  const model = FAL_MODELS[quality]
 
   let falResult: any
   try {
     falResult = await fal.run(model, {
       input: {
         prompt: enrichedPrompt,
+        negative_prompt: negativePrompt,
         image_size: imageSize,
         num_images: 1,
         enable_safety_checker: true,
+        // Higher quality settings for Pro
+        ...(quality === 'pro' ? {
+          guidance_scale: 3.5,
+          num_inference_steps: 28,
+        } : {
+          num_inference_steps: 4,
+        }),
       },
     })
   } catch (err: any) {
@@ -86,7 +104,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'No image returned from fal.ai' }, { status: 500 })
   }
 
-  // Download and store in Supabase Storage (fal.ai URLs expire)
+  // Download and store in Supabase Storage
   let storedUrl = imageUrl
   try {
     const imageRes = await fetch(imageUrl)
@@ -104,11 +122,9 @@ export async function POST(req: NextRequest) {
       storedUrl = publicUrl.publicUrl
     }
   } catch {
-    // Fall back to fal.ai URL if storage fails
     storedUrl = imageUrl
   }
 
-  // Update content_item if item_id provided
   if (item_id) {
     await supabase
       .from('content_items')
@@ -134,6 +150,8 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({
     image_url: storedUrl,
-    prompt_used: enrichedPrompt, // Return so operator can see what was sent to fal.ai
+    // Return prompts so operator can inspect exactly what was sent
+    prompt_used: enrichedPrompt,
+    negative_prompt_used: negativePrompt,
   })
 }

@@ -1,11 +1,11 @@
 /**
  * src/lib/brand-prompt.ts
  *
- * Shared Brand DNA Card builder and image prompt enricher.
- * Used by every generation endpoint to ensure brand-consistent output.
+ * Shared Brand DNA Card builder and visual art direction system.
+ * Used by every generation endpoint.
  *
- * The quality of content this agency sells depends entirely on how well
- * these prompts communicate the brand to the AI. This is the differentiator.
+ * The difference between generic AI content and professional brand content
+ * is entirely in the specificity and structure of these prompts.
  */
 
 export type Platform = 'instagram' | 'linkedin' | 'facebook' | 'tiktok' | 'twitter' | 'email'
@@ -13,14 +13,11 @@ export type ContentType = 'post' | 'reel' | 'story' | 'newsletter' | 'ad' | 'art
 
 // ─────────────────────────────────────────────────────────────────────────────
 // BRAND DNA CARD
-// Converts a brand_profiles row into a rich, structured prompt section
-// that makes Claude write like someone who truly knows the brand.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function buildBrandDNACard(brand: Record<string, any>): string {
   const sections: string[] = []
 
-  // ── IDENTITY ──
   const identityLines: string[] = []
   if (brand.tagline) identityLines.push(`Tagline: "${brand.tagline}"`)
   if (brand.mission) identityLines.push(`Mission & values: ${brand.mission}`)
@@ -28,16 +25,13 @@ export function buildBrandDNACard(brand: Record<string, any>): string {
     sections.push(`═══ BRAND IDENTITY ═══\n${identityLines.join('\n')}`)
   }
 
-  // ── TARGET AUDIENCE ──
   if (brand.target_audience) {
     sections.push(`═══ TARGET AUDIENCE ═══\n${brand.target_audience}`)
   }
 
-  // ── BRAND VOICE ──
   const voiceLines: string[] = []
   if (brand.brand_voice?.length > 0) {
     voiceLines.push(`Voice adjectives: ${brand.brand_voice.join(', ')}`)
-    // Translate adjectives into writing guidance
     const voiceGuidance = translateVoiceToGuidance(brand.brand_voice)
     if (voiceGuidance) voiceLines.push(`What this means in practice: ${voiceGuidance}`)
   }
@@ -48,15 +42,13 @@ export function buildBrandDNACard(brand: Record<string, any>): string {
     sections.push(`═══ BRAND VOICE & TONE ═══\n${voiceLines.join('\n')}`)
   }
 
-  // ── CONTENT PILLARS ──
   if (brand.content_pillars?.length > 0) {
     const pillars = brand.content_pillars
       .map((p: string, i: number) => `  ${i + 1}. ${p}`)
       .join('\n')
-    sections.push(`═══ CONTENT PILLARS (topics this brand talks about) ═══\n${pillars}`)
+    sections.push(`═══ CONTENT PILLARS ═══\n${pillars}`)
   }
 
-  // ── VISUAL IDENTITY ──
   const visualLines: string[] = []
   if (brand.visual_style) visualLines.push(`Visual style: ${brand.visual_style}`)
   if (brand.primary_color && brand.primary_color !== '#000000') {
@@ -70,52 +62,75 @@ export function buildBrandDNACard(brand: Record<string, any>): string {
     sections.push(`═══ VISUAL IDENTITY ═══\n${visualLines.join('\n')}`)
   }
 
-  // ── CTAs ──
   if (brand.cta_preferences?.length > 0) {
-    sections.push(`═══ PREFERRED CALLS TO ACTION ═══\n${brand.cta_preferences.map((c: string) => `  • ${c}`).join('\n')}`)
+    sections.push(`═══ PREFERRED CTAs ═══\n${brand.cta_preferences.map((c: string) => `  • ${c}`).join('\n')}`)
   }
 
-  // ── HARD CONSTRAINTS ──
   const constraintLines: string[] = []
   if (brand.words_to_avoid?.length > 0) {
     constraintLines.push(`NEVER use these words: ${brand.words_to_avoid.join(', ')}`)
   }
   if (brand.forbidden_topics?.length > 0) {
-    constraintLines.push(`NEVER mention these topics: ${brand.forbidden_topics.join(', ')}`)
+    constraintLines.push(`NEVER mention: ${brand.forbidden_topics.join(', ')}`)
   }
   if (constraintLines.length > 0) {
-    sections.push(`═══ HARD CONSTRAINTS — NON-NEGOTIABLE ═══\n${constraintLines.join('\n')}`)
+    sections.push(`═══ HARD CONSTRAINTS ═══\n${constraintLines.join('\n')}`)
   }
 
-  // ── COMPETITOR REFERENCE ──
   if (brand.competitors?.length > 0) {
-    sections.push(`═══ COMPETITOR ACCOUNTS (tone reference only — never copy) ═══\n${brand.competitors.join(', ')}`)
+    sections.push(`═══ COMPETITOR ACCOUNTS (tone reference only) ═══\n${brand.competitors.join(', ')}`)
   }
 
-  // ── FEW-SHOT APPROVED EXAMPLES ──
-  // This is the most powerful section — real approved content teaches the AI the brand's actual voice
   if (brand.approved_examples?.length > 0) {
     const examples = (brand.approved_examples as any[]).slice(0, 3)
     const examplesText = examples.map((ex: any, i: number) => {
       const caption = ex.caption || ex
-      const platform = ex.platform ? ` [${ex.platform}]` : ''
-      return `  Example ${i + 1}${platform}:\n  "${String(caption).slice(0, 280)}"`
+      const plat = ex.platform ? ` [${ex.platform}]` : ''
+      return `  Example ${i + 1}${plat}:\n  "${String(caption).slice(0, 280)}"`
     }).join('\n\n')
-    sections.push(`═══ APPROVED CONTENT EXAMPLES — MATCH THIS EXACT STYLE ═══\nThese posts were approved for this brand. Internalize their voice, rhythm, and structure:\n\n${examplesText}`)
+    sections.push(`═══ APPROVED CONTENT EXAMPLES — MATCH THIS STYLE ═══\n\n${examplesText}`)
   }
 
-  // ── LEARNED PREFERENCES ──
-  // Extracted by Claude from approval history — grows smarter over time
   if (brand.learned_preferences) {
-    sections.push(`═══ LEARNED BRAND WRITING RULES (extracted from approval history) ═══\n${brand.learned_preferences}`)
+    sections.push(`═══ LEARNED BRAND WRITING RULES ═══\n${brand.learned_preferences}`)
   }
 
   return sections.join('\n\n')
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// VISUAL MOOD BOARD
+// Translates the brand's visual profile into photographic language
+// for Claude to reference when writing image_prompt fields
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function buildVisualMoodBoard(brand: Record<string, any>): string {
+  const lines: string[] = []
+
+  if (brand.visual_style) {
+    lines.push(`Visual direction: ${expandVisualStyleToPhotography(brand.visual_style)}`)
+  }
+
+  const colorStory = buildColorStory(brand.primary_color, brand.secondary_color)
+  if (colorStory) lines.push(`Color story: ${colorStory}`)
+
+  const lighting = inferLightingFromStyle(brand.visual_style)
+  if (lighting) lines.push(`Lighting character: ${lighting}`)
+
+  const photoRef = inferPhotographicReference(brand)
+  if (photoRef) lines.push(`Photographic reference: ${photoRef}`)
+
+  const industryContext = inferIndustryPhotographyConventions(
+    brand.target_audience, brand.tagline, brand.mission
+  )
+  if (industryContext) lines.push(`Industry photography conventions: ${industryContext}`)
+
+  if (lines.length === 0) return 'Professional commercial photography, brand-appropriate aesthetic.'
+  return lines.join('\n')
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // SYSTEM PROMPT BUILDER
-// Wraps the Brand DNA Card with role framing, platform rules, and output spec
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function buildSystemPrompt(
@@ -126,6 +141,7 @@ export function buildSystemPrompt(
   const dnaCard = buildBrandDNACard(brand)
   const platformRules = getPlatformRules(platform)
   const contentTypeGuidance = getContentTypeGuidance(content_type)
+  const visualMoodBoard = buildVisualMoodBoard(brand)
 
   return `You are a senior social media strategist and copywriter at a boutique content agency. You have been working with this specific brand for months. You know their voice intimately. Your job is to write content that feels like it came from inside the brand — not generic AI copy.
 
@@ -145,22 +161,46 @@ CONTENT TYPE: ${content_type.toUpperCase()}
 ${contentTypeGuidance}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-WRITING STANDARDS — READ CAREFULLY
+VISUAL BRAND IDENTITY (use this when writing image_prompt)
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${visualMoodBoard}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+HOW TO WRITE image_prompt — CRITICAL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+The image_prompt is a PROFESSIONAL PHOTOGRAPHER'S BRIEF sent directly to an AI image generator. The final image quality depends entirely on how well you write this.
+
+BAD image_prompt: "pizza dough being stretched"
+GOOD image_prompt: "Close-up of flour-dusted hands slowly stretching pizza dough across a worn marble counter. Side light from a nearby window casting long warm shadows across the dough surface, revealing its irregular bubbled texture from 48-hour fermentation. Terracotta and cream color story. Shallow depth of field, background softly blurred showing the mouth of a wood-fired oven glowing orange. Documentary food photography, authentic and unposed, Italian kitchen atmosphere. Shot on 35mm film, slight organic grain, in the style of Gentl & Hyers."
+
+Every image_prompt you write must contain ALL of these elements:
+1. SUBJECT — specific moment or action, not just the object
+2. SETTING — surfaces, textures, props, environmental details
+3. LIGHTING — direction (side/back/overhead), quality (diffused/hard), source (window/candle/fire)
+4. COLOR STORY — derived from this brand's palette (terracotta, cream, etc — not hex codes)
+5. COMPOSITION — framing (close-up/wide/overhead), depth of field
+6. MOOD — the emotional quality the viewer should feel
+7. PHOTOGRAPHIC STYLE — documentary, editorial, commercial, cinematic
+8. TECHNICAL REFERENCE — "shot on 35mm", "medium format", a photographer's name
+
+Never write a generic prompt. If the direction says "horno de leña", write the horno. The glow of the fire. The hands placing the pizza. The char marks on the stone. Be there.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+WRITING STANDARDS
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 • Write AS this brand, not ABOUT this brand
 • Every sentence should feel like it could only come from this specific brand
-• Never use filler openers: "In today's world", "Are you ready to", "We're excited to share", "Game changer", "Dive in", "It's no secret"
-• No generic marketing speak — write like a real human from this brand
-• The hook must be specific, not vague. Make it impossible to scroll past.
-• Image prompts must ACTIVELY reflect the brand's visual identity: their colors, aesthetic, style. Do not write a generic scene.
+• Never open with: "In today's world", "Are you ready to", "We're excited to share", "Game changer", "Dive in", "It's no secret"
+• No generic marketing speak — write like a real human who works here
+• The hook must be specific. Make it impossible to scroll past.
 
-CRITICAL OUTPUT RULE: Your response must be ONLY a valid JSON object. No text before or after. No explanation. No markdown. No code blocks. Just the raw JSON object starting with { and ending with }.`
+CRITICAL OUTPUT RULE: Your response must be ONLY a valid JSON object. No text before or after. No explanation. No markdown. No code blocks. Just the raw JSON starting with { and ending with }.`
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // BRANDED IMAGE PROMPT BUILDER
-// Takes Claude's image_prompt and layers full brand visual identity on top
-// before it reaches fal.ai. This is what makes images feel on-brand.
+// Takes Claude's rich image_prompt and layers the final brand visual signature on top
+// before it reaches fal.ai
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function buildBrandedImagePrompt(
@@ -169,45 +209,199 @@ export function buildBrandedImagePrompt(
   platform: string,
   content_type: string
 ): string {
-  const parts: string[] = [basePrompt]
+  // Claude's prompt should already be rich if buildSystemPrompt ran correctly.
+  // Here we enforce brand visual signature and platform requirements as a final layer.
+  const parts: string[] = [basePrompt.trim()]
 
-  // ── Visual Style ──
-  if (brand.visual_style) {
-    const styleExpansion = expandVisualStyle(brand.visual_style)
-    parts.push(styleExpansion)
+  // Brand color grading — only add if Claude didn't already include color language
+  const colorNote = hexToPhotographicToning(brand.primary_color)
+  if (colorNote && !basePrompt.toLowerCase().includes('color') && !basePrompt.toLowerCase().includes('tone')) {
+    parts.push(colorNote)
   }
 
-  // ── Color Palette ──
-  const colorParts: string[] = []
-  if (brand.primary_color && brand.primary_color !== '#000000') {
-    colorParts.push(`dominant color palette toned to ${brand.primary_color}`)
-  }
-  if (brand.secondary_color && brand.secondary_color !== '#ffffff') {
-    colorParts.push(`accent tones of ${brand.secondary_color}`)
-  }
-  if (colorParts.length > 0) {
-    parts.push(`cohesive ${colorParts.join(' with ')}`)
+  // Visual style enforcement
+  if (brand.visual_style && !basePrompt.toLowerCase().includes('light')) {
+    parts.push(inferLightingFromStyle(brand.visual_style))
   }
 
-  // ── Platform Composition ──
-  const composition = getImageComposition(platform, content_type)
-  if (composition) parts.push(composition)
+  // Platform framing
+  const framingNote = getPlatformFraming(platform, content_type)
+  if (framingNote) parts.push(framingNote)
 
-  // ── Industry Context from Audience ──
-  const industryStyle = inferIndustryAesthetic(brand.target_audience, brand.tagline, brand.mission)
-  if (industryStyle) parts.push(industryStyle)
+  // Industry photography reference — anchor the quality level
+  const industryRef = inferIndustryPhotographyConventions(
+    brand.target_audience, brand.tagline, brand.mission
+  )
+  if (industryRef && !basePrompt.toLowerCase().includes('photography')) {
+    parts.push(industryRef)
+  }
 
-  // ── Quality Finishers ──
-  parts.push('professional quality')
-  parts.push('shot for commercial social media use')
-  parts.push('no text overlays, no watermarks')
+  // Anti-stock-photo anchors
+  parts.push('authentic brand photography, not stock photo aesthetic, no text overlays, no watermarks')
 
-  return parts.filter(Boolean).join(', ')
+  return parts.filter(Boolean).join('. ')
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-// HELPERS
+// NEGATIVE PROMPT BUILDER
+// Tells fal.ai what to avoid — kills the generic AI look
 // ─────────────────────────────────────────────────────────────────────────────
+
+export function buildNegativePrompt(brand: Record<string, any>): string {
+  const base = [
+    'stock photo', 'generic', 'artificial lighting', 'studio backdrop',
+    'white background', 'flat lighting', 'overprocessed', 'oversaturated',
+    'HDR', 'instagram filter look', 'plastic', 'fake',
+    'text', 'watermark', 'logo', 'typography', 'letters', 'words', 'numbers',
+    'multiple panels', 'collage', 'border', 'frame within frame',
+    'blurry', 'pixelated', 'low quality', 'distorted', 'ugly', 'deformed',
+    'extra fingers', 'bad hands', 'bad anatomy',
+    'over-posed', 'unnatural smile', 'forced expression',
+  ]
+
+  const combined = `${brand.target_audience || ''} ${brand.tagline || ''} ${brand.mission || ''}`.toLowerCase()
+
+  if (/(restaurant|food|café|pizza|culinary|bakery)/i.test(combined)) {
+    base.push(
+      'fake plastic food', 'unappetizing', 'poorly lit food', 'dirty unintentional',
+      'food styling that looks artificial', 'perfect symmetrical plating', 'over-garnished'
+    )
+  }
+  if (/(fitness|gym|sport|athlete)/i.test(combined)) {
+    base.push('cheesy stock athlete', 'fake effort', 'overly posed sports shot')
+  }
+  if (/(luxury|premium)/i.test(combined)) {
+    base.push('cheap looking', 'cluttered', 'low budget')
+  }
+
+  return base.join(', ')
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// INTERNAL HELPERS
+// ─────────────────────────────────────────────────────────────────────────────
+
+function buildColorStory(primaryHex: string, secondaryHex: string): string {
+  const parts: string[] = []
+  if (primaryHex && primaryHex !== '#000000') {
+    const desc = hexToPhotographicToning(primaryHex)
+    if (desc) parts.push(desc)
+  }
+  if (secondaryHex && secondaryHex !== '#ffffff') {
+    const desc = hexToPhotographicToning(secondaryHex)
+    if (desc) parts.push(desc)
+  }
+  return parts.join(', ')
+}
+
+function hexToPhotographicToning(hex: string): string {
+  if (!hex) return ''
+  const h = hex.replace('#', '')
+  if (h.length !== 6) return ''
+
+  const r = parseInt(h.substring(0, 2), 16)
+  const g = parseInt(h.substring(2, 4), 16)
+  const b = parseInt(h.substring(4, 6), 16)
+  const brightness = (r + g + b) / 3
+  const max = Math.max(r, g, b)
+
+  if (brightness > 220) return 'bright airy high-key exposure, clean whites, minimal shadow'
+  if (brightness < 35) return 'low-key dramatic exposure, deep blacks, rich shadows'
+  if (max === r && r > 160 && g < 80) return 'warm red color grade, deep crimson shadows'
+  if (max === r && r > 160 && g >= 80 && g < 140) return 'warm terracotta and burnt orange toning, Italian sun-baked palette, earthy warm shadows'
+  if (max === r && r > 160 && g >= 140 && b < 100) return 'golden amber color grade, sunlit ochre tones, warm highlights'
+  if (max === g && g > 130 && r < 100) return 'cool green toning, organic botanical palette'
+  if (max === g && g > 130 && r >= 100) return 'warm olive color grade, earthy naturalistic tones'
+  if (max === b && b > 150 && r < 100) return 'cool blue-toned grade, clean crisp and elevated'
+  if (r > 140 && g > 100 && b > 80 && Math.abs(r - b) < 50) return 'warm neutral grade, cream and linen tones, organic earthy palette'
+  return `warm color temperature, toned toward ${hex}`
+}
+
+function expandVisualStyleToPhotography(style: string): string {
+  const map: Record<string, string> = {
+    'Clean & minimal': 'clean minimalist composition, generous negative space, Scandinavian editorial aesthetic, deliberate simplicity, precise framing',
+    'Bold & vibrant': 'high contrast graphic composition, punchy saturated tones, strong visual hierarchy, dynamic framing, bold design-forward',
+    'Dark & moody': 'cinematic low-key lighting, dramatic chiaroscuro, selective highlights, film noir atmospheric depth, editorial and brooding',
+    'Natural & warm': 'golden hour window light, organic textures, warm earthy tones, authentic documentary feel, unposed moments, sun-warmed surfaces',
+    'Corporate & polished': 'clean professional environment, controlled precise lighting, polished commercial finish, sharp and confident',
+    'Artistic & creative': 'unexpected composition, painterly visual storytelling, fine art photography sensibility, expressive light and shadow',
+  }
+  return map[style] || style
+}
+
+function inferLightingFromStyle(style: string): string {
+  const map: Record<string, string> = {
+    'Clean & minimal': 'soft diffused overhead or window light, even exposure, clean shadows',
+    'Bold & vibrant': 'strong directional side light, defined shadows adding shape and drama',
+    'Dark & moody': 'single-source practical light, deep shadows filling 60% of frame, selective illumination on subject',
+    'Natural & warm': 'natural window side light, golden hour warmth, soft shadows, warm color temperature 3200K',
+    'Corporate & polished': 'balanced professional lighting, no harsh shadows, clean and bright',
+    'Artistic & creative': 'experimental or unconventional light source — backlight, rim light, or silhouette',
+  }
+  return map[style] || ''
+}
+
+function inferPhotographicReference(brand: Record<string, any>): string {
+  const combined = `${brand.target_audience || ''} ${brand.tagline || ''} ${brand.mission || ''} ${brand.visual_style || ''}`.toLowerCase()
+
+  if (/(restaurant|food|café|pizza|culinary|bakery)/i.test(combined)) {
+    if (/moody|dark/i.test(combined)) {
+      return 'food photography in the style of Marcus Nilsson — dark, textured, European editorial, dramatic light'
+    }
+    return 'food photography in the style of Gentl & Hyers — warm natural light, documentary authenticity, Italian culinary intimacy'
+  }
+  if (/(fitness|gym|athlete)/i.test(combined)) return 'sports photography in the style of Platon — raw, intense, tight framing, human effort'
+  if (/(luxury|premium|high-end)/i.test(combined)) return 'luxury editorial in the style of Mario Testino — aspirational, polished, elevated'
+  if (/(wellness|yoga|mindfulness)/i.test(combined)) return 'wellness photography in the style of Sarah Ryhanen — soft, meditative, natural'
+  if (/(tech|startup|digital)/i.test(combined)) return 'corporate editorial in the style of Stephan Zaubitzer — clean, conceptual, modern'
+  if (/(beauty|cosmetics|skincare)/i.test(combined)) return 'beauty photography in the style of Lachlan Bailey — luminous, honest, clean'
+  if (/(real estate|interior|architecture)/i.test(combined)) return 'architectural photography in the style of Rory Gardiner — precise, light-filled, aspirational living'
+
+  return 'commercial editorial photography — brand-appropriate, authentic, professional'
+}
+
+function inferIndustryPhotographyConventions(
+  targetAudience: string,
+  tagline: string,
+  mission: string
+): string {
+  const combined = `${targetAudience || ''} ${tagline || ''} ${mission || ''}`.toLowerCase()
+
+  if (/(restaurant|food|café|pizza|culinary|bakery|pastry)/i.test(combined)) {
+    return 'hero ingredient or process shots, steam and texture visible, imperfect rustic plating preferred over perfect symmetry, human hands in frame add authenticity, wood fire and char marks are beauty marks not flaws'
+  }
+  if (/(fitness|gym|workout|athlete)/i.test(combined)) {
+    return 'motion blur or freeze-frame action, sweat and effort are aspirational, outdoor environments preferred, raw authentic exertion'
+  }
+  if (/(wellness|yoga|meditation)/i.test(combined)) {
+    return 'breathing room in the frame, peaceful negative space, restful human subjects, natural materials and soft surfaces'
+  }
+  if (/(luxury|premium|high-end)/i.test(combined)) {
+    return 'materials and craftsmanship in close detail, quality through texture and surface, restraint in composition'
+  }
+  if (/(real estate|property|interior)/i.test(combined)) {
+    return 'natural light flooding spaces, lifestyle suggesting habitation, warm and inviting over clinical showroom'
+  }
+  if (/(retail|fashion|clothing)/i.test(combined)) {
+    return 'product as hero with lifestyle context, clean presentation, color story consistent with brand palette'
+  }
+
+  return ''
+}
+
+function getPlatformFraming(platform: string, content_type: string): string {
+  const key = `${platform}_${content_type}`
+  const map: Record<string, string> = {
+    'instagram_post': 'square 1:1 composition, Instagram feed optimized, subject with breathing room',
+    'instagram_story': 'vertical 9:16, subject centered, clear safe zones at top and bottom for text — no key elements in top 20% or bottom 25%',
+    'instagram_reel': 'vertical 9:16, dynamic energetic composition, implied motion',
+    'instagram_carousel': 'square 1:1, cohesive visual series — consistent lighting and color grade across all slides',
+    'linkedin_post': 'landscape 16:9 or 4:3, professional environment',
+    'tiktok_video': 'vertical 9:16, high energy, engaging',
+    'facebook_post': 'landscape 4:3 or square, warm community feel',
+  }
+  return map[key] || ''
+}
 
 function translateVoiceToGuidance(adjectives: string[]): string {
   const map: Record<string, string> = {
@@ -218,172 +412,69 @@ function translateVoiceToGuidance(adjectives: string[]): string {
     'playful': 'wordplay welcome, exclamation points OK, light humor',
     'authoritative': 'data-backed claims, confident assertions, no hedging',
     'inspiring': 'aspirational language, future-focused, emotional resonance',
-    'minimalist': 'short sentences, no fluff, every word must earn its place',
+    'minimalist': 'short sentences, no fluff, every word earns its place',
     'educational': 'teach-not-sell approach, clear explanations, logical flow',
     'casual': 'lowercase OK, contractions, speaks like a friend not a brand',
   }
-  
-  const guidance = adjectives
-    .map(adj => map[adj.toLowerCase()])
-    .filter(Boolean)
-  
-  return guidance.join('; ')
+  return adjectives.map(adj => map[adj.toLowerCase()]).filter(Boolean).join('; ')
 }
 
 function hexToMoodDescription(hex: string): string {
-  // Parse the hex to understand the color family
   const h = hex.replace('#', '')
   if (h.length !== 6) return hex
-  
   const r = parseInt(h.substring(0, 2), 16)
   const g = parseInt(h.substring(2, 4), 16)
   const b = parseInt(h.substring(4, 6), 16)
-  
-  // Determine dominant channel
   const max = Math.max(r, g, b)
   const brightness = (r + g + b) / 3
-
   if (brightness > 220) return 'light, airy, clean'
   if (brightness < 40) return 'dark, dramatic, sophisticated'
-  
-  if (max === r && r > 150 && g < 100) return 'warm red tones, energetic, passionate'
-  if (max === r && r > 150 && g > 100 && g < 180) return 'warm orange tones, vibrant, approachable'
-  if (max === r && max === g && r > 150) return 'golden yellow tones, optimistic, bright'
-  if (max === g && g > 120) return 'green tones, natural, fresh, growth'
-  if (max === b && b > 120 && r < 100) return 'blue tones, trustworthy, calm, professional'
-  if (max === r && max === b && g < 100) return 'purple tones, creative, premium, luxurious'
-  if (r > 150 && g > 100 && b > 80 && Math.abs(r - g) < 40) return 'warm earthy tones, grounded, authentic'
-  
+  if (max === r && r > 150 && g < 100) return 'warm red, passionate'
+  if (max === r && r > 150 && g >= 80 && g < 140) return 'terracotta, earthy warmth'
+  if (max === r && r > 150 && g >= 140 && b < 100) return 'golden amber, sunlit'
+  if (max === g && g > 120) return 'green, natural, fresh'
+  if (max === b && b > 120 && r < 100) return 'blue, trustworthy, calm'
+  if (r > 150 && g > 100 && b > 80 && Math.abs(r - g) < 40) return 'warm earthy, grounded, authentic'
   return `${hex} color tone`
-}
-
-function expandVisualStyle(style: string): string {
-  const map: Record<string, string> = {
-    'Clean & minimal': 'minimalist composition, generous white space, uncluttered frame, contemporary design aesthetic, intentional negative space',
-    'Bold & vibrant': 'high-contrast bold composition, saturated colors, dynamic energy, eye-catching visual impact, strong graphic elements',
-    'Dark & moody': 'dramatic cinematic lighting, deep shadows with selective highlights, moody atmospheric depth, editorial photography style',
-    'Natural & warm': 'soft natural golden hour light, organic textures, warm color grading, authentic candid feel, earthy tones',
-    'Corporate & polished': 'clean professional environment, sharp precise focus, polished commercial finish, business-appropriate setting',
-    'Artistic & creative': 'creative unexpected composition, artistic visual storytelling, unique perspective, expressive use of color and form',
-  }
-  return map[style] || style
 }
 
 function getPlatformRules(platform: Platform): string {
   const rules: Record<string, string> = {
     instagram: `• Hook must land in the first line — users see only ~125 characters before "more"
-• Use intentional line breaks for readability — short paragraphs, not walls of text
+• Use intentional line breaks — short paragraphs, not walls of text
 • 5-10 hashtags maximum (niche hashtags > generic ones)
-• Emojis are appropriate if the brand voice allows — use sparingly to punctuate, not decorate
-• Captions can be long for storytelling (carousels) or ultra-short for product posts
-• The image_prompt must create something that stops the scroll in a visual-first feed`,
-
-    linkedin: `• Professional register at all times — no emoji storms, no excessive punctuation
+• Emojis sparingly — to punctuate, not decorate
+• The image_prompt must stop the scroll in a visual-first feed`,
+    linkedin: `• Professional register — no emoji storms
 • 3-5 hashtags maximum, industry-relevant
-• Thought leadership framing: insights, opinions, lessons — not just announcements
-• First line must hook professionals who are scrolling quickly
-• Longer form performs well: break ideas into scannable short paragraphs
-• Personal voice outperforms corporate speak — write as a person, not a press release
-• No "I'm excited to announce" — show the value immediately`,
-
-    tiktok: `• Caption is secondary — the visual hook IS the content
-• Ultra-short captions, casual language, native platform vocabulary
+• Thought leadership: insights, opinions, lessons — not announcements
+• First line must hook professionals scrolling quickly
+• Write as a person, not a press release`,
+    tiktok: `• Ultra-short captions, casual language
 • 3-5 targeted hashtags including niche community tags
-• Script (for reels) must hook in the FIRST 2 SECONDS or viewers scroll
-• Young-skewing: conversational, unfiltered, authentic over polished`,
-
+• Hook in the FIRST 2 SECONDS or viewers scroll`,
     facebook: `• Conversational community-oriented tone
-• Medium length captions work best — not too short, not essay length
-• Questions drive comments — end with a genuine question when appropriate
-• Local and personal angles resonate strongly
-• 2-3 hashtags or none at all`,
-
+• Medium length — not too short, not essay length
+• 2-3 hashtags or none`,
     twitter: `• 280 characters — brutal economy of words
-• Hooks must work as standalone statements
-• Hashtags: 1-2 maximum
-• Opinions and takes perform better than announcements`,
-
-    email: `• Subject line is everything — write 3 options, pick the most specific
-• Preview text (first 90 chars) must reinforce subject line
-• Single clear CTA per email
-• Personal, direct tone — reader should feel they're the only recipient`,
+• 1-2 hashtags maximum`,
+    email: `• Subject line is everything
+• Single clear CTA
+• Personal direct tone`,
   }
   return rules[platform] || `Write natively for ${platform}.`
 }
 
 function getContentTypeGuidance(content_type: ContentType): string {
   const guidance: Record<string, string> = {
-    post: `Single image post. Hook → value/story → CTA. The image_prompt must describe something visually arresting that directly supports the caption's message. Never generic stock photo energy.`,
-
-    story: `Story format. Caption is minimal — the visual carries the message. Image_prompt should describe something that works as a full-screen vertical visual. Text overlay space needed (center safe zone).`,
-
-    reel: `Short-form video script. Hook grabs attention in the first 2-3 seconds — state the outcome or make a bold claim. Body delivers the value fast. CTA at the end. Voiceover should sound natural when spoken aloud, not read.`,
-
-    carousel: `Multi-slide educational or storytelling format. Slide 1 = scroll-stopping hook promise. Slides 2-4 = deliver the value progressively (each slide must earn the swipe). Final slide = CTA. Each slide needs its own image_prompt that works as part of a cohesive visual series.`,
-
-    article: `LinkedIn long-form. Open with the most interesting insight, not context-setting. Use subheadings. Short paragraphs. End with a clear perspective or actionable takeaway.`,
-
-    newsletter: `Email newsletter. Subject line is the #1 priority. Write it like a friend would, not a marketer. One main idea, delivered clearly, with a single CTA.`,
-
-    ad: `Paid ad copy. Lead with the most compelling benefit, not a feature. Urgency or specificity in the headline. CTA must be direct action-oriented.`,
-
-    video: `Video script. Treat every second as earned. Hook → problem → solution → social proof → CTA. Write it as it will be spoken, not as it reads.`,
+    post: `Single image post. Hook → value/story → CTA. Write image_prompt as a complete photographer's brief — subject, setting, lighting, color, mood, technical style. Never generic.`,
+    story: `Story format. Visual carries the message. image_prompt: full-screen vertical, clear space top and bottom for text overlays.`,
+    reel: `Short-form video. Hook in first 2-3 seconds — bold claim or outcome. Voiceover natural when spoken aloud.`,
+    carousel: `Multi-slide. Slide 1 = scroll-stopping promise. Slides 2-4 = progressive value. Final slide = CTA. Each image_prompt must feel like a cohesive visual series.`,
+    article: `LinkedIn long-form. Most interesting insight first. Scannable short paragraphs.`,
+    newsletter: `Email. Subject line first priority. One main idea. Single CTA.`,
+    ad: `Lead with most compelling benefit. Urgency or specificity in headline. Direct action CTA.`,
+    video: `Every second earned. Hook → problem → solution → CTA. Written as spoken.`,
   }
   return guidance[content_type] || `Create compelling ${content_type} content.`
-}
-
-function getImageComposition(platform: string, content_type: string): string {
-  const key = `${platform}_${content_type}`
-  const map: Record<string, string> = {
-    'instagram_post': 'square 1:1 composition, centered subject with room to breathe, Instagram feed-optimized framing',
-    'instagram_story': 'vertical 9:16 format, main subject centered with clear space at top third and bottom third for text overlays',
-    'instagram_reel': 'vertical 9:16 format, dynamic energetic composition, motion-implied or action moment',
-    'instagram_carousel': 'square 1:1 format, part of a cohesive visual series, consistent lighting and color treatment across slides',
-    'linkedin_post': 'landscape 16:9 or 4:3, professional or office context appropriate, clean business aesthetic',
-    'tiktok_video': 'vertical 9:16, energetic youthful composition, bright and engaging',
-    'facebook_post': 'landscape 4:3 or square, approachable community feel, warm and inviting',
-    'facebook_story': 'vertical 9:16, casual and personal feel',
-  }
-  return map[key] || ''
-}
-
-function inferIndustryAesthetic(
-  targetAudience: string,
-  tagline: string,
-  mission: string
-): string {
-  const combined = `${targetAudience || ''} ${tagline || ''} ${mission || ''}`.toLowerCase()
-
-  if (/(restaurant|food|café|cafe|gastro|chef|menu|dining|culinary|bakery|pastry)/i.test(combined)) {
-    return 'food photography styling, appetizing plating, hero product shot, restaurant ambiance lighting'
-  }
-  if (/(fitness|gym|workout|training|athlete|sport|health coach|personal trainer)/i.test(combined)) {
-    return 'active lifestyle photography, motion energy, aspirational athletic aesthetic, natural body movement'
-  }
-  if (/(wellness|yoga|meditation|mindfulness|holistic|spa|retreat)/i.test(combined)) {
-    return 'serene calm atmosphere, soft diffused natural light, peaceful environment, wellness aesthetic'
-  }
-  if (/(luxury|premium|high-end|exclusive|prestige|bespoke)/i.test(combined)) {
-    return 'luxury photography aesthetic, premium materials, aspirational lifestyle context, editorial fashion quality'
-  }
-  if (/(legal|law firm|solicitor|attorney|clinic|medical|healthcare|doctor)/i.test(combined)) {
-    return 'professional trust-inspiring setting, clean authoritative environment, sophisticated and credible'
-  }
-  if (/(real estate|property|interior|architecture|home|design)/i.test(combined)) {
-    return 'architectural photography quality, beautiful interior or exterior, aspirational living spaces'
-  }
-  if (/(tech|software|saas|startup|digital|app|platform)/i.test(combined)) {
-    return 'clean tech aesthetic, modern minimalist, digital-forward visual language, innovation-suggesting environment'
-  }
-  if (/(beauty|cosmetics|skincare|aesthetic|salon|makeup)/i.test(combined)) {
-    return 'beauty campaign photography, clean flatlay or portrait, aspirational self-care aesthetic, soft luxury feel'
-  }
-  if (/(education|school|university|course|coaching|training program)/i.test(combined)) {
-    return 'knowledge and growth visual metaphors, bright and focused environment, professional learning context'
-  }
-  if (/(retail|boutique|shop|store|fashion|clothing|accessories)/i.test(combined)) {
-    return 'commercial product photography, styled flatlay or model shot, clean retail aesthetic'
-  }
-
-  return ''
 }
