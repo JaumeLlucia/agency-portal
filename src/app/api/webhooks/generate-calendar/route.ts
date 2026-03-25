@@ -99,24 +99,23 @@ export async function POST(req: NextRequest) {
 
   const response = await anthropic.messages.create({
     model: 'claude-sonnet-4-6',
-    max_tokens: 2000,
+    max_tokens: 6000,
     system: `You are a content strategist for ${client?.name || 'this brand'}.\n\n${brandDNA}`,
     messages: [{
       role: 'user',
       content: `Generate a content calendar for ${monthName}. Create exactly 20 content ideas spread across 4 weeks, using the brand's content pillars and voice.
 
-Distribute ideas across the brand's platforms (${platforms}). Mix content types: posts, carousels, reels.
+Distribute ideas across the brand's platforms (${platforms}). Mix content types: posts, carousels, reels. Keep directions concise (1-2 sentences max).
 
-Return ONLY a JSON array with exactly 20 items:
+Return ONLY a raw JSON array — no markdown, no explanation, just the array:
 [
   {
     "week": 1,
     "day": "monday",
     "pillar": "content pillar name",
-    "topic": "specific topic",
     "platform": "instagram",
     "content_type": "post",
-    "direction": "2-3 sentence brief for the content operator — specific angle, key message, and tone guidance"
+    "direction": "1-2 sentence creative brief — specific angle and tone guidance"
   }
 ]`,
     }],
@@ -129,7 +128,8 @@ Return ONLY a JSON array with exactly 20 items:
     ideas = extractJSON(rawText)
     if (!Array.isArray(ideas)) throw new Error('Not an array')
   } catch {
-    return NextResponse.json({ error: 'Failed to parse calendar from AI' }, { status: 500 })
+    console.error('generate-calendar parse fail. Raw:', rawText.slice(0, 800))
+    return NextResponse.json({ error: 'Failed to parse calendar from AI', raw: rawText.slice(0, 300) }, { status: 500 })
   }
 
   // Map week/day to a scheduled_at date within the target month
@@ -161,7 +161,7 @@ Return ONLY a JSON array with exactly 20 items:
       pillar: String(idea.pillar || '').trim().slice(0, 100),
       direction: String(idea.direction || '').trim().slice(0, 500),
       scheduled_at: scheduledDate.toISOString(),
-      status: 'draft',
+      status: 'scheduled',
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }

@@ -13,7 +13,14 @@
       "Bash(for f:*)",
       "Bash(do echo:*)",
       "Bash(node -e \"JSON.parse\\(require\\(''fs''\\).readFileSync\\(''$f'',''utf8''\\)\\); console.log\\(''valid''\\)\")",
-      "Bash(done)"
+      "Bash(done)",
+      "Skill(update-config)",
+      "Skill(update-config:*)",
+      "mcp__n8n-mcp__search_workflows",
+      "mcp__n8n-mcp__get_workflow_details",
+      "mcp__n8n-mcp__publish_workflow",
+      "mcp__n8n-mcp__execute_workflow",
+      "mcp__n8n-mcp__get_execution"
     ]
   }
 }
