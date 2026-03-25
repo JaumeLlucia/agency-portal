@@ -145,6 +145,10 @@ export default function NewContentPage() {
         platform,
         content_type: contentType,
         quality,
+        // Pass the visual series anchor so carousel slides look like frames from the same shoot
+        ...(slideIndex !== undefined && result?.visual_series_anchor
+          ? { series_anchor: result.visual_series_anchor, slide_number: slideIndex + 1 }
+          : {}),
       }),
     })
     const data = await res.json()

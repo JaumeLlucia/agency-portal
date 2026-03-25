@@ -29,6 +29,13 @@ The prototype uses multiple AI agents orchestrated by n8n workflows and Next.js 
 
 When you implement or modify a feature, consider which agent it belongs to and ensure it adheres to the shared brand intelligence layer.
 
+## Operator preferences
+- Subagents: use them where work is genuinely parallel (independent files/systems)
+- Do not use subagents for sequential work or anything touching the same files
+- Always read existing files before writing — never assume file contents
+- Print SQL for Supabase SQL Editor (CLI not confirmed installed)
+- Brand learning loop is highest priority in automation work
+
 ## Code Standards
 
 - **Brand context:** Always import from `@/lib/brand-prompt`. Never duplicate brand logic in routes.

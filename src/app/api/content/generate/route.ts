@@ -77,12 +77,13 @@ function buildUserPrompt(
   "caption": "post caption (max 300 chars)",
   "hashtags": ["tag1", "tag2", "tag3"],
   "pillar": "pillar name",
+  "visual_series_anchor": "2-3 sentences describing the shared visual world for ALL 5 slides: the environment/setting, lighting character, color palette, and photographic style. Every slide's image must inherit this.",
   "slides": [
-    { "slide_number": 1, "headline": "Hook headline", "body": "1-2 sentences", "image_prompt": "detailed brand-aligned image prompt" },
-    { "slide_number": 2, "headline": "Slide 2", "body": "1-2 sentences", "image_prompt": "detailed brand-aligned image prompt" },
-    { "slide_number": 3, "headline": "Slide 3", "body": "1-2 sentences", "image_prompt": "detailed brand-aligned image prompt" },
-    { "slide_number": 4, "headline": "Slide 4", "body": "1-2 sentences", "image_prompt": "detailed brand-aligned image prompt" },
-    { "slide_number": 5, "headline": "CTA slide", "body": "Call to action", "image_prompt": "detailed brand-aligned image prompt" }
+    { "slide_number": 1, "headline": "Hook headline", "body": "1-2 sentences", "image_prompt": "What is UNIQUE about THIS slide only — subject, action, specific detail. The visual_series_anchor defines the shared world; this describes what differs per frame." },
+    { "slide_number": 2, "headline": "Slide 2", "body": "1-2 sentences", "image_prompt": "slide-specific detail only" },
+    { "slide_number": 3, "headline": "Slide 3", "body": "1-2 sentences", "image_prompt": "slide-specific detail only" },
+    { "slide_number": 4, "headline": "Slide 4", "body": "1-2 sentences", "image_prompt": "slide-specific detail only" },
+    { "slide_number": 5, "headline": "CTA slide", "body": "Call to action", "image_prompt": "slide-specific detail only" }
   ]
 }`)
   } else if (content_type === 'reel' || content_type === 'video') {
@@ -253,6 +254,7 @@ export async function POST(req: NextRequest) {
 
   if (parsed.slides || parsed.script) {
     insertPayload.metadata = JSON.stringify({
+      visual_series_anchor: parsed.visual_series_anchor || null,
       slides: parsed.slides || null,
       script: parsed.script || null,
     })
@@ -287,6 +289,7 @@ export async function POST(req: NextRequest) {
     pillar: String(parsed.pillar || pillar || '').trim().slice(0, 100),
     model_used: modelName,
     estimated_cost_eur: cost,
+    visual_series_anchor: parsed.visual_series_anchor || null,
     slides: parsed.slides || null,
     script: parsed.script || null,
   })

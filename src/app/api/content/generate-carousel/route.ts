@@ -16,7 +16,10 @@ import {
   buildCarouselSlidePrompt,
   buildNegativePrompt,
 } from '@/lib/brand-prompt'
-import { estimateCost } from '@/lib/brand-context'
+function estimateCost(model: 'claude' | 'deepseek', inputTokens: number, outputTokens: number): number {
+  if (model === 'claude') return (inputTokens * 2.77 + outputTokens * 13.9) / 1_000_000
+  return (inputTokens * 0.25 + outputTokens * 1.01) / 1_000_000
+}
 
 fal.config({ credentials: process.env.FAL_API_KEY! })
 

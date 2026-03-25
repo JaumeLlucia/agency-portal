@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import * as fal from '@fal-ai/serverless-client'
-import { buildBrandedImagePrompt, buildNegativePrompt } from '@/lib/brand-prompt'
+import { buildBrandedImagePrompt, buildCarouselSlidePrompt, buildNegativePrompt } from '@/lib/brand-prompt'
 
 fal.config({ credentials: process.env.FAL_API_KEY! })
 
@@ -49,6 +49,8 @@ export async function POST(req: NextRequest) {
   const platform = String(body.platform || '').trim().slice(0, 20)
   const content_type = String(body.content_type || 'post').trim().slice(0, 20)
   const quality = body.quality === 'pro' ? 'pro' : 'schnell'
+  const series_anchor = String(body.series_anchor || '').trim()
+  const slide_number = parseInt(body.slide_number) || 1
 
   if (!client_id || !prompt) {
     return NextResponse.json({ error: 'client_id and prompt are required' }, { status: 400 })
@@ -64,8 +66,11 @@ export async function POST(req: NextRequest) {
     .single()
 
   // Build fully brand-aware image prompt
+  // For carousel slides: use buildCarouselSlidePrompt to anchor to the shared visual world
   const enrichedPrompt = brand
-    ? buildBrandedImagePrompt(prompt, brand, platform, content_type)
+    ? (series_anchor
+        ? buildCarouselSlidePrompt(prompt, series_anchor, brand, slide_number, 5)
+        : buildBrandedImagePrompt(prompt, brand, platform, content_type))
     : `${prompt}, professional photography, authentic, high quality`
 
   // Build negative prompt — kills the stock photo / generic AI look
