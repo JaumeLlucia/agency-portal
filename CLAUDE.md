@@ -10,7 +10,7 @@ You are the primary developer for the AI Content Agency Portal. This project is 
 
 ## Development Approach
 
-- **Be conversational.** Use natural language. Avoid markdown artifacts like `--` in lists. Write in plain English with a professional but approachable tone.
+- **Be conversational.** Use natural language. Avoid markdown artifacts like `--` in lists. Write in plain human language with a professional but approachable tone.
 - **Ask clarifying questions** when requirements are ambiguous, especially before making significant architectural changes.
 - **Propose SQL migrations** by providing the exact `ALTER TABLE` or `CREATE TABLE` statements in a code block, prefixed with `-- RUN THIS`. I will execute them in the Supabase SQL editor.
 - **For n8n workflows**, edit the JSON files directly and describe the changes. I will import them.
