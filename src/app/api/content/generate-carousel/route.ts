@@ -1,4 +1,11 @@
 // src/app/api/content/generate-carousel/route.ts
+//
+// Generates a complete branded carousel in one request:
+// 1. Claude generates structure (title, visual_series_anchor, caption, slides)
+// 2. Each slide's image is generated in parallel using the series anchor
+//    so all slides look like frames from the same photo essay
+// 3. Full metadata (series anchor + per-slide image URLs) stored in content_items
+
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
@@ -6,7 +13,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import * as fal from '@fal-ai/serverless-client'
 import {
   buildCarouselSystemPrompt,
-  buildBrandedImagePrompt,
+  buildCarouselSlidePrompt,
   buildNegativePrompt,
 } from '@/lib/brand-prompt'
 import { estimateCost } from '@/lib/brand-context'
@@ -41,11 +48,11 @@ function extractJSON(text: string): any {
 }
 
 export async function POST(req: NextRequest) {
-  const body       = await req.json()
-  const client_id  = String(body.client_id || '').trim().slice(0, 36)
-  const item_id    = String(body.item_id || '').trim().slice(0, 36)
-  const direction  = String(body.direction || '').trim().slice(0, 500)
-  const pillar     = String(body.pillar || '').trim().slice(0, 100)
+  const body        = await req.json()
+  const client_id   = String(body.client_id || '').trim().slice(0, 36)
+  const item_id     = String(body.item_id || '').trim().slice(0, 36)
+  const direction   = String(body.direction || '').trim().slice(0, 1000)
+  const pillar      = String(body.pillar || '').trim().slice(0, 100)
   const slide_count = Math.min(Math.max(parseInt(body.slide_count) || 5, 3), 10)
 
   if (!client_id || !item_id) {
@@ -62,7 +69,7 @@ export async function POST(req: NextRequest) {
 
   if (!brand) return NextResponse.json({ error: 'Brand profile not found' }, { status: 404 })
 
-  // Step 1 — Generate carousel structure via Claude (always Sonnet for carousels)
+  // ── Step 1: Generate carousel structure via Claude ────────────────────────
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
 
   const systemPrompt = buildCarouselSystemPrompt(brand, slide_count, direction || undefined, pillar || undefined)
@@ -90,23 +97,30 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'AI returned no slides' }, { status: 500 })
   }
 
-  // Step 2 — Enrich image prompts with full brand visual identity, then generate images in parallel
+  // Extract the visual series anchor — defines the shared visual world for all slides
+  const visualSeriesAnchor: string = parsed.visual_series_anchor?.trim() || ''
+
+  // ── Step 2: Generate images in parallel using the series anchor ───────────
+  // Each slide prompt is anchored to the shared visual world so all 5 slides
+  // look like frames from the same photo essay, not 5 unrelated AI images.
   const negativePrompt = buildNegativePrompt(brand)
-  const enrichedSlides = parsed.slides.map((slide: any) => ({
-    ...slide,
-    image_prompt: slide.image_prompt
-      ? buildBrandedImagePrompt(slide.image_prompt, brand, 'instagram', 'carousel')
-      : null,
-  }))
 
   const imageResults = await Promise.allSettled(
-    enrichedSlides.map(async (slide: any, i: number) => {
+    parsed.slides.map(async (slide: any, i: number) => {
       if (!slide.image_prompt) return { ...slide, image_url: null }
+
+      const imagePrompt = buildCarouselSlidePrompt(
+        slide.image_prompt,
+        visualSeriesAnchor,
+        brand,
+        i + 1,
+        parsed.slides.length
+      )
 
       try {
         const falResult: any = await fal.run('fal-ai/flux/schnell', {
           input: {
-            prompt: slide.image_prompt,
+            prompt: imagePrompt,
             negative_prompt: negativePrompt,
             image_size: 'square_hd',
             num_images: 1,
@@ -118,7 +132,7 @@ export async function POST(req: NextRequest) {
         const imageUrl = falResult?.images?.[0]?.url
         if (!imageUrl) return { ...slide, image_url: null }
 
-        // Store in Supabase Storage (fal.ai URLs expire)
+        // Persist to Supabase Storage (fal.ai URLs expire after ~1h)
         const imageRes = await fetch(imageUrl)
         const buffer = Buffer.from(await imageRes.arrayBuffer())
         const filename = `${client_id}/${item_id}-slide-${i + 1}-${Date.now()}.jpg`
@@ -141,39 +155,55 @@ export async function POST(req: NextRequest) {
   )
 
   const completedSlides = imageResults.map((r, i) =>
-    r.status === 'fulfilled' ? r.value : { ...enrichedSlides[i], image_url: null }
+    r.status === 'fulfilled' ? r.value : { ...parsed.slides[i], image_url: null }
   )
 
-  // Update content_item
+  // ── Step 3: Persist to content_items ─────────────────────────────────────
+  // Metadata shape matches context spec:
+  // { visual_series_anchor, slides: [{ slide_number, headline, body, image_prompt, image_url }] }
+  const metadata = {
+    visual_series_anchor: visualSeriesAnchor,
+    slides: completedSlides.map((slide: any) => ({
+      slide_number: slide.order,
+      headline: slide.headline,
+      body: slide.body || null,
+      image_prompt: slide.image_prompt,
+      image_url: slide.image_url || null,
+      cta: slide.cta || null,
+    })),
+  }
+
   await supabase
     .from('content_items')
     .update({
       caption:    parsed.caption?.trim().slice(0, 2200) || null,
       hashtags:   Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
-      image_url:  completedSlides[0]?.image_url || null,
+      image_url:  completedSlides[0]?.image_url || null,   // cover = slide 1
+      metadata:   metadata,
       status:     'in_review',
       updated_at: new Date().toISOString(),
     })
     .eq('id', item_id)
 
-  // Log job
   const textCost = estimateCost('claude', inputTokens, outputTokens)
   const imageCost = completedSlides.filter((s: any) => s.image_url).length * 0.003
   try {
-  await supabase.from('generation_jobs').insert({
-    client_id, item_id,
-    job_type: 'carousel',
-    model: 'claude-sonnet-4-6 + flux-schnell',
-    cost_eur: textCost + imageCost,
-    status: 'completed', triggered_by: 'operator',
-  })
-} catch { /* non-critical */ }
+    await supabase.from('generation_jobs').insert({
+      client_id, item_id,
+      job_type: 'carousel',
+      model: 'claude-sonnet-4-6 + flux-schnell',
+      cost_eur: textCost + imageCost,
+      status: 'completed', triggered_by: 'operator',
+    })
+  } catch { /* non-critical */ }
 
   return NextResponse.json({
-    title:        parsed.title,
-    caption:      parsed.caption,
-    hashtags:     parsed.hashtags,
-    slides:       completedSlides,
-    total_slides: completedSlides.length,
+    title:                parsed.title,
+    visual_series_anchor: visualSeriesAnchor,
+    caption:              parsed.caption,
+    hashtags:             parsed.hashtags,
+    slides:               completedSlides,
+    total_slides:         completedSlides.length,
+    cost_eur:             textCost + imageCost,
   })
 }

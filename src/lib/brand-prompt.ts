@@ -282,8 +282,11 @@ WRITING STANDARDS
 
 CRITICAL OUTPUT RULE: Your response must be ONLY a valid JSON object. No text before or after.
 
+The "visual_series_anchor" is the most important field — it defines the shared visual world that makes all ${slideCount} slides look like frames from the same photo essay. Write it as 2-3 specific sentences describing: the environment/setting, the lighting character, the color palette, and the photographic style. This will be prepended to every slide's image generation prompt.
+
 {
   "title": "carousel topic (internal label only)",
+  "visual_series_anchor": "2-3 sentences: shared setting, lighting character, color palette, photographic style that ALL slides must share",
   "caption": "post caption max 280 chars — drives the first swipe",
   "hashtags": ["hashtag1", "hashtag2", "hashtag3"],
   "slides": [
@@ -291,11 +294,55 @@ CRITICAL OUTPUT RULE: Your response must be ONLY a valid JSON object. No text be
       "order": 1,
       "headline": "Hook headline max 8 words",
       "body": "1-2 supporting sentences or null",
-      "image_prompt": "Complete 8-element visual brief for this slide background",
+      "image_prompt": "What is UNIQUE about THIS slide only — subject, action, specific detail. The visual_series_anchor defines the shared world; this describes what differs per frame.",
       "cta": null
     }
   ]
 }`
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CAROUSEL SLIDE IMAGE PROMPT BUILDER
+// Takes a single slide's specific image_prompt and anchors it to the shared
+// visual world (series_anchor) so all 5 slides look like frames from the same
+// photo essay, not 5 unrelated AI images.
+//
+// Called by generate-carousel/route.ts (per slide) and generate-image/route.ts
+// when regenerating an individual carousel slide.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function buildCarouselSlidePrompt(
+  slidePrompt: string,
+  seriesAnchor: string,
+  brand: Record<string, any>,
+  slideNumber: number,
+  totalSlides: number,
+): string {
+  const parts: string[] = []
+
+  // The series anchor is the shared visual world — it defines the environment,
+  // lighting, color palette, and style that every slide must inherit
+  if (seriesAnchor?.trim()) {
+    parts.push(`SHARED VISUAL WORLD FOR THIS CAROUSEL (all ${totalSlides} slides must share this):\n${seriesAnchor.trim()}`)
+  }
+
+  // The slide-specific prompt describes what is unique about THIS frame
+  parts.push(`THIS SPECIFIC SLIDE (${slideNumber} of ${totalSlides}):\n${slidePrompt.trim()}`)
+
+  // Continuity enforcement
+  parts.push(`CONTINUITY REQUIREMENT: This image must look like it was shot in the same session as the other slides. Same lighting quality and direction. Same color palette. Same photographic style and grain. A viewer should be able to tell all ${totalSlides} slides belong together.`)
+
+  // Brand-specific visual note
+  const negVisual = buildNegativePrompt(brand)
+  if (negVisual) {
+    // Just pull the first 3 brand-specific negatives as a reminder
+    const keyNegatives = negVisual.split(',').slice(0, 4).join(', ')
+    parts.push(`Avoid: ${keyNegatives}`)
+  }
+
+  parts.push('authentic brand photography, no text overlays, no watermarks')
+
+  return parts.join('\n\n')
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
