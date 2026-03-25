@@ -29,7 +29,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
 
   const { data: brand } = await supabase
     .from('brand_profiles')
-    .select('id, brand_voice, content_pillars, platforms')
+    .select('id, brand_voice, content_pillars')
     .eq('client_id', id)
     .single()
 
@@ -37,8 +37,9 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
     .from('content_items')
     .select('id, platform, content_type, status, caption, image_url, created_at, scheduled_at')
     .eq('client_id', id)
-    .order('created_at', { ascending: false })
-    .limit(30)
+    .order('status', { ascending: true })   // in_review sorts before scheduled
+    .order('scheduled_at', { ascending: true })
+    .limit(50)
 
   const { count: publishedCount } = await supabase
     .from('content_items')
@@ -147,7 +148,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
             {contentItems && contentItems.length > 0 ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {contentItems.map(item => (
-                  <Link key={item.id} href={`/content/${item.id}`} style={{ textDecoration: 'none' }}>
+                  <Link key={item.id} href={`/clients/${id}/content/${item.id}`} style={{ textDecoration: 'none' }}>
                     <div style={{
                       display: 'grid', gridTemplateColumns: '48px 1fr auto',
                       gap: '12px', alignItems: 'center', padding: '10px',

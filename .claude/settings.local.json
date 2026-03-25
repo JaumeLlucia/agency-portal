@@ -20,7 +20,10 @@
       "mcp__n8n-mcp__get_workflow_details",
       "mcp__n8n-mcp__publish_workflow",
       "mcp__n8n-mcp__execute_workflow",
-      "mcp__n8n-mcp__get_execution"
+      "mcp__n8n-mcp__get_execution",
+      "Bash(curl -s -X POST https://agency-portal-chi.vercel.app/api/webhooks/process-queue -H \"Content-Type: application/json\" -H \"x-webhook-secret: agency_webhook_secret_2026\" -d '{}')",
+      "Bash(curl -s \"https://agency-portal-chi.vercel.app/api/clients/active\" -H \"x-webhook-secret: agency_webhook_secret_2026\")",
+      "Bash(curl -s \"https://agency-portal-chi.vercel.app/dashboard\" -o /dev/null -w \"%{http_code}\")"
     ]
   }
 }
