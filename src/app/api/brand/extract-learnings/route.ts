@@ -2,11 +2,11 @@
  * POST /api/brand/extract-learnings
  *
  * Analyzes a client's approved content history and extracts implicit
- * brand writing rules. These get written back to brand_profiles.learned_preferences
+ * brand writing and visual rules. Writes back to brand_profiles.learned_preferences
  * and brand_profiles.approved_examples.
  *
  * Called:
- * - Automatically from the PATCH /api/content/items/[item_id] route every 5 approvals
+ * - Automatically from PATCH /api/content/items/[item_id] every 5 approvals
  * - From n8n weekly learning workflow
  * - Manually from the brand profile page
  *
@@ -51,7 +51,7 @@ async function getSupabase() {
 export async function POST(req: NextRequest) {
   const body = await req.json()
   const client_id = String(body.client_id || '').trim().slice(0, 36)
-  const force = Boolean(body.force) // Allow forcing extraction regardless of count
+  const force = Boolean(body.force)
 
   if (!client_id) {
     return NextResponse.json({ error: 'client_id is required' }, { status: 400 })
@@ -59,14 +59,14 @@ export async function POST(req: NextRequest) {
 
   const supabase = await getSupabase()
 
-  // Get the last 10 approved content items for this client
+  // Fetch approved items with full context including engagement metrics and image prompts
   const { data: items } = await supabase
     .from('content_items')
-    .select('id, caption, platform, content_type, pillar, hashtags, updated_at')
+    .select('id, caption, platform, content_type, pillar, hashtags, image_prompt, updated_at, engagement_rate, likes')
     .eq('client_id', client_id)
     .eq('status', 'approved')
     .order('updated_at', { ascending: false })
-    .limit(10)
+    .limit(20)
 
   if (!items || items.length < 3) {
     return NextResponse.json({
@@ -74,6 +74,16 @@ export async function POST(req: NextRequest) {
       reason: `Not enough approved content yet (${items?.length || 0} items, need at least 3)`,
     })
   }
+
+  // Fetch rejected/revision-requested items for contrast analysis
+  const { data: rejectedItems } = await supabase
+    .from('content_items')
+    .select('id, caption, platform, content_type, revision_notes, updated_at')
+    .eq('client_id', client_id)
+    .eq('status', 'revision_requested')
+    .not('revision_notes', 'is', null)
+    .order('updated_at', { ascending: false })
+    .limit(8)
 
   // Get current brand profile for context
   const { data: brand } = await supabase
@@ -94,48 +104,71 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Build the examples text for Claude to analyze
-  const examplesText = (items as any[]).map((item: any, i: number) => {
+  // Build examples text — sort by engagement so best-performing posts appear first
+  const sortedItems = [...(items as any[])].sort(
+    (a, b) => (b.engagement_rate || 0) - (a.engagement_rate || 0)
+  )
+
+  const examplesText = sortedItems.slice(0, 15).map((item: any, i: number) => {
     const lines = [
-      `[Post ${i + 1}] Platform: ${item.platform} | Type: ${item.content_type}${item.pillar ? ` | Pillar: ${item.pillar}` : ''}`,
+      `[Post ${i + 1}] Platform: ${item.platform} | Type: ${item.content_type}${item.pillar ? ` | Pillar: ${item.pillar}` : ''}${item.engagement_rate ? ` | Engagement: ${(item.engagement_rate * 100).toFixed(1)}%` : ''}`,
       `Caption: ${item.caption}`,
     ]
     if (item.hashtags?.length > 0) {
       lines.push(`Hashtags: ${item.hashtags.slice(0, 8).join(', ')}`)
     }
+    if (item.image_prompt) {
+      lines.push(`Image prompt used: ${item.image_prompt.slice(0, 200)}`)
+    }
     return lines.join('\n')
+  }).join('\n\n---\n\n')
+
+  const rejectionText = (rejectedItems as any[] || []).map((item: any, i: number) => {
+    return [
+      `[Rejected ${i + 1}] Platform: ${item.platform} | Type: ${item.content_type}`,
+      `Caption: ${item.caption?.slice(0, 250)}`,
+      `Rejection reason: ${item.revision_notes}`,
+    ].join('\n')
   }).join('\n\n---\n\n')
 
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
 
   const response = await anthropic.messages.create({
     model: 'claude-sonnet-4-6',
-    max_tokens: 1000,
+    max_tokens: 1200,
     messages: [{
       role: 'user',
-      content: `You are analyzing approved social media content for a specific brand to extract their implicit writing style rules. These rules will be injected into future AI generation prompts to ensure consistency.
+      content: `You are a brand intelligence analyst studying approved and rejected social media content to extract the implicit style rules of a specific brand. These rules will be injected into every future AI generation prompt — so they must be specific, actionable, and rooted in what you actually observe.
 
 Brand declared voice: ${brand?.brand_voice?.join(', ') || 'not specified'}
 Brand target audience: ${brand?.target_audience?.slice(0, 200) || 'not specified'}
 
-APPROVED AND PUBLISHED POSTS (${items.length} most recent):
+━━━ APPROVED CONTENT (${sortedItems.slice(0, 15).length} posts, sorted by engagement rate) ━━━
+
 ${examplesText}
 
-Analyze these approved posts carefully. Extract SPECIFIC, ACTIONABLE writing rules that a copywriter must follow to match this brand's actual approved style — not generic advice, but rules specific to what you see in these posts.
+${rejectionText ? `━━━ REJECTED / REVISION-REQUESTED CONTENT (what did NOT pass) ━━━\n\n${rejectionText}` : ''}
 
-Analyze:
-1. How captions start (specific hook patterns you see repeated)
-2. Sentence length and rhythm (short bursts? Long narrative? Mixed?)
-3. Emoji usage (which types, how often, where in the caption)
-4. Line break patterns (how they use white space)
-5. Tone nuances beyond the declared voice adjectives
-6. Hashtag patterns (niche vs broad, how many, positioning)
-7. CTA style and placement
-8. Any recurring phrases, formats, or structural patterns
-9. What they NEVER do (based on consistent absences)
+Analyze carefully. Extract SPECIFIC, ACTIONABLE rules that a copywriter and visual director must follow to match this brand's actual approved style.
+
+Analyze these dimensions:
+1. How captions open — specific hook patterns repeated across approved posts
+2. Sentence length and rhythm — short punchy bursts? flowing narrative? mixed?
+3. Emoji usage — which types, frequency, placement in the caption
+4. Line break strategy — how they use white space for readability
+5. Tone nuances beyond the declared voice adjectives — what does it actually sound like?
+6. Hashtag patterns — niche vs broad, quantity, where placed
+7. CTA style and placement — direct or soft? beginning, middle, or end?
+8. Recurring phrases, formats, or structural templates
+9. What they NEVER do — consistent absences across all approved posts
 10. Platform-specific adaptations you observe
+${items.some((i: any) => i.image_prompt) ? '11. Visual patterns from image prompts — subject types, settings, lighting, mood descriptors that recur across approved posts\n12. What visual approaches appear in rejections (if any) — elements to avoid' : ''}
+${rejectedItems && rejectedItems.length > 0 ? '13. From rejection feedback — specific tones, elements, or structures that were explicitly flagged' : ''}
 
-Return 6-10 specific rules as a numbered list. Each rule must be concrete enough that a copywriter could immediately apply it. No vague rules like "be authentic" — instead write "Always open with a question or a bold single-sentence claim, never with a descriptive scene-setting sentence."`
+Return 8–12 specific rules as a numbered list. Each rule must be:
+- Concrete enough to apply immediately (not "be authentic" — instead "Open with a specific observation or question tied to the reader's daily experience, never with a brand announcement")
+- Grounded in what you actually observed in the data, not generic best practices
+- In second person ("Use", "Avoid", "Always", "Never", "Prefer")`,
     }]
   })
 
@@ -145,19 +178,21 @@ Return 6-10 specific rules as a numbered list. Each rule must be concrete enough
     return NextResponse.json({ error: 'Failed to extract learnings' }, { status: 500 })
   }
 
-  // Build approved_examples: best 3 recent items per platform
-  const platformMap: Record<string, typeof items[0]> = {}
-  for (const item of items) {
+  // Build approved_examples: pick best post per platform, weighted by engagement
+  const platformMap: Record<string, any> = {}
+  for (const item of sortedItems) {
+    // sortedItems is already sorted by engagement desc, so first match per platform = best performer
     if (!platformMap[item.platform] && item.caption) {
       platformMap[item.platform] = item
     }
   }
-  const approvedExamples = Object.values(platformMap).slice(0, 5).map(item => ({
+  const approvedExamples = Object.values(platformMap).slice(0, 5).map((item: any) => ({
     platform: item.platform,
     content_type: item.content_type,
     pillar: item.pillar,
     caption: item.caption?.slice(0, 400),
     hashtags: item.hashtags?.slice(0, 8),
+    engagement_rate: item.engagement_rate || null,
   }))
 
   // Write everything back to brand_profiles
@@ -180,5 +215,9 @@ Return 6-10 specific rules as a numbered list. Each rule must be concrete enough
     learnings,
     examples_updated: approvedExamples.length,
     items_analyzed: items.length,
+    rejections_analyzed: rejectedItems?.length || 0,
+    top_example_engagement: approvedExamples[0]?.engagement_rate
+      ? `${(approvedExamples[0].engagement_rate * 100).toFixed(1)}%`
+      : null,
   })
 }

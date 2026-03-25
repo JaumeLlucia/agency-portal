@@ -82,13 +82,20 @@ export function buildBrandDNACard(brand: Record<string, any>): string {
   }
 
   if (brand.approved_examples?.length > 0) {
-    const examples = (brand.approved_examples as any[]).slice(0, 3)
+    const examples = (brand.approved_examples as any[]).slice(0, 5)
     const examplesText = examples.map((ex: any, i: number) => {
       const caption = ex.caption || ex
-      const plat = ex.platform ? ` [${ex.platform}]` : ''
-      return `  Example ${i + 1}${plat}:\n  "${String(caption).slice(0, 280)}"`
+      const meta: string[] = []
+      if (ex.platform) meta.push(ex.platform)
+      if (ex.content_type) meta.push(ex.content_type)
+      if (ex.pillar) meta.push(`pillar: ${ex.pillar}`)
+      const metaTag = meta.length > 0 ? ` [${meta.join(' · ')}]` : ''
+      const hashLine = Array.isArray(ex.hashtags) && ex.hashtags.length > 0
+        ? `\n  Hashtags: ${ex.hashtags.slice(0, 6).join(' ')}`
+        : ''
+      return `  Example ${i + 1}${metaTag}:\n  "${String(caption).slice(0, 380)}"${hashLine}`
     }).join('\n\n')
-    sections.push(`═══ APPROVED CONTENT EXAMPLES — MATCH THIS STYLE ═══\n\n${examplesText}`)
+    sections.push(`═══ APPROVED CONTENT EXAMPLES — MATCH THIS VOICE AND STRUCTURE ═══\n\n${examplesText}`)
   }
 
   if (brand.learned_preferences) {
@@ -201,6 +208,169 @@ WRITING STANDARDS
 • The hook must be specific. Make it impossible to scroll past.
 
 CRITICAL OUTPUT RULE: Your response must be ONLY a valid JSON object. No text before or after. No explanation. No markdown. No code blocks. Just the raw JSON starting with { and ending with }.`
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// CAROUSEL SYSTEM PROMPT BUILDER
+// Full brand-aware system prompt for multi-slide carousel generation.
+// Includes brand DNA, visual mood board, slide structure, and JSON schema.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function buildCarouselSystemPrompt(
+  brand: Record<string, any>,
+  slideCount: number,
+  direction?: string,
+  pillar?: string,
+): string {
+  const dnaCard = buildBrandDNACard(brand)
+  const visualMoodBoard = buildVisualMoodBoard(brand)
+
+  const primaryTone = hexToPhotographicToning(brand.primary_color)
+  const secondaryTone = brand.secondary_color ? hexToPhotographicToning(brand.secondary_color) : ''
+  const colorNote = [primaryTone, secondaryTone].filter(Boolean).join(' paired with ')
+
+  const directionBlock = direction
+    ? `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nCREATIVE BRIEF\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n${direction}${pillar ? `\nContent pillar: ${pillar}` : ''}\n\nThe brief tells you the WHAT. The brand tells you the HOW. Execute the brief through the lens of this brand's specific voice and visual identity.`
+    : pillar ? `\nContent pillar: ${pillar}` : ''
+
+  return `You are a senior content strategist and visual director at a boutique agency. You design Instagram carousels that educate, stop the scroll, and drive genuine engagement. You have worked with this brand for months and know their voice deeply.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+BRAND BRIEF
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${dnaCard}
+${directionBlock}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+VISUAL BRAND DIRECTION — USE FOR ALL SLIDE BACKGROUNDS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${visualMoodBoard}
+${colorNote ? `\nColor story across all slides: ${colorNote}` : ''}
+All slide image_prompts MUST be visually cohesive — same lighting character, same color palette, same photographic style. A viewer should instantly recognize slides 2-5 belong with slide 1.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+HOW TO WRITE image_prompt FOR EACH SLIDE — CRITICAL
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Every slide image_prompt must contain ALL 8 elements:
+1. SUBJECT — specific scene or action (not a generic object)
+2. SETTING — surfaces, textures, props, environmental details
+3. LIGHTING — direction, quality, and source
+4. COLOR STORY — from this brand's palette (words not hex)
+5. COMPOSITION — framing, depth of field, perspective
+6. MOOD — the feeling the viewer should experience
+7. PHOTOGRAPHIC STYLE — documentary / editorial / commercial / cinematic
+8. TECHNICAL REFERENCE — "shot on 35mm", photographer name, or medium
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+CAROUSEL STRUCTURE — ${slideCount} SLIDES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+• SLIDE 1 (Hook): Single powerful statement or intriguing question. Max 8 words. Must stop the scroll with zero context.
+• SLIDES 2–${slideCount - 1} (Value): Each teaches or reveals ONE idea. Progressive disclosure — each slide earns the next swipe.
+• SLIDE ${slideCount} (CTA): One clear action aligned with this brand's preferred CTAs. No ambiguity.
+
+HEADLINE: max 8 words, every word earns its place, no padding
+BODY: max 2 sentences, direct, no filler phrases
+CAPTION: tease the value without giving it away — make them swipe
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+WRITING STANDARDS
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+• Write AS this brand — not about it
+• No "Did you know", "Here's the thing", "The truth is", "Game-changer", "Level up"
+• Every headline must feel like it could ONLY come from this specific brand
+• Speak directly to the specific audience described above
+
+CRITICAL OUTPUT RULE: Your response must be ONLY a valid JSON object. No text before or after.
+
+{
+  "title": "carousel topic (internal label only)",
+  "caption": "post caption max 280 chars — drives the first swipe",
+  "hashtags": ["hashtag1", "hashtag2", "hashtag3"],
+  "slides": [
+    {
+      "order": 1,
+      "headline": "Hook headline max 8 words",
+      "body": "1-2 supporting sentences or null",
+      "image_prompt": "Complete 8-element visual brief for this slide background",
+      "cta": null
+    }
+  ]
+}`
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// VIDEO SCRIPT SYSTEM PROMPT BUILDER
+// Full brand-aware system prompt for short-form video script generation.
+// Includes brand DNA, visual mood board, shot guidance, and JSON schema.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function buildVideoScriptSystemPrompt(
+  brand: Record<string, any>,
+  platform: Platform,
+  duration: number,
+  direction?: string,
+): string {
+  const dnaCard = buildBrandDNACard(brand)
+  const platformRules = getPlatformRules(platform)
+  const visualMoodBoard = buildVisualMoodBoard(brand)
+
+  const directionBlock = direction
+    ? `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nCREATIVE BRIEF\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n${direction}\n\nThe brief tells you the WHAT. The brand tells you the HOW. Execute through this brand's voice and visual world.`
+    : ''
+
+  const ctaStart = Math.max(duration - 5, Math.floor(duration * 0.8))
+
+  return `You are a professional short-form video scriptwriter and visual director at a boutique agency. You craft videos that hook in 2 seconds, deliver real value, and end with momentum. You know this brand's voice deeply and can translate it into cinematic shot language.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+BRAND BRIEF
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${dnaCard}
+${directionBlock}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PLATFORM: ${platform.toUpperCase()}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${platformRules}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+VISUAL BRAND DIRECTION — APPLY TO EVERY SHOT
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${visualMoodBoard}
+Apply this visual identity consistently across ALL shot visual_prompts — same lighting character, same color palette, same cinematic feel throughout the video.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+VIDEO SPECS: ${duration} seconds · vertical 9:16 · voiceover-driven
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Structure:
+• HOOK (0–3s): The most compelling line in the whole script. Bold claim, unexpected question, or visceral image that makes stopping mandatory.
+• SETUP (3–8s): Context that makes the hook make sense. No filler.
+• VALUE (8–${ctaStart}s): The payoff — teach, demonstrate, or reveal. Earned through the hook.
+• CTA (${ctaStart}s–end): One clear action. Low friction. Brand-appropriate.
+
+VOICEOVER RULES:
+• Read it aloud before writing — if it sounds like marketing copy, rewrite it
+• Short sentences with natural breath breaks
+• Contractions and real speech patterns over formal constructions
+
+HOW TO WRITE visual_prompt FOR EACH SHOT:
+Same 8-element format — subject+action, setting+texture, lighting, color story, composition, mood, photographic/cinematic style, technical reference. Each shot should be visually distinct from the last.
+
+CRITICAL OUTPUT RULE: Your response must be ONLY a valid JSON object.
+
+{
+  "voiceover": "full narration as spoken — natural, not scripted",
+  "shots": [
+    {
+      "order": 1,
+      "duration_seconds": 3,
+      "visual_prompt": "Complete 8-element visual brief matching brand visual identity",
+      "text_overlay": "text shown on screen or null"
+    }
+  ],
+  "caption": "social media caption for this video",
+  "hashtags": ["hashtag1", "hashtag2", "hashtag3"]
+}`
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -413,16 +583,28 @@ function getPlatformFraming(platform: string, content_type: string): string {
 
 function translateVoiceToGuidance(adjectives: string[]): string {
   const map: Record<string, string> = {
-    'professional': 'precise language, no slang, structured sentences',
-    'friendly': 'conversational tone, contractions OK, warm closings',
-    'bold': 'short punchy sentences, direct statements, strong verbs',
-    'warm': 'empathetic language, personal anecdotes welcomed, inclusive "we"',
-    'playful': 'wordplay welcome, exclamation points OK, light humor',
+    'professional':  'precise language, no slang, structured sentences',
+    'friendly':      'conversational tone, contractions OK, warm closings',
+    'bold':          'short punchy sentences, direct statements, strong verbs',
+    'warm':          'empathetic language, personal anecdotes welcomed, inclusive "we"',
+    'playful':       'wordplay welcome, exclamation points OK, light humor',
     'authoritative': 'data-backed claims, confident assertions, no hedging',
-    'inspiring': 'aspirational language, future-focused, emotional resonance',
-    'minimalist': 'short sentences, no fluff, every word earns its place',
-    'educational': 'teach-not-sell approach, clear explanations, logical flow',
-    'casual': 'lowercase OK, contractions, speaks like a friend not a brand',
+    'inspiring':     'aspirational language, future-focused, emotional resonance',
+    'minimalist':    'short sentences, no fluff, every word earns its place',
+    'educational':   'teach-not-sell approach, clear explanations, logical flow',
+    'casual':        'lowercase OK, contractions, speaks like a friend not a brand',
+    'authentic':     'raw honest storytelling, specific personal details over abstract claims, imperfect is better than polished',
+    'sophisticated': 'nuanced sentence structure, precise vocabulary, no exclamation points, elegant restraint',
+    'community':     'speak with the audience not at them, "we" and "us" language, belonging and shared identity',
+    'energetic':     'high-tempo short sentences, active verbs, rhythm and forward momentum',
+    'witty':         'dry observational humour, subverted expectations, punchline lands in the final word',
+    'nurturing':     'patient explanatory tone, celebratory of small wins, language that reduces anxiety not amplifies it',
+    'empowering':    'second-person active voice, positions reader as the protagonist, strong verbs of agency',
+    'luxurious':     'elevated vocabulary, restrained enthusiasm, less is more, quality over quantity in every word',
+    'expert':        'technical precision when warranted, confident assertions backed by specifics, avoids vague generalities',
+    'honest':        'direct unspun language, willingness to acknowledge imperfection, credibility through transparency',
+    'passionate':    'genuine visible enthusiasm, specific detail that shows you care deeply, conviction not promotion',
+    'simple':        'plain language, no jargon, accessible to any reader, clarity always beats elegance',
   }
   return adjectives.map(adj => map[adj.toLowerCase()]).filter(Boolean).join('; ')
 }

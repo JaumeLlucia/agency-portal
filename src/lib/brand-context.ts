@@ -1,10 +1,15 @@
 /**
  * src/lib/brand-context.ts
  *
- * Single source of truth for brand intelligence injection.
- * All generation routes (caption, carousel, script, image prompt) import from here.
- * Never build a system prompt manually in a route — always use these utilities.
+ * Brand intelligence injection utilities.
+ * The canonical high-quality prompt builders are in brand-prompt.ts.
+ * This module provides buildBrandIntelligence (used by buildCaptionSystemPrompt),
+ * platform context helpers, model routing, and cost estimation.
+ *
+ * generate-carousel and generate-script routes import directly from brand-prompt.ts.
  */
+
+import { buildBrandedImagePrompt as _buildBrandedImagePrompt } from '@/lib/brand-prompt'
 
 export type BrandRecord = Record<string, any>
 export type Platform = 'instagram' | 'linkedin' | 'facebook' | 'tiktok' | 'twitter' | 'email'
@@ -106,6 +111,25 @@ export function buildBrandIntelligence(brand: BrandRecord): string {
   if (learned) {
     lines.push('── LEARNED PREFERENCES (extracted from approved content) ──')
     lines.push(learned)
+    lines.push('')
+  }
+
+  // Approved examples — best reference posts for style matching
+  const approvedExamples = Array.isArray(brand.approved_examples) ? brand.approved_examples.slice(0, 3) : []
+  if (approvedExamples.length > 0) {
+    lines.push('── APPROVED CONTENT EXAMPLES — MATCH THIS VOICE AND STRUCTURE ──')
+    approvedExamples.forEach((ex: any, i: number) => {
+      const meta: string[] = []
+      if (ex.platform) meta.push(ex.platform)
+      if (ex.content_type) meta.push(ex.content_type)
+      if (ex.pillar) meta.push(ex.pillar)
+      const caption = String(ex.caption || '').slice(0, 300)
+      lines.push(`  [${i + 1}${meta.length ? ' · ' + meta.join(' · ') : ''}]`)
+      lines.push(`  "${caption}"`)
+      if (Array.isArray(ex.hashtags) && ex.hashtags.length > 0) {
+        lines.push(`  ${ex.hashtags.slice(0, 6).join(' ')}`)
+      }
+    })
     lines.push('')
   }
 
@@ -253,36 +277,16 @@ RESPONSE: valid JSON only — no markdown, no preamble.
 }
 
 // ─── Image prompt enricher ───────────────────────────────────────────────────
-// Takes a raw image_prompt from caption generation and enriches it
-// with full brand visual identity context for fal.ai / Flux.
+// Delegates to buildBrandedImagePrompt from brand-prompt.ts for full visual
+// brand treatment (color-to-photography translation, lighting inference,
+// photographic references, platform framing).
 export function enrichImagePrompt(
   rawPrompt: string,
   brand: BrandRecord,
   platform: Platform,
   content_type: ContentType,
 ): string {
-  const style = brand.visual_style || 'clean and professional'
-  const primary = brand.primary_color || '#000000'
-  const secondary = brand.secondary_color || '#ffffff'
-  const font = brand.font_preference || ''
-
-  const aspectNote =
-    platform === 'instagram' && content_type === 'story' ? 'vertical 9:16 composition' :
-    platform === 'tiktok' ? 'vertical 9:16 composition' :
-    platform === 'linkedin' ? 'landscape 1.91:1 composition' :
-    'square 1:1 composition'
-
-  const parts = [
-    rawPrompt.trim(),
-    `Visual style: ${style}`,
-    `Colour palette: primary ${primary}, secondary ${secondary}`,
-    font ? `Typography feel: ${font}` : '',
-    aspectNote,
-    'High quality, professional photography or illustration aesthetic',
-    'No text overlays unless specified',
-  ].filter(Boolean)
-
-  return parts.join('. ')
+  return _buildBrandedImagePrompt(rawPrompt, brand, platform, content_type)
 }
 
 // ─── Model router ────────────────────────────────────────────────────────────

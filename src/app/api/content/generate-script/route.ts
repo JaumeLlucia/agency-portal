@@ -3,11 +3,8 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
-import {
-  buildScriptSystemPrompt,
-  estimateCost,
-  type Platform,
-} from '@/lib/brand-context'
+import { buildVideoScriptSystemPrompt, type Platform } from '@/lib/brand-prompt'
+import { estimateCost } from '@/lib/brand-context'
 
 async function getSupabase() {
   const cookieStore = await cookies()
@@ -59,12 +56,8 @@ export async function POST(req: NextRequest) {
   if (!brand) return NextResponse.json({ error: 'Brand profile not found' }, { status: 404 })
 
   // Always use Claude for video scripts — brand voice quality is critical
-  const systemPrompt = buildScriptSystemPrompt(brand, platform, duration)
-  const userPrompt = [
-    `Create a ${duration}-second video script for ${platform}.`,
-    direction ? `Direction: ${direction}.` : '',
-    'Return only the JSON object.',
-  ].filter(Boolean).join(' ')
+  const systemPrompt = buildVideoScriptSystemPrompt(brand, platform, duration, direction || undefined)
+  const userPrompt = `Create a ${duration}-second video script for ${platform}. Return only the JSON object.`
 
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
 

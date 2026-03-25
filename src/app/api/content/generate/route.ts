@@ -67,7 +67,7 @@ function buildUserPrompt(
   if (pillar) parts.push(`Content pillar: ${pillar}.`)
 
   if (direction) {
-    parts.push(`\nOperator brief (follow this closely):\n${direction}`)
+    parts.push(`\nExecute this creative brief through the lens of this brand's specific voice, visual identity, and approved style. The brief gives you the subject and angle — bring it to life the way THIS brand uniquely would:\n${direction}`)
   }
 
   // Add content-type specific JSON format reminder

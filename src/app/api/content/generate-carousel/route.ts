@@ -6,9 +6,10 @@ import Anthropic from '@anthropic-ai/sdk'
 import * as fal from '@fal-ai/serverless-client'
 import {
   buildCarouselSystemPrompt,
-  enrichImagePrompt,
-  estimateCost,
-} from '@/lib/brand-context'
+  buildBrandedImagePrompt,
+  buildNegativePrompt,
+} from '@/lib/brand-prompt'
+import { estimateCost } from '@/lib/brand-context'
 
 fal.config({ credentials: process.env.FAL_API_KEY! })
 
@@ -64,13 +65,8 @@ export async function POST(req: NextRequest) {
   // Step 1 — Generate carousel structure via Claude (always Sonnet for carousels)
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
 
-  const systemPrompt = buildCarouselSystemPrompt(brand, slide_count)
-  const userPrompt = [
-    `Create a ${slide_count}-slide carousel.`,
-    pillar ? `Pillar: ${pillar}.` : '',
-    direction ? `Direction: ${direction}.` : '',
-    'Return only the JSON object.',
-  ].filter(Boolean).join(' ')
+  const systemPrompt = buildCarouselSystemPrompt(brand, slide_count, direction || undefined, pillar || undefined)
+  const userPrompt = `Create a ${slide_count}-slide carousel. Return only the JSON object.`
 
   const aiResponse = await anthropic.messages.create({
     model: 'claude-sonnet-4-6',
@@ -94,11 +90,12 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'AI returned no slides' }, { status: 500 })
   }
 
-  // Step 2 — Enrich image prompts with brand visual context, then generate images in parallel
+  // Step 2 — Enrich image prompts with full brand visual identity, then generate images in parallel
+  const negativePrompt = buildNegativePrompt(brand)
   const enrichedSlides = parsed.slides.map((slide: any) => ({
     ...slide,
     image_prompt: slide.image_prompt
-      ? enrichImagePrompt(slide.image_prompt, brand, 'instagram', 'carousel')
+      ? buildBrandedImagePrompt(slide.image_prompt, brand, 'instagram', 'carousel')
       : null,
   }))
 
@@ -110,8 +107,10 @@ export async function POST(req: NextRequest) {
         const falResult: any = await fal.run('fal-ai/flux/schnell', {
           input: {
             prompt: slide.image_prompt,
+            negative_prompt: negativePrompt,
             image_size: 'square_hd',
             num_images: 1,
+            num_inference_steps: 8,
             enable_safety_checker: true,
           },
         })
