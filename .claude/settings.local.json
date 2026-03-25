@@ -1,7 +1,7 @@
 {
   "permissions": {
     "allow": [
-      "Bash(npx tsc:*)", 
+      "Bash(npx tsc:*)",
       "Bash(cat:*)",
       "Bash(ls:*)",
       "Bash(npm run *)",
@@ -9,7 +9,11 @@
       "Bash(git commit:*)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
-      "Edit(/src/**)"
+      "Edit(/src/**)",
+      "Bash(for f:*)",
+      "Bash(do echo:*)",
+      "Bash(node -e \"JSON.parse\\(require\\(''fs''\\).readFileSync\\(''$f'',''utf8''\\)\\); console.log\\(''valid''\\)\")",
+      "Bash(done)"
     ]
   }
 }

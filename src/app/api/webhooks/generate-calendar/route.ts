@@ -1,0 +1,208 @@
+/**
+ * POST /api/webhooks/generate-calendar
+ *
+ * Called by n8n on the 1st of each month (workflow-1-monthly-calendar).
+ * Uses Claude + the brand DNA card to generate 20 content ideas for the month,
+ * then inserts them as draft content_items for operator review.
+ *
+ * Body: { client_id: string }
+ * Returns: { success: true, items_created: N }
+ */
+
+import { createServerClient } from '@supabase/ssr'
+import { cookies } from 'next/headers'
+import { NextResponse, type NextRequest } from 'next/server'
+import Anthropic from '@anthropic-ai/sdk'
+import { timingSafeEqual } from 'crypto'
+import { buildBrandDNACard } from '@/lib/brand-prompt'
+
+function verifyWebhookSecret(req: NextRequest): boolean {
+  const secret = process.env.WEBHOOK_SECRET
+  if (!secret) return process.env.NODE_ENV === 'development'
+  const incoming = req.headers.get('x-webhook-secret') || ''
+  try {
+    return timingSafeEqual(Buffer.from(incoming), Buffer.from(secret))
+  } catch {
+    return false
+  }
+}
+
+async function getSupabase() {
+  const cookieStore = await cookies()
+  return createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    {
+      cookies: {
+        getAll: () => cookieStore.getAll(),
+        setAll: (cs: { name: string; value: string; options: Record<string, unknown> }[]) =>
+          cs.forEach(({ name, value, options }) => cookieStore.set(name, value, options)),
+      },
+    }
+  )
+}
+
+function extractJSON(text: string): any {
+  let clean = text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim()
+  try { return JSON.parse(clean) } catch {}
+  const start = clean.indexOf('[')
+  const end = clean.lastIndexOf(']')
+  if (start !== -1 && end !== -1 && end > start) {
+    try { return JSON.parse(clean.slice(start, end + 1)) } catch {}
+  }
+  throw new Error('No valid JSON array found')
+}
+
+export async function POST(req: NextRequest) {
+  if (!verifyWebhookSecret(req)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
+  const body = await req.json()
+  const client_id = String(body.client_id || '').trim().slice(0, 36)
+
+  if (!client_id) {
+    return NextResponse.json({ error: 'client_id is required' }, { status: 400 })
+  }
+
+  const supabase = await getSupabase()
+
+  const { data: brand } = await supabase
+    .from('brand_profiles')
+    .select('*')
+    .eq('client_id', client_id)
+    .single()
+
+  if (!brand) {
+    return NextResponse.json({ error: 'Brand profile not found' }, { status: 404 })
+  }
+
+  const { data: client } = await supabase
+    .from('clients')
+    .select('name, tier')
+    .eq('id', client_id)
+    .single()
+
+  // Build target month (next calendar month from today)
+  const now = new Date()
+  const targetMonth = now.getMonth() === 11
+    ? `${now.getFullYear() + 1}-01`
+    : `${now.getFullYear()}-${String(now.getMonth() + 2).padStart(2, '0')}`
+
+  const [year, mon] = targetMonth.split('-').map(Number)
+  const monthName = new Date(year, mon - 1, 1).toLocaleString('en-US', { month: 'long', year: 'numeric' })
+
+  const brandDNA = buildBrandDNACard(brand)
+  const platforms = brand.platforms?.join(', ') || 'instagram'
+
+  const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
+
+  const response = await anthropic.messages.create({
+    model: 'claude-sonnet-4-6',
+    max_tokens: 2000,
+    system: `You are a content strategist for ${client?.name || 'this brand'}.\n\n${brandDNA}`,
+    messages: [{
+      role: 'user',
+      content: `Generate a content calendar for ${monthName}. Create exactly 20 content ideas spread across 4 weeks, using the brand's content pillars and voice.
+
+Distribute ideas across the brand's platforms (${platforms}). Mix content types: posts, carousels, reels.
+
+Return ONLY a JSON array with exactly 20 items:
+[
+  {
+    "week": 1,
+    "day": "monday",
+    "pillar": "content pillar name",
+    "topic": "specific topic",
+    "platform": "instagram",
+    "content_type": "post",
+    "direction": "2-3 sentence brief for the content operator — specific angle, key message, and tone guidance"
+  }
+]`,
+    }],
+  })
+
+  const rawText = response.content[0].type === 'text' ? response.content[0].text : ''
+
+  let ideas: any[]
+  try {
+    ideas = extractJSON(rawText)
+    if (!Array.isArray(ideas)) throw new Error('Not an array')
+  } catch {
+    return NextResponse.json({ error: 'Failed to parse calendar from AI' }, { status: 500 })
+  }
+
+  // Map week/day to a scheduled_at date within the target month
+  const dayIndexMap: Record<string, number> = {
+    monday: 1, tuesday: 2, wednesday: 3, thursday: 4,
+    friday: 5, saturday: 6, sunday: 0,
+  }
+
+  const sanitizedItems = ideas.slice(0, 20).map((idea: any) => {
+    const week = Math.min(Math.max(parseInt(idea.week) || 1, 1), 4)
+    const dayName = String(idea.day || 'monday').toLowerCase()
+    const dayIndex = dayIndexMap[dayName] ?? 1
+
+    // Calculate date: find the nth occurrence of dayIndex in the month
+    const baseDate = new Date(year, mon - 1, 1 + (week - 1) * 7)
+    const diff = (dayIndex - baseDate.getDay() + 7) % 7
+    const scheduledDate = new Date(baseDate)
+    scheduledDate.setDate(baseDate.getDate() + diff)
+    // Clamp to the month
+    if (scheduledDate.getMonth() !== mon - 1) {
+      scheduledDate.setDate(scheduledDate.getDate() - 7)
+    }
+
+    return {
+      id: crypto.randomUUID(),
+      client_id,
+      platform: String(idea.platform || 'instagram').trim().slice(0, 30),
+      content_type: String(idea.content_type || 'post').trim().slice(0, 30),
+      pillar: String(idea.pillar || '').trim().slice(0, 100),
+      direction: String(idea.direction || '').trim().slice(0, 500),
+      scheduled_at: scheduledDate.toISOString(),
+      status: 'draft',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }
+  })
+
+  const { error: insertError } = await supabase
+    .from('content_items')
+    .insert(sanitizedItems)
+
+  if (insertError) {
+    return NextResponse.json({ error: insertError.message }, { status: 500 })
+  }
+
+  // Create/update content_calendars summary record
+  await supabase
+    .from('content_calendars')
+    .upsert({
+      client_id,
+      month: targetMonth,
+      status: 'pending_review',
+      item_count: sanitizedItems.length,
+      generated_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    }, { onConflict: 'client_id,month' })
+
+  // Notify operator
+  try {
+    await supabase.from('operator_notifications').insert({
+      type: 'calendar_ready',
+      client_id,
+      message: `Calendar ready for ${client?.name || client_id} — ${sanitizedItems.length} items for ${monthName}`,
+      data: { month: targetMonth, item_count: sanitizedItems.length },
+      read: false,
+      created_at: new Date().toISOString(),
+    })
+  } catch { /* non-critical */ }
+
+  return NextResponse.json({
+    success: true,
+    client_id,
+    month: targetMonth,
+    items_created: sanitizedItems.length,
+  })
+}

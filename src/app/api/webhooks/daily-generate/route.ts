@@ -21,7 +21,7 @@ async function getSupabase() {
 
 function verifyWebhookSecret(req: NextRequest): boolean {
   const secret = process.env.WEBHOOK_SECRET
-  if (!secret) return false
+  if (!secret) return process.env.NODE_ENV === 'development'
   const incoming = req.headers.get('x-webhook-secret') || ''
   try {
     return timingSafeEqual(Buffer.from(incoming), Buffer.from(secret))
@@ -33,9 +33,10 @@ function verifyWebhookSecret(req: NextRequest): boolean {
 /**
  * POST /api/webhooks/daily-generate
  *
- * Called by n8n Workflow 2 (Daily Content Generation) at 08:00.
- * Finds all approved calendar items due today and triggers content generation for each.
- * Generated content is saved with status='in_review' for operator review.
+ * Called by n8n at 08:00 every day. Fast dispatcher — must respond in < 5s.
+ * Finds calendar items due today (status = 'scheduled') and marks them as
+ * 'pending_generation' so the operator sees them in the review queue.
+ * Actual AI generation is triggered by the operator via the dashboard.
  */
 export async function POST(req: NextRequest) {
   if (!verifyWebhookSecret(req)) {
@@ -43,20 +44,16 @@ export async function POST(req: NextRequest) {
   }
 
   const supabase = await getSupabase()
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
 
-  // Find items due today that are in approved calendars (status = 'scheduled')
   const todayStart = new Date()
   todayStart.setHours(0, 0, 0, 0)
   const todayEnd = new Date()
   todayEnd.setHours(23, 59, 59, 999)
 
+  // Find items due today that are still waiting to be generated
   const { data: dueItems, error } = await supabase
     .from('content_items')
-    .select(`
-      id, client_id, platform, content_type, pillar, direction,
-      clients(name, tier)
-    `)
+    .select('id, client_id, platform, content_type')
     .eq('status', 'scheduled')
     .gte('scheduled_at', todayStart.toISOString())
     .lte('scheduled_at', todayEnd.toISOString())
@@ -67,56 +64,30 @@ export async function POST(req: NextRequest) {
   }
 
   if (!dueItems || dueItems.length === 0) {
-    return NextResponse.json({ generated: 0, message: 'No items due today' })
+    return NextResponse.json({ success: true, items_queued: 0, message: 'No items due today' })
   }
 
-  // Generate content for each due item in parallel (batch of 10 max)
-  const batch = dueItems.slice(0, 10)
+  // Mark all due items as pending_generation — operator sees them in the queue
+  const ids = dueItems.map((item) => item.id)
+  const { error: updateError } = await supabase
+    .from('content_items')
+    .update({ status: 'pending_generation', updated_at: new Date().toISOString() })
+    .in('id', ids)
 
-  const results = await Promise.allSettled(
-    batch.map(async (item) => {
-      const res = await fetch(`${appUrl}/api/content/generate`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-webhook-secret': process.env.WEBHOOK_SECRET || '',
-        },
-        body: JSON.stringify({
-          item_id: item.id,
-          client_id: item.client_id,
-          platform: item.platform,
-          content_type: item.content_type,
-          pillar: item.pillar,
-          direction: item.direction,
-          trigger: 'n8n_daily',
-        }),
-      })
+  if (updateError) {
+    return NextResponse.json({ error: updateError.message }, { status: 500 })
+  }
 
-      if (!res.ok) {
-        const data = await res.json()
-        // Mark as failed so operator can see it
-        await supabase
-          .from('content_items')
-          .update({
-            status: 'failed',
-            revision_notes: `Auto-generation failed: ${data.error}`,
-            updated_at: new Date().toISOString(),
-          })
-          .eq('id', item.id)
-        throw new Error(data.error)
-      }
-
-      return item.id
+  // Create a daily notification for the operator dashboard
+  try {
+    await supabase.from('operator_notifications').insert({
+      type: 'daily_queue_ready',
+      message: `${dueItems.length} item${dueItems.length !== 1 ? 's' : ''} ready for generation today`,
+      data: { date: todayStart.toISOString().slice(0, 10), item_ids: ids },
+      read: false,
+      created_at: new Date().toISOString(),
     })
-  )
+  } catch { /* non-critical */ }
 
-  const generated = results.filter(r => r.status === 'fulfilled').length
-  const failed = results.filter(r => r.status === 'rejected').length
-
-  return NextResponse.json({
-    generated,
-    failed,
-    total_due: dueItems.length,
-    processed: batch.length,
-  })
+  return NextResponse.json({ success: true, items_queued: dueItems.length })
 }

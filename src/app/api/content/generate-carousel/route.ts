@@ -121,13 +121,14 @@ export async function POST(req: NextRequest) {
       )
 
       try {
-        const falResult: any = await fal.run('fal-ai/flux/schnell', {
+        const falResult: any = await fal.run('fal-ai/flux/dev', {
           input: {
             prompt: imagePrompt,
             negative_prompt: negativePrompt,
             image_size: 'square_hd',
             num_images: 1,
-            num_inference_steps: 8,
+            num_inference_steps: 25,
+            guidance_scale: 3.5,
             enable_safety_checker: true,
           },
         })
@@ -189,12 +190,12 @@ export async function POST(req: NextRequest) {
     .eq('id', item_id)
 
   const textCost = estimateCost('claude', inputTokens, outputTokens)
-  const imageCost = completedSlides.filter((s: any) => s.image_url).length * 0.003
+  const imageCost = completedSlides.filter((s: any) => s.image_url).length * 0.025
   try {
     await supabase.from('generation_jobs').insert({
       client_id, item_id,
       job_type: 'carousel',
-      model: 'claude-sonnet-4-6 + flux-schnell',
+      model: 'claude-sonnet-4-6 + flux-dev',
       cost_eur: textCost + imageCost,
       status: 'completed', triggered_by: 'operator',
     })
