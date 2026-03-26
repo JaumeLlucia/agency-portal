@@ -27,7 +27,7 @@ export async function GET(
 
   const { data: client, error } = await supabase
     .from('clients')
-    .select('id, name, plan, status, industry, email, created_at, client_user_id')
+    .select('id, name, plan, tier, status, industry, email, created_at, client_user_id')
     .eq('id', id)
     .single()
 
@@ -69,7 +69,7 @@ export async function PATCH(
   const supabase = await getSupabase()
   const body = await req.json()
 
-  const allowed = ['name', 'industry', 'plan', 'status', 'email']
+  const allowed = ['name', 'industry', 'plan', 'tier', 'status', 'email']
   const updates: Record<string, any> = { updated_at: new Date().toISOString() }
 
   for (const key of allowed) {

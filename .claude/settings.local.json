@@ -29,7 +29,8 @@
       "Bash(node -e \"console.log\\(require\\(''stripe''\\).Stripe.API_VERSION || ''not found''\\)\")",
       "Bash(node -e \"const s = require\\(''stripe''\\); console.log\\(s.Stripe?.API_VERSION\\)\")",
       "Bash(grep -o \"''[0-9]\\\\{4\\\\}-[0-9]\\\\{2\\\\}-[0-9]\\\\{2\\\\}\\\\.[a-z]*''\" node_modules/stripe/cjs/apiVersion.js)",
-      "Bash(find node_modules/stripe -name *.d.ts -path *Subscription*)"
+      "Bash(find node_modules/stripe -name *.d.ts -path *Subscription*)",
+      "Bash(git push:*)"
     ]
   }
 }
