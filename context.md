@@ -112,7 +112,7 @@ RLS is DISABLED on all tables. Re-enable before adding client-facing features.
 id              uuid PRIMARY KEY DEFAULT gen_random_uuid()
 name            text NOT NULL
 email           text
-plan            text  -- starter / growth / pro
+tier            text  -- starter / growth / pro
 status          text DEFAULT 'active'
 industry        text
 client_user_id  uuid  -- links to auth.users
