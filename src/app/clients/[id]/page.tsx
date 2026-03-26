@@ -3,11 +3,11 @@ import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 
-async function changePlan(formData: FormData) {
+async function changeTier(formData: FormData) {
   'use server'
   const clientId = formData.get('client_id') as string
-  const plan = formData.get('plan') as string
-  if (!clientId || !plan) return
+  const tier = formData.get('tier') as string
+  if (!clientId || !tier) return
   const cookieStore = await cookies()
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -15,7 +15,7 @@ async function changePlan(formData: FormData) {
     { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
   )
   await supabase.from('clients')
-    .update({ plan, updated_at: new Date().toISOString() })
+    .update({ tier, updated_at: new Date().toISOString() })
     .eq('id', clientId)
   redirect(`/clients/${clientId}`)
 }
@@ -114,7 +114,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
     .gte('created_at', startOfMonth.toISOString())
 
   const TIER_POST_LIMITS: Record<string, number> = { starter: 8, growth: 20, pro: 40 }
-  const tierLimit = TIER_POST_LIMITS[client.plan || 'starter'] || 8
+  const tierLimit = TIER_POST_LIMITS[client.tier || 'starter'] || 8
 
   const STATUS_COLORS: Record<string, string> = {
     in_review: '#C4956A',
@@ -152,12 +152,12 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
           <span style={{ fontSize: '14px', fontWeight: '500' }}>{client.name}</span>
           <span style={{
             fontSize: '10px', padding: '2px 8px', borderRadius: '3px',
-            background: `${TIER_COLORS[client.plan] || '#555'}22`,
-            color: TIER_COLORS[client.plan] || '#555',
-            border: `1px solid ${TIER_COLORS[client.plan] || '#555'}44`,
+            background: `${TIER_COLORS[client.tier] || '#555'}22`,
+            color: TIER_COLORS[client.tier] || '#555',
+            border: `1px solid ${TIER_COLORS[client.tier] || '#555'}44`,
             textTransform: 'capitalize' as const,
           }}>
-            {client.plan}
+            {client.tier}
           </span>
         </div>
         <div style={{ display: 'flex', gap: '10px' }}>
@@ -328,14 +328,14 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                 ))}
               </div>
 
-              {/* Plan selector */}
-              <form action={changePlan} style={{ marginBottom: '10px' }}>
+              {/* Tier selector */}
+              <form action={changeTier} style={{ marginBottom: '10px' }}>
                 <input type="hidden" name="client_id" value={id} />
                 <div style={{ fontSize: '10px', color: '#444', letterSpacing: '1px', textTransform: 'uppercase' as const, marginBottom: '6px' }}>Plan</div>
                 <div style={{ display: 'flex', gap: '6px' }}>
                   <select
-                    name="plan"
-                    defaultValue={client.plan || 'starter'}
+                    name="tier"
+                    defaultValue={client.tier || 'starter'}
                     style={{
                       flex: 1, padding: '7px 10px', background: '#111',
                       border: '1px solid #2a2a2a', borderRadius: '6px',
