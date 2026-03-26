@@ -121,21 +121,23 @@ export default function NewContentPage() {
     let data: any
 
     if (slideIndex !== undefined) {
-      // Carousel slide — use the dedicated carousel image route
+      // Carousel slide — generate one image anchored to the shared visual series
       const slidePrompt = result.slides?.[slideIndex]?.image_prompt
       if (!slidePrompt) { setGeneratingImage(null); return }
 
-      res  = await fetch('/api/content/generate-carousel', {
+      res  = await fetch('/api/content/generate-image', {
         method:  'POST',
         headers: { 'Content-Type': 'application/json' },
         body:    JSON.stringify({
           item_id:      itemId,
           client_id:    clientId,
-          slide_prompt: slidePrompt,
+          prompt:       slidePrompt,
           series_anchor: result.visual_series_anchor,
           slide_number:  slideIndex + 1,
+          slide_index:   slideIndex,
           total_slides:  result.slides.length || 5,
           platform,
+          content_type:  'carousel',
           quality,
         }),
       })

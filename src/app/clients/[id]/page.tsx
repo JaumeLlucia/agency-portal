@@ -1,7 +1,23 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
+
+async function deleteClient(formData: FormData) {
+  'use server'
+  const id = formData.get('client_id') as string
+  if (!id) return
+  const cookieStore = await cookies()
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
+  )
+  await supabase.from('content_items').delete().eq('client_id', id)
+  await supabase.from('brand_profiles').delete().eq('client_id', id)
+  await supabase.from('clients').delete().eq('id', id)
+  redirect('/dashboard')
+}
 
 export default async function ClientDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
@@ -257,6 +273,19 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                   </div>
                 ))}
               </div>
+              <form action={deleteClient} style={{ marginTop: '16px' }}>
+                <input type="hidden" name="client_id" value={id} />
+                <button
+                  type="submit"
+                  style={{
+                    width: '100%', padding: '8px', background: '#1a0a0a',
+                    border: '1px solid #4a2a2a', borderRadius: '6px',
+                    color: '#e87461', fontSize: '12px', cursor: 'pointer',
+                  }}
+                >
+                  Delete client
+                </button>
+              </form>
             </div>
           </div>
 

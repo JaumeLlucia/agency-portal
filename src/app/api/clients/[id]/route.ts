@@ -38,6 +38,29 @@ export async function GET(
   return NextResponse.json({ client })
 }
 
+export async function DELETE(
+  _req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  const { id } = await params
+  const supabase = await getSupabase()
+
+  // Delete related content_items and brand_profiles first to avoid FK errors
+  await supabase.from('content_items').delete().eq('client_id', id)
+  await supabase.from('brand_profiles').delete().eq('client_id', id)
+
+  const { error } = await supabase
+    .from('clients')
+    .delete()
+    .eq('id', id)
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 })
+  }
+
+  return NextResponse.json({ deleted: true })
+}
+
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }

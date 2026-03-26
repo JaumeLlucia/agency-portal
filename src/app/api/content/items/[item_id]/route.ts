@@ -20,6 +20,25 @@ async function getSupabase() {
 
 const ALLOWED_STATUSES = ['draft', 'scheduled', 'in_review', 'approved', 'revision_requested', 'failed']
 
+export async function DELETE(
+  _req: NextRequest,
+  { params }: { params: Promise<{ item_id: string }> }
+) {
+  const { item_id } = await params
+  const supabase = await getSupabase()
+
+  const { error } = await supabase
+    .from('content_items')
+    .delete()
+    .eq('id', item_id)
+
+  if (error) {
+    return NextResponse.json({ error: error.message }, { status: 500 })
+  }
+
+  return NextResponse.json({ deleted: true })
+}
+
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ item_id: string }> }

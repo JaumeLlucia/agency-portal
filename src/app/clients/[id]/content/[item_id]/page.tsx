@@ -48,6 +48,7 @@ export default function ContentDetailPage() {
   const [loadError, setLoadError] = useState('')
   const [saving, setSaving] = useState(false)
   const [publishing, setPublishing] = useState(false)
+  const [discarding, setDiscarding] = useState(false)
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
 
@@ -178,6 +179,18 @@ export default function ContentDetailPage() {
       setError(data.error || 'Publish failed')
     }
     setPublishing(false)
+  }
+
+  async function discard() {
+    if (!confirm('Discard this content permanently? This cannot be undone.')) return
+    setDiscarding(true)
+    const res = await fetch(`/api/content/items/${itemId}`, { method: 'DELETE' })
+    if (res.ok) {
+      window.location.href = `/clients/${clientId}`
+    } else {
+      setError('Discard failed')
+      setDiscarding(false)
+    }
   }
 
   async function regenerate() {
@@ -357,6 +370,11 @@ export default function ContentDetailPage() {
           )}
           {isApproved && (
             <span style={{ fontSize: '13px', color: '#8DB4A0' }}>✓ Approved</span>
+          )}
+          {!isPublished && (
+            <button onClick={discard} disabled={discarding} style={{ padding: '8px 16px', background: '#1a0a0a', border: '1px solid #4a2a2a', borderRadius: '8px', color: '#e87461', fontSize: '13px', cursor: 'pointer' }}>
+              {discarding ? 'Discarding...' : '✕ Discard'}
+            </button>
           )}
         </div>
       </div>

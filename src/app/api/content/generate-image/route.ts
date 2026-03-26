@@ -51,6 +51,8 @@ export async function POST(req: NextRequest) {
   const quality = body.quality === 'pro' ? 'pro' : 'schnell'
   const series_anchor = String(body.series_anchor || '').trim()
   const slide_number = parseInt(body.slide_number) || 1
+  // slide_index: 0-based, used to update metadata.slides[n].image_url for carousels
+  const slide_index = body.slide_index !== undefined ? parseInt(body.slide_index) : null
 
   if (!client_id || !prompt) {
     return NextResponse.json({ error: 'client_id and prompt are required' }, { status: 400 })
@@ -131,6 +133,34 @@ export async function POST(req: NextRequest) {
   }
 
   if (item_id) {
+    if (slide_index !== null && slide_index >= 0) {
+      // Carousel: update the specific slide's image_url inside metadata.slides[n]
+      // Fetch current metadata first, then patch the relevant slide
+      const { data: existing } = await supabase
+        .from('content_items')
+        .select('metadata, image_url')
+        .eq('id', item_id)
+        .single()
+
+      const meta = typeof existing?.metadata === 'string'
+        ? (() => { try { return JSON.parse(existing.metadata) } catch { return {} } })()
+        : (existing?.metadata || {})
+
+      if (Array.isArray(meta.slides) && meta.slides[slide_index] !== undefined) {
+        meta.slides[slide_index] = { ...meta.slides[slide_index], image_url: storedUrl }
+      }
+
+      await supabase
+        .from('content_items')
+        .update({
+          // slide 0 is the cover image
+          ...(slide_index === 0 ? { image_url: storedUrl } : {}),
+          metadata: meta,
+          image_model: model,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', item_id)
+    } else {
     await supabase
       .from('content_items')
       .update({
@@ -139,6 +169,7 @@ export async function POST(req: NextRequest) {
         updated_at: new Date().toISOString(),
       })
       .eq('id', item_id)
+    }
 
     try {
       await supabase.from('generation_jobs').insert({

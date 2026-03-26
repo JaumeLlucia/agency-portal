@@ -24,19 +24,25 @@ async function approveItem(formData: FormData) {
   const itemId = formData.get('item_id') as string
   if (!itemId) return
   const supabase = await getSupabase()
-  // Get the item to run the approval logic (approved_count increment etc.)
-  // We call the API route directly to reuse the approval logic there
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
   await fetch(`${appUrl}/api/content/items/${itemId}`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ status: 'approved' }),
   }).catch(() => {
-    // Fallback: direct DB update if fetch fails (e.g. during local dev)
     supabase.from('content_items')
       .update({ status: 'approved', updated_at: new Date().toISOString() })
       .eq('id', itemId)
   })
+  revalidatePath('/dashboard')
+}
+
+async function discardItem(formData: FormData) {
+  'use server'
+  const itemId = formData.get('item_id') as string
+  if (!itemId) return
+  const supabase = await getSupabase()
+  await supabase.from('content_items').delete().eq('id', itemId)
   revalidatePath('/dashboard')
 }
 
@@ -67,7 +73,7 @@ export default async function DashboardPage() {
     { data: jobCosts },
     { data: monthlyItems },
   ] = await Promise.all([
-    supabase.from('clients').select('id, name, plan, status, created_at').order('created_at', { ascending: false }),
+    supabase.from('clients').select('id, name, tier, status, created_at').order('created_at', { ascending: false }),
     supabase.from('content_items')
       .select('id, client_id, platform, content_type, pillar, caption, image_url, status, created_at, clients(name)')
       .eq('status', 'in_review')
@@ -163,10 +169,10 @@ export default async function DashboardPage() {
         {/* Stats row */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '24px' }}>
           {[
-            { label: 'Active clients', value: clients?.filter(c => c.status === 'active').length || 0, color: '#8DB4A0' },
+            { label: 'Active clients', value: clients?.filter(c => !c.status || c.status === 'active').length || 0, color: '#8DB4A0' },
             { label: 'Needs review', value: totalPending || 0, color: '#C4956A' },
             { label: 'Published total', value: totalPublished || 0, color: '#8AA8D4' },
-            { label: 'MRR est.', value: `€${((clients || []).reduce((sum, c) => sum + (c.plan === 'pro' ? 999 : c.plan === 'growth' ? 599 : 299), 0)).toLocaleString()}`, color: '#8DB4A0' },
+            { label: 'MRR est.', value: `€${((clients || []).reduce((sum, c) => sum + (c.tier === 'pro' ? 999 : c.tier === 'growth' ? 599 : 299), 0)).toLocaleString()}`, color: '#8DB4A0' },
           ].map(stat => (
             <div key={stat.label} style={{ ...card, textAlign: 'center' as const }}>
               <div style={{ fontSize: '28px', fontWeight: '300', color: stat.color }}>{stat.value}</div>
@@ -200,7 +206,7 @@ export default async function DashboardPage() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {reviewQueue.map((item: any) => (
                   <div key={item.id} style={{
-                    display: 'grid', gridTemplateColumns: '40px 1fr auto',
+                    display: 'grid', gridTemplateColumns: '40px 1fr 80px',
                     gap: '10px', alignItems: 'center', padding: '10px',
                     borderRadius: '8px', background: '#111', border: '1px solid #1a1a1a',
                   }}>
@@ -240,20 +246,24 @@ export default async function DashboardPage() {
                       </div>
                     </Link>
 
-                    {/* Quick approve */}
-                    <form action={approveItem}>
-                      <input type="hidden" name="item_id" value={item.id} />
-                      <button
-                        type="submit"
-                        style={{
-                          padding: '5px 10px', background: '#0a1a0a', border: '1px solid #2a4a2a',
-                          borderRadius: '6px', color: '#8DB4A0', fontSize: '11px',
-                          cursor: 'pointer', whiteSpace: 'nowrap' as const,
-                        }}
-                      >
-                        ✓ Approve
-                      </button>
-                    </form>
+                    {/* Actions: Approve / Review / Discard */}
+                    <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '4px' }}>
+                      <form action={approveItem}>
+                        <input type="hidden" name="item_id" value={item.id} />
+                        <button type="submit" style={{ width: '100%', padding: '4px 10px', background: '#0a1a0a', border: '1px solid #2a4a2a', borderRadius: '5px', color: '#8DB4A0', fontSize: '11px', cursor: 'pointer', whiteSpace: 'nowrap' as const }}>
+                          ✓ Approve
+                        </button>
+                      </form>
+                      <Link href={`/clients/${item.client_id}/content/${item.id}`} style={{ display: 'block', textAlign: 'center' as const, padding: '4px 10px', background: '#0a0a1a', border: '1px solid #2a2a4a', borderRadius: '5px', color: '#8AA8D4', fontSize: '11px', textDecoration: 'none', whiteSpace: 'nowrap' as const }}>
+                        ↗ Review
+                      </Link>
+                      <form action={discardItem}>
+                        <input type="hidden" name="item_id" value={item.id} />
+                        <button type="submit" style={{ width: '100%', padding: '4px 10px', background: '#1a0a0a', border: '1px solid #4a2a2a', borderRadius: '5px', color: '#e87461', fontSize: '11px', cursor: 'pointer', whiteSpace: 'nowrap' as const }}>
+                          ✕ Discard
+                        </button>
+                      </form>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -290,12 +300,12 @@ export default async function DashboardPage() {
                       <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                         <span style={{
                           fontSize: '10px', padding: '2px 8px', borderRadius: '3px',
-                          background: `${TIER_COLORS[client.plan] || '#555'}22`,
-                          color: TIER_COLORS[client.plan] || '#555',
-                          border: `1px solid ${TIER_COLORS[client.plan] || '#555'}44`,
+                          background: `${TIER_COLORS[client.tier] || '#555'}22`,
+                          color: TIER_COLORS[client.tier] || '#555',
+                          border: `1px solid ${TIER_COLORS[client.tier] || '#555'}44`,
                           textTransform: 'capitalize',
                         }}>
-                          {client.plan}
+                          {client.tier}
                         </span>
                         <span style={{
                           fontSize: '10px', padding: '2px 8px', borderRadius: '3px',
