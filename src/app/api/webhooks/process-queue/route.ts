@@ -38,6 +38,9 @@ const ASPECT_RATIOS: Record<string, string> = {
   instagram_carousel: 'square_hd',
   linkedin_post: 'landscape_4_3',
   facebook_post: 'landscape_4_3',
+  tiktok_post: 'portrait_16_9',
+  tiktok_carousel: 'portrait_16_9',
+  tiktok_video: 'portrait_16_9',
   default: 'square_hd',
 }
 

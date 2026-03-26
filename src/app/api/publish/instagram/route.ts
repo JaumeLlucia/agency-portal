@@ -54,20 +54,20 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Client not found' }, { status: 404 })
   }
 
-  // Fetch Instagram OAuth token from brand profile
-  const { data: brand } = await supabase
-    .from('brand_profiles')
-    .select('platforms')
+  // Fetch Instagram OAuth token from social_accounts (standardized storage)
+  const { data: account } = await supabase
+    .from('social_accounts')
+    .select('access_token, platform_user_id')
     .eq('client_id', item.client_id)
+    .eq('platform', 'instagram')
     .single()
 
-  const igPlatform = brand?.platforms?.find((p: any) => p.platform === 'instagram')
-  const accessToken = igPlatform?.access_token
-  const igUserId = igPlatform?.platform_user_id
+  const accessToken = account?.access_token
+  const igUserId = account?.platform_user_id
 
   if (!accessToken || !igUserId) {
     return NextResponse.json({
-      error: 'Instagram not connected. Client needs to connect their Instagram account first.',
+      error: 'Instagram not connected. Connect the account in the client connections page.',
       needs_oauth: true,
     }, { status: 400 })
   }

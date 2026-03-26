@@ -69,6 +69,19 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
     .eq('client_id', id)
     .eq('status', 'in_review')
 
+  // Monthly usage for tier enforcement display
+  const startOfMonth = new Date()
+  startOfMonth.setDate(1)
+  startOfMonth.setHours(0, 0, 0, 0)
+  const { count: monthlyCount } = await supabase
+    .from('content_items')
+    .select('*', { count: 'exact', head: true })
+    .eq('client_id', id)
+    .gte('created_at', startOfMonth.toISOString())
+
+  const TIER_POST_LIMITS: Record<string, number> = { starter: 8, growth: 20, pro: 40 }
+  const tierLimit = TIER_POST_LIMITS[client.plan || 'starter'] || 8
+
   const STATUS_COLORS: Record<string, string> = {
     in_review: '#C4956A',
     approved: '#8DB4A0',
@@ -105,12 +118,12 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
           <span style={{ fontSize: '14px', fontWeight: '500' }}>{client.name}</span>
           <span style={{
             fontSize: '10px', padding: '2px 8px', borderRadius: '3px',
-            background: `${TIER_COLORS[client.tier] || '#555'}22`,
-            color: TIER_COLORS[client.tier] || '#555',
-            border: `1px solid ${TIER_COLORS[client.tier] || '#555'}44`,
+            background: `${TIER_COLORS[client.plan] || '#555'}22`,
+            color: TIER_COLORS[client.plan] || '#555',
+            border: `1px solid ${TIER_COLORS[client.plan] || '#555'}44`,
             textTransform: 'capitalize' as const,
           }}>
-            {client.tier}
+            {client.plan}
           </span>
         </div>
         <div style={{ display: 'flex', gap: '10px' }}>
@@ -119,6 +132,12 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
             padding: '7px 14px', border: '1px solid #2a2a2a', borderRadius: '6px',
           }}>
             Brand profile
+          </Link>
+          <Link href={`/clients/${id}/connections`} style={{
+            fontSize: '12px', color: '#666', textDecoration: 'none',
+            padding: '7px 14px', border: '1px solid #2a2a2a', borderRadius: '6px',
+          }}>
+            Connections
           </Link>
           <Link href={`/clients/${id}/content/new`} style={{
             fontSize: '12px', color: '#0f0f0f', textDecoration: 'none',
@@ -137,7 +156,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
             { label: 'Published', value: publishedCount || 0, color: '#8DB4A0' },
             { label: 'In review', value: reviewCount || 0, color: '#C4956A' },
             { label: 'Total created', value: contentItems?.length || 0, color: '#8AA8D4' },
-            { label: 'Plan', value: client.tier?.charAt(0).toUpperCase() + client.tier?.slice(1), color: TIER_COLORS[client.tier] || '#555' },
+            { label: 'This month', value: `${monthlyCount || 0}/${tierLimit}`, color: (monthlyCount || 0) >= tierLimit ? '#e87461' : '#8AA8D4' },
           ].map(stat => (
             <div key={stat.label} style={{ ...card, textAlign: 'center' as const }}>
               <div style={{ fontSize: '26px', fontWeight: '300', color: stat.color }}>{stat.value}</div>

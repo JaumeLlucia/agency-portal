@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import Link from 'next/link'
+import { PLATFORM_COLORS, STATUS_COLORS } from '@/lib/constants'
 
 async function getSupabase() {
   const cookieStore = await cookies()
@@ -18,21 +19,7 @@ async function getSupabase() {
   )
 }
 
-const PLATFORM_COLORS: Record<string, string> = {
-  instagram: '#C4956A',
-  linkedin: '#8AA8D4',
-  tiktok: '#8DB4A0',
-  facebook: '#7B8EC8',
-}
 
-const STATUS_COLORS: Record<string, string> = {
-  draft: '#3a3a3a',
-  scheduled: '#8AA8D4',
-  in_review: '#C4956A',
-  approved: '#8DB4A0',
-  published: '#8DB4A0',
-  failed: '#e87461',
-}
 
 export default async function ClientCalendarOperatorPage({
   params,

@@ -221,6 +221,7 @@ export function buildCarouselSystemPrompt(
   slideCount: number,
   direction?: string,
   pillar?: string,
+  platform: Platform = 'instagram',
 ): string {
   const dnaCard = buildBrandDNACard(brand)
   const visualMoodBoard = buildVisualMoodBoard(brand)
@@ -233,7 +234,15 @@ export function buildCarouselSystemPrompt(
     ? `\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nCREATIVE BRIEF\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n${direction}${pillar ? `\nContent pillar: ${pillar}` : ''}\n\nThe brief tells you the WHAT. The brand tells you the HOW. Execute the brief through the lens of this brand's specific voice and visual identity.`
     : pillar ? `\nContent pillar: ${pillar}` : ''
 
-  return `You are a senior content strategist and visual director at a boutique agency. You design Instagram carousels that educate, stop the scroll, and drive genuine engagement. You have worked with this brand for months and know their voice deeply.
+  const platformName = platform.charAt(0).toUpperCase() + platform.slice(1)
+  const platformRules = getPlatformRules(platform)
+  const isTikTok = platform === 'tiktok'
+  const imageFormat = isTikTok ? 'vertical 9:16' : 'square 1:1'
+  const swipeNote = isTikTok
+    ? 'TikTok carousels are swipe-driven photo posts. Each image must earn the next swipe. Casual, authentic energy. No corporate feel.'
+    : ''
+
+  return `You are a senior content strategist and visual director at a boutique agency. You design ${platformName} carousels that educate, stop the scroll, and drive genuine engagement. You have worked with this brand for months and know their voice deeply.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 BRAND BRIEF
@@ -268,6 +277,12 @@ RULES:
 • Never write vague prompts like "modern interior" or "cozy space". Write "a Japandi-style living area inside a converted industrial nave — exposed steel beams painted matte black, polished concrete floor, a low-profile natural oak sofa with cream bouclé cushions, a single architectural pendant lamp casting warm directional light."
 • The visual_series_anchor defines the SHARED WORLD (same space, same light quality, same style, same photographer). The slide image_prompt describes what is DIFFERENT and SPECIFIC about this particular frame.
 • If the carousel compares multiple styles/options, each slide must clearly depict a DISTINCT and visually identifiable version of that style — not the same generic space with minor variation.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+PLATFORM: ${platformName.toUpperCase()} · ${imageFormat.toUpperCase()} · ${slideCount} SLIDES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${platformRules}
+${swipeNote}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 CAROUSEL STRUCTURE — ${slideCount} SLIDES
@@ -725,9 +740,13 @@ function getPlatformRules(platform: Platform): string {
 • Thought leadership: insights, opinions, lessons — not announcements
 • First line must hook professionals scrolling quickly
 • Write as a person, not a press release`,
-    tiktok: `• Ultra-short captions, casual language
-• 3-5 targeted hashtags including niche community tags
-• Hook in the FIRST 2 SECONDS or viewers scroll`,
+    tiktok: `• Caption max 2,200 chars but only first ~85 chars visible before "more"
+• 3-5 hashtags, mix niche community tags with trending ones
+• Casual, authentic, conversational — sounds like a real person talking, not a brand
+• Hook in the FIRST line — users decide to read in under 1 second
+• Trend-aware but brand-consistent: reference cultural moments without losing identity
+• No corporate speak — TikTok audience rejects inauthenticity instantly
+• Direct engagement CTAs: ask questions, invite duets, prompt comments`,
     facebook: `• Conversational community-oriented tone
 • Medium length — not too short, not essay length
 • 2-3 hashtags or none`,
@@ -753,3 +772,39 @@ function getContentTypeGuidance(content_type: ContentType): string {
   }
   return guidance[content_type] || `Create compelling ${content_type} content.`
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// MODEL ROUTING & COST ESTIMATION
+// Single source of truth — imported by all generation routes
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function selectModel(
+  platform: Platform,
+  content_type: ContentType,
+  is_hero = false,
+): 'claude' | 'deepseek' {
+  if (platform === 'linkedin') return 'claude'
+  if (platform === 'email') return 'claude'
+  if (content_type === 'newsletter') return 'claude'
+  if (content_type === 'reel') return 'claude'
+  if (content_type === 'carousel') return 'claude'
+  if (content_type === 'article') return 'claude'
+  if (is_hero) return 'claude'
+  return 'deepseek'
+}
+
+export function estimateCost(
+  model: 'claude' | 'deepseek',
+  inputTokens: number,
+  outputTokens: number,
+): number {
+  if (model === 'claude') return (inputTokens * 2.77 + outputTokens * 13.9) / 1_000_000
+  return (inputTokens * 0.25 + outputTokens * 1.01) / 1_000_000
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// VALIDATION CONSTANTS
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const VALID_PLATFORMS: readonly Platform[] = ['instagram', 'linkedin', 'tiktok', 'facebook'] as const
+export const VALID_CONTENT_TYPES: readonly ContentType[] = ['post', 'reel', 'story', 'carousel', 'article', 'video'] as const

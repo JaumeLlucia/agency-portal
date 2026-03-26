@@ -15,11 +15,9 @@ import {
   buildCarouselSystemPrompt,
   buildCarouselSlidePrompt,
   buildNegativePrompt,
+  estimateCost,
+  type Platform,
 } from '@/lib/brand-prompt'
-function estimateCost(model: 'claude' | 'deepseek', inputTokens: number, outputTokens: number): number {
-  if (model === 'claude') return (inputTokens * 2.77 + outputTokens * 13.9) / 1_000_000
-  return (inputTokens * 0.25 + outputTokens * 1.01) / 1_000_000
-}
 
 fal.config({ credentials: process.env.FAL_API_KEY! })
 
@@ -57,6 +55,7 @@ export async function POST(req: NextRequest) {
   const direction   = String(body.direction || '').trim().slice(0, 1000)
   const pillar      = String(body.pillar || '').trim().slice(0, 100)
   const slide_count = Math.min(Math.max(parseInt(body.slide_count) || 5, 3), 10)
+  const platform    = String(body.platform || 'instagram').trim() as Platform
 
   if (!client_id || !item_id) {
     return NextResponse.json({ error: 'client_id and item_id are required' }, { status: 400 })
@@ -75,15 +74,20 @@ export async function POST(req: NextRequest) {
   // ── Step 1: Generate carousel structure via Claude ────────────────────────
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
 
-  const systemPrompt = buildCarouselSystemPrompt(brand, slide_count, direction || undefined, pillar || undefined)
-  const userPrompt = `Create a ${slide_count}-slide carousel. Return only the JSON object.`
+  const systemPrompt = buildCarouselSystemPrompt(brand, slide_count, direction || undefined, pillar || undefined, platform)
+  const userPrompt = `Create a ${slide_count}-slide carousel for ${platform}. Return only the JSON object.`
 
-  const aiResponse = await anthropic.messages.create({
-    model: 'claude-sonnet-4-6',
-    max_tokens: 3000,
-    system: systemPrompt,
-    messages: [{ role: 'user', content: userPrompt }],
-  })
+  let aiResponse: any
+  try {
+    aiResponse = await anthropic.messages.create({
+      model: 'claude-sonnet-4-6',
+      max_tokens: 3000,
+      system: systemPrompt,
+      messages: [{ role: 'user', content: userPrompt }],
+    })
+  } catch (err: any) {
+    return NextResponse.json({ error: `Carousel AI generation failed: ${err.message}` }, { status: 500 })
+  }
 
   const rawText = aiResponse.content[0].type === 'text' ? aiResponse.content[0].text : ''
   const inputTokens = aiResponse.usage.input_tokens
@@ -107,6 +111,7 @@ export async function POST(req: NextRequest) {
   // Each slide prompt is anchored to the shared visual world so all 5 slides
   // look like frames from the same photo essay, not 5 unrelated AI images.
   const negativePrompt = buildNegativePrompt(brand)
+  const imageSize = platform === 'tiktok' ? 'portrait_16_9' : 'square_hd'
 
   const imageResults = await Promise.allSettled(
     parsed.slides.map(async (slide: any, i: number) => {
@@ -125,7 +130,7 @@ export async function POST(req: NextRequest) {
           input: {
             prompt: imagePrompt,
             negative_prompt: negativePrompt,
-            image_size: 'square_hd',
+            image_size: imageSize,
             num_images: 1,
             num_inference_steps: 25,
             guidance_scale: 3.5,
@@ -201,6 +206,8 @@ export async function POST(req: NextRequest) {
     })
   } catch { /* non-critical */ }
 
+  const failedImages = completedSlides.filter((s: any) => !s.image_url).length
+
   return NextResponse.json({
     title:                parsed.title,
     visual_series_anchor: visualSeriesAnchor,
@@ -208,6 +215,7 @@ export async function POST(req: NextRequest) {
     hashtags:             parsed.hashtags,
     slides:               completedSlides,
     total_slides:         completedSlides.length,
+    failed_images:        failedImages,
     cost_eur:             textCost + imageCost,
   })
 }

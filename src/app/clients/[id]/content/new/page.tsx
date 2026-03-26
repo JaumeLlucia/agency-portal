@@ -8,7 +8,7 @@ const PLATFORMS = ['instagram', 'linkedin', 'tiktok', 'facebook']
 const CONTENT_TYPES: Record<string, string[]> = {
   instagram: ['post', 'story', 'reel', 'carousel'],
   linkedin:  ['post', 'article'],
-  tiktok:    ['video'],
+  tiktok:    ['post', 'carousel', 'video'],
   facebook:  ['post', 'story'],
 }
 
@@ -549,8 +549,8 @@ export default function NewContentPage() {
                   Review & approve →
                 </a>
               ) : (
-                <div style={{ flex: 1, padding: '12px', background: '#1a1a1a', borderRadius: '8px', fontSize: '13px', color: '#555', textAlign: 'center' }}>
-                  Saving...
+                <div style={{ flex: 1, padding: '12px', background: '#1a1a1a', borderRadius: '8px', fontSize: '13px', color: '#e87461', textAlign: 'center' }}>
+                  Save failed. Try regenerating.
                 </div>
               )}
               <button

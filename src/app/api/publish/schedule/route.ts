@@ -54,9 +54,12 @@ export async function POST(req: NextRequest) {
   const results = await Promise.allSettled(
     items.map(async (item) => {
       const platform = item.platform
-      const endpoint = platform === 'linkedin'
-        ? `${appUrl}/api/publish/linkedin`
-        : `${appUrl}/api/publish/instagram`
+      const PUBLISH_ROUTES: Record<string, string> = {
+        instagram: `${appUrl}/api/publish/instagram`,
+        linkedin: `${appUrl}/api/publish/linkedin`,
+        tiktok: `${appUrl}/api/publish/tiktok`,
+      }
+      const endpoint = PUBLISH_ROUTES[platform] || `${appUrl}/api/publish/instagram`
 
       const res = await fetch(endpoint, {
         method: 'POST',

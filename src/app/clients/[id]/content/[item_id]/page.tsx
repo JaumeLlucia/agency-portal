@@ -161,9 +161,18 @@ export default function ContentDetailPage() {
     if (!item) return
     setPublishing(true)
     setError('')
-    const endpoint = item.platform === 'linkedin'
-      ? '/api/publish/linkedin'
-      : '/api/publish/instagram'
+
+    const publishEndpoints: Record<string, string> = {
+      instagram: '/api/publish/instagram',
+      linkedin: '/api/publish/linkedin',
+      tiktok: '/api/publish/tiktok',
+    }
+    const endpoint = publishEndpoints[item.platform]
+    if (!endpoint) {
+      setError(`Publishing to ${item.platform} is not yet available`)
+      setPublishing(false)
+      return
+    }
 
     const res = await fetch(endpoint, {
       method: 'POST',
@@ -174,7 +183,7 @@ export default function ContentDetailPage() {
 
     if (res.ok) {
       setItem((prev: any) => ({ ...prev, status: 'published', published_at: new Date().toISOString() }))
-      setSuccess('Published ✓')
+      setSuccess('Published')
     } else {
       setError(data.error || 'Publish failed')
     }
@@ -198,10 +207,9 @@ export default function ContentDetailPage() {
     setSaving(true)
     setError('')
 
-    // Combine original direction with revision notes as new guidance
+    // Use revision notes as new direction when provided (replace, don't nest)
     const combinedDirection = withNotes && revisionNotes.trim()
-      ? [item.direction, `REVISION FEEDBACK — apply these corrections:\n${revisionNotes.trim()}`]
-          .filter(Boolean).join('\n\n')
+      ? revisionNotes.trim()
       : item.direction
 
     const res = await fetch('/api/content/generate', {
@@ -586,8 +594,8 @@ export default function ContentDetailPage() {
             </div>
           )}
 
-          {/* Voiceover section */}
-          {isReel && (
+          {/* Voiceover section — only when script exists or voiceover already saved */}
+          {isReel && (script || voiceoverUrl) && (
             <div style={{ marginBottom: '24px' }}>
               <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>Voiceover</div>
 

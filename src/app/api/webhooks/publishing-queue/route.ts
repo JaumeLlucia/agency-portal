@@ -44,6 +44,7 @@ async function getSupabase() {
 const PUBLISH_ROUTES: Record<string, string> = {
   instagram: '/api/publish/instagram',
   linkedin: '/api/publish/linkedin',
+  tiktok: '/api/publish/tiktok',
 }
 
 export async function POST(req: NextRequest) {

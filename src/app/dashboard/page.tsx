@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import Link from 'next/link'
+import { PLATFORM_COLORS } from '@/lib/constants'
 
 async function getSupabase() {
   const cookieStore = await cookies()
@@ -135,12 +136,7 @@ export default async function DashboardPage() {
     paused: '#555',
   }
 
-  const PLATFORM_BADGES: Record<string, string> = {
-    instagram: '#8AA8D4',
-    linkedin: '#8AA8D4',
-    tiktok: '#C4956A',
-    facebook: '#8DB4A0',
-  }
+  const PLATFORM_BADGES = PLATFORM_COLORS
 
   const card = {
     background: '#141414',

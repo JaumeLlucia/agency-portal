@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
-import { buildSystemPrompt, type Platform, type ContentType } from '@/lib/brand-prompt'
+import { buildSystemPrompt, selectModel, estimateCost, VALID_PLATFORMS, VALID_CONTENT_TYPES, type Platform, type ContentType } from '@/lib/brand-prompt'
 
 const rateLimitMap = new Map<string, { count: number; reset: number }>()
 const RATE_LIMIT = 20
@@ -34,24 +34,6 @@ async function getSupabase() {
       },
     }
   )
-}
-
-function selectModel(platform: Platform, content_type: ContentType, is_hero: boolean): 'claude' | 'deepseek' {
-  // Brand-sensitive content always uses Claude
-  if (platform === 'linkedin') return 'claude'
-  if (platform === 'email') return 'claude'
-  if (content_type === 'newsletter') return 'claude'
-  if (content_type === 'reel') return 'claude'
-  if (content_type === 'carousel') return 'claude'
-  if (content_type === 'article') return 'claude'
-  if (is_hero) return 'claude'
-  // Simple captions can use Deepseek for cost — but only if API key is set
-  return 'deepseek'
-}
-
-function estimateCost(model: 'claude' | 'deepseek', inputTokens: number, outputTokens: number): number {
-  if (model === 'claude') return (inputTokens * 2.77 + outputTokens * 13.9) / 1_000_000
-  return (inputTokens * 0.25 + outputTokens * 1.01) / 1_000_000
 }
 
 function buildUserPrompt(
@@ -182,6 +164,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'client_id and platform are required' }, { status: 400 })
   }
 
+  if (!VALID_PLATFORMS.includes(platform)) {
+    return NextResponse.json({ error: `Invalid platform "${platform}". Must be one of: ${VALID_PLATFORMS.join(', ')}` }, { status: 400 })
+  }
+  if (!VALID_CONTENT_TYPES.includes(content_type)) {
+    return NextResponse.json({ error: `Invalid content_type "${content_type}". Must be one of: ${VALID_CONTENT_TYPES.join(', ')}` }, { status: 400 })
+  }
+
   const supabase = await getSupabase()
 
   const { data: brand, error: brandError } = await supabase
@@ -194,6 +183,46 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       error: 'Brand profile not found. Complete the brand profile before generating content.',
     }, { status: 404 })
+  }
+
+  // Tier enforcement — check post limits and platform/content_type access
+  const { data: clientRow } = await supabase
+    .from('clients')
+    .select('plan, subscription_status')
+    .eq('id', client_id)
+    .single()
+
+  const tier = clientRow?.plan || 'starter'
+  const TIER_LIMITS: Record<string, { posts: number; platforms: string[]; types: string[] }> = {
+    starter: { posts: 8,  platforms: ['instagram'],                          types: ['post'] },
+    growth:  { posts: 20, platforms: ['instagram', 'linkedin'],              types: ['post', 'carousel'] },
+    pro:     { posts: 40, platforms: ['instagram', 'linkedin', 'tiktok', 'facebook'], types: ['post', 'carousel', 'reel', 'video', 'story', 'article'] },
+  }
+  const limits = TIER_LIMITS[tier] || TIER_LIMITS.starter
+
+  if (!limits.platforms.includes(platform)) {
+    return NextResponse.json({ error: `Your ${tier} plan does not include ${platform}. Upgrade to access this platform.` }, { status: 402 })
+  }
+  if (!limits.types.includes(content_type)) {
+    return NextResponse.json({ error: `Your ${tier} plan does not include ${content_type} content. Upgrade to access this format.` }, { status: 402 })
+  }
+
+  // Check monthly post count (skip for regenerations via item_id)
+  const existingItemId = String(body.item_id || '').trim().slice(0, 36)
+  if (!existingItemId) {
+    const startOfMonth = new Date()
+    startOfMonth.setDate(1)
+    startOfMonth.setHours(0, 0, 0, 0)
+
+    const { count } = await supabase
+      .from('content_items')
+      .select('*', { count: 'exact', head: true })
+      .eq('client_id', client_id)
+      .gte('created_at', startOfMonth.toISOString())
+
+    if ((count || 0) >= limits.posts) {
+      return NextResponse.json({ error: `Monthly limit reached (${limits.posts} posts on ${tier} plan). Upgrade for more.` }, { status: 402 })
+    }
   }
 
   // Build brand-aware system prompt and user prompt
@@ -253,7 +282,6 @@ export async function POST(req: NextRequest) {
   }
 
   // If item_id is provided, update the existing row instead of inserting
-  const existingItemId = String(body.item_id || '').trim().slice(0, 36)
   let finalItemId: string
   let dbError = false
 

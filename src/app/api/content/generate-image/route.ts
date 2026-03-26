@@ -27,6 +27,8 @@ const ASPECT_RATIOS: Record<string, string> = {
   instagram_story: 'portrait_4_3',
   instagram_reel: 'portrait_16_9',
   instagram_carousel: 'square_hd',
+  tiktok_post: 'portrait_16_9',
+  tiktok_carousel: 'portrait_16_9',
   tiktok_video: 'portrait_16_9',
   linkedin_post: 'landscape_4_3',
   facebook_post: 'landscape_4_3',

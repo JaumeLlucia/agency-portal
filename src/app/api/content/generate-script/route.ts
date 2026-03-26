@@ -4,7 +4,7 @@ import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { buildVideoScriptSystemPrompt, type Platform } from '@/lib/brand-prompt'
-import { estimateCost } from '@/lib/brand-context'
+import { estimateCost } from '@/lib/brand-prompt'
 
 async function getSupabase() {
   const cookieStore = await cookies()

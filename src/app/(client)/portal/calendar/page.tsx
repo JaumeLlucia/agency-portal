@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
+import { PLATFORM_COLORS, STATUS_COLORS } from '@/lib/constants'
 
 export default async function ClientCalendarPage() {
   const cookieStore = await cookies()
@@ -43,21 +44,6 @@ export default async function ClientCalendarPage() {
   const daysInMonth = lastDay.getDate()
   const startDow = firstDay.getDay() // 0 = Sunday
 
-  const PLATFORM_COLORS: Record<string, string> = {
-    instagram: '#C4956A',
-    linkedin: '#8AA8D4',
-    tiktok: '#8DB4A0',
-    facebook: '#7B8EC8',
-    twitter: '#6BB5C8',
-  }
-
-  const STATUS_COLORS: Record<string, string> = {
-    in_review: '#C4956A',
-    approved: '#8DB4A0',
-    published: '#8DB4A0',
-    revision_requested: '#e87461',
-    generated: '#8AA8D4',
-  }
 
   const monthName = firstDay.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })
 
