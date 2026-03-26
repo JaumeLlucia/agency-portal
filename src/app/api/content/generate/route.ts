@@ -259,6 +259,9 @@ export async function POST(req: NextRequest) {
 
   if (existingItemId) {
     // Update mode — regenerate for same item
+    // Also update direction so revision notes are persisted as the new brief
+    if (direction) contentFields.direction = direction.slice(0, 2000)
+    contentFields.status = 'in_review'
     const { error: updateError } = await supabase
       .from('content_items')
       .update(contentFields)

@@ -251,22 +251,30 @@ All slide image_prompts MUST be visually cohesive — same lighting character, s
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 HOW TO WRITE image_prompt FOR EACH SLIDE — CRITICAL
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Every slide image_prompt must contain ALL 8 elements:
-1. SUBJECT — specific scene or action (not a generic object)
-2. SETTING — surfaces, textures, props, environmental details
-3. LIGHTING — direction, quality, and source
-4. COLOR STORY — from this brand's palette (words not hex)
-5. COMPOSITION — framing, depth of field, perspective
-6. MOOD — the feeling the viewer should experience
-7. PHOTOGRAPHIC STYLE — documentary / editorial / commercial / cinematic
-8. TECHNICAL REFERENCE — "shot on 35mm", photographer name, or medium
+Each slide's image_prompt is a FULL PHOTOGRAPHER'S BRIEF (60–120 words). It will be sent directly to an AI image generator. The quality of the final image depends entirely on this.
+
+You MUST include ALL of these in every slide prompt:
+1. SUBJECT — exactly what is the focal element in this frame (a specific piece of furniture, a material, a person's hands, a detail shot — not "an interior")
+2. SETTING — the exact environment grounded in this brand's world (describe the surfaces, architecture, props, textures — make it unambiguous what type of space this is)
+3. LIGHTING — direction (side / overhead / back), quality (diffused / dramatic / soft), and source (window / skylight / lamp)
+4. COLOR STORY — in photographic language from this brand's palette (e.g. "warm greige walls, natural linen, bleached oak — not hex codes")
+5. COMPOSITION — framing (wide / mid / close-up / overhead), depth of field, what is sharp vs soft
+6. MOOD — the emotional register a viewer should feel when they see this image
+7. PHOTOGRAPHIC STYLE — architectural editorial / documentary / lifestyle / commercial
+8. TECHNICAL REFERENCE — "shot on medium format", a photographer's name, or a visual style reference
+
+RULES:
+• Be LITERAL about the brand's industry. If this is an interior design brand, describe the actual room, the actual materials, the actual style being shown.
+• Never write vague prompts like "modern interior" or "cozy space". Write "a Japandi-style living area inside a converted industrial nave — exposed steel beams painted matte black, polished concrete floor, a low-profile natural oak sofa with cream bouclé cushions, a single architectural pendant lamp casting warm directional light."
+• The visual_series_anchor defines the SHARED WORLD (same space, same light quality, same style, same photographer). The slide image_prompt describes what is DIFFERENT and SPECIFIC about this particular frame.
+• If the carousel compares multiple styles/options, each slide must clearly depict a DISTINCT and visually identifiable version of that style — not the same generic space with minor variation.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 CAROUSEL STRUCTURE — ${slideCount} SLIDES
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-• SLIDE 1 (Hook): Single powerful statement or intriguing question. Max 8 words. Must stop the scroll with zero context.
-• SLIDES 2–${slideCount - 1} (Value): Each teaches or reveals ONE idea. Progressive disclosure — each slide earns the next swipe.
-• SLIDE ${slideCount} (CTA): One clear action aligned with this brand's preferred CTAs. No ambiguity.
+• SLIDE 1 (Hook): Single powerful statement or intriguing question. Max 8 words. Must stop the scroll with zero context. The image should be the most visually arresting frame of the series.
+• SLIDES 2–${slideCount - 1} (Value): Each teaches or reveals ONE idea. Progressive disclosure — each slide earns the next swipe. Each image should be visually distinct from the previous.
+• SLIDE ${slideCount} (CTA): One clear action aligned with this brand's preferred CTAs. The image should feel like an invitation or conclusion.
 
 HEADLINE: max 8 words, every word earns its place, no padding
 BODY: max 2 sentences, direct, no filler phrases
@@ -282,11 +290,15 @@ WRITING STANDARDS
 
 CRITICAL OUTPUT RULE: Your response must be ONLY a valid JSON object. No text before or after.
 
-The "visual_series_anchor" is the most important field — it defines the shared visual world that makes all ${slideCount} slides look like frames from the same photo essay. Write it as 2-3 specific sentences describing: the environment/setting, the lighting character, the color palette, and the photographic style. This will be prepended to every slide's image generation prompt.
+The "visual_series_anchor" is the most important field — it anchors all ${slideCount} slides in the same photographic world. Write it as 3–4 very specific sentences covering:
+(a) The EXACT type and description of the space/environment — name the architectural elements, surfaces, and materials specific to this brand's industry (not generic descriptions)
+(b) The lighting character and source
+(c) The color palette in photographic toning language
+(d) The photographic style and a specific visual reference (photographer name or style period)
 
 {
   "title": "carousel topic (internal label only)",
-  "visual_series_anchor": "2-3 sentences: shared setting, lighting character, color palette, photographic style that ALL slides must share",
+  "visual_series_anchor": "3-4 sentences: exact type of space with named architectural elements and materials, lighting character and source, color palette in photographic terms, photographic style with specific reference. This must be so precise that all slides look like stills from the same photo shoot.",
   "caption": "post caption max 280 chars — drives the first swipe",
   "hashtags": ["hashtag1", "hashtag2", "hashtag3"],
   "slides": [
@@ -294,7 +306,7 @@ The "visual_series_anchor" is the most important field — it defines the shared
       "order": 1,
       "headline": "Hook headline max 8 words",
       "body": "1-2 supporting sentences or null",
-      "image_prompt": "What is UNIQUE about THIS slide only — subject, action, specific detail. The visual_series_anchor defines the shared world; this describes what differs per frame.",
+      "image_prompt": "Full 60-120 word photographer's brief: specific subject in this frame, exact setting details grounded in this brand's world, lighting direction and quality, color story, composition and depth of field, mood, photographic style, technical reference. Be concrete and literal — describe exactly what should be in the image.",
       "cta": null
     }
   ]
@@ -318,31 +330,43 @@ export function buildCarouselSlidePrompt(
   slideNumber: number,
   totalSlides: number,
 ): string {
-  const parts: string[] = []
+  // Build a structured, self-contained photographer's brief for this single slide.
+  // The series anchor establishes the shared world; the slide prompt adds what is
+  // specific and different about this frame. Together they form a complete brief.
 
-  // The series anchor is the shared visual world — it defines the environment,
-  // lighting, color palette, and style that every slide must inherit
+  const brandColorNote = hexToPhotographicToning(brand.primary_color)
+  const lightingNote = inferLightingFromStyle(brand.visual_style)
+  const photoRef = inferPhotographicReference(brand)
+  const industryNote = inferIndustryPhotographyConventions(
+    brand.target_audience, brand.tagline, brand.mission
+  )
+
+  const lines: string[] = []
+
+  // 1. Establish the shared photographic world from the series anchor
   if (seriesAnchor?.trim()) {
-    parts.push(`SHARED VISUAL WORLD FOR THIS CAROUSEL (all ${totalSlides} slides must share this):\n${seriesAnchor.trim()}`)
+    lines.push(`PHOTOGRAPHIC WORLD (shared across all ${totalSlides} slides of this carousel):\n${seriesAnchor.trim()}`)
   }
 
-  // The slide-specific prompt describes what is unique about THIS frame
-  parts.push(`THIS SPECIFIC SLIDE (${slideNumber} of ${totalSlides}):\n${slidePrompt.trim()}`)
+  // 2. Describe the specific scene for this slide
+  lines.push(`THIS FRAME (slide ${slideNumber} of ${totalSlides}):\n${slidePrompt.trim()}`)
 
-  // Continuity enforcement
-  parts.push(`CONTINUITY REQUIREMENT: This image must look like it was shot in the same session as the other slides. Same lighting quality and direction. Same color palette. Same photographic style and grain. A viewer should be able to tell all ${totalSlides} slides belong together.`)
-
-  // Brand-specific visual note
-  const negVisual = buildNegativePrompt(brand)
-  if (negVisual) {
-    // Just pull the first 3 brand-specific negatives as a reminder
-    const keyNegatives = negVisual.split(',').slice(0, 4).join(', ')
-    parts.push(`Avoid: ${keyNegatives}`)
+  // 3. Brand visual identity enforcement
+  const brandLines: string[] = []
+  if (brandColorNote) brandLines.push(`Color grade: ${brandColorNote}`)
+  if (lightingNote) brandLines.push(`Lighting: ${lightingNote}`)
+  if (photoRef) brandLines.push(`Style reference: ${photoRef}`)
+  if (industryNote) brandLines.push(`Industry conventions: ${industryNote}`)
+  if (brandLines.length > 0) {
+    lines.push(`BRAND VISUAL SIGNATURE:\n${brandLines.join('\n')}`)
   }
 
-  parts.push('authentic brand photography, no text overlays, no watermarks')
+  // 4. Continuity and quality requirements
+  lines.push(`CONTINUITY: This image must look like it belongs in the same editorial shoot as the other ${totalSlides - 1} slides. Same lighting direction and quality. Same color palette. Same grain and photographic style. A viewer scrolling the carousel must instantly feel these belong together.`)
 
-  return parts.join('\n\n')
+  lines.push('authentic brand photography, no text overlays, no watermarks, no logos, no graphic elements, no collage borders')
+
+  return lines.join('\n\n')
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -484,19 +508,26 @@ export function buildNegativePrompt(brand: Record<string, any>): string {
     'over-posed', 'unnatural smile', 'forced expression',
   ]
 
-  const combined = `${brand.target_audience || ''} ${brand.tagline || ''} ${brand.mission || ''}`.toLowerCase()
+  const combined = `${brand.target_audience || ''} ${brand.tagline || ''} ${brand.mission || ''} ${brand.industry || ''}`.toLowerCase()
 
-  if (/(restaurant|food|café|pizza|culinary|bakery)/i.test(combined)) {
+  if (/(restaurant|food|café|cafe|pizza|culinary|bakery|cocina|restaurante)/i.test(combined)) {
     base.push(
       'fake plastic food', 'unappetizing', 'poorly lit food', 'dirty unintentional',
       'food styling that looks artificial', 'perfect symmetrical plating', 'over-garnished'
     )
   }
-  if (/(fitness|gym|sport|athlete)/i.test(combined)) {
+  if (/(fitness|gym|sport|athlete|deporte)/i.test(combined)) {
     base.push('cheesy stock athlete', 'fake effort', 'overly posed sports shot')
   }
-  if (/(luxury|premium)/i.test(combined)) {
+  if (/(luxury|premium|lujo)/i.test(combined)) {
     base.push('cheap looking', 'cluttered', 'low budget')
+  }
+  if (/(interior|interioris|decoraci|diseño de interiores|reforma|real estate|property)/i.test(combined)) {
+    base.push(
+      'abandoned building', 'derelict space', 'industrial ruin', 'dirty walls',
+      'unfinished construction', 'empty warehouse without styling',
+      'clinical showroom', 'overly perfect staging', 'harsh flash lighting on interiors'
+    )
   }
 
   return base.join(', ')
@@ -567,20 +598,23 @@ function inferLightingFromStyle(style: string): string {
 }
 
 function inferPhotographicReference(brand: Record<string, any>): string {
-  const combined = `${brand.target_audience || ''} ${brand.tagline || ''} ${brand.mission || ''} ${brand.visual_style || ''}`.toLowerCase()
+  const combined = `${brand.target_audience || ''} ${brand.tagline || ''} ${brand.mission || ''} ${brand.visual_style || ''} ${brand.industry || ''}`.toLowerCase()
 
-  if (/(restaurant|food|café|pizza|culinary|bakery)/i.test(combined)) {
+  if (/(restaurant|food|café|cafe|pizza|culinary|bakery|gastro|cocina|restaurante|pizzer)/i.test(combined)) {
     if (/moody|dark/i.test(combined)) {
       return 'food photography in the style of Marcus Nilsson — dark, textured, European editorial, dramatic light'
     }
     return 'food photography in the style of Gentl & Hyers — warm natural light, documentary authenticity, Italian culinary intimacy'
   }
-  if (/(fitness|gym|athlete)/i.test(combined)) return 'sports photography in the style of Platon — raw, intense, tight framing, human effort'
-  if (/(luxury|premium|high-end)/i.test(combined)) return 'luxury editorial in the style of Mario Testino — aspirational, polished, elevated'
-  if (/(wellness|yoga|mindfulness)/i.test(combined)) return 'wellness photography in the style of Sarah Ryhanen — soft, meditative, natural'
-  if (/(tech|startup|digital)/i.test(combined)) return 'corporate editorial in the style of Stephan Zaubitzer — clean, conceptual, modern'
-  if (/(beauty|cosmetics|skincare)/i.test(combined)) return 'beauty photography in the style of Lachlan Bailey — luminous, honest, clean'
-  if (/(real estate|interior|architecture)/i.test(combined)) return 'architectural photography in the style of Rory Gardiner — precise, light-filled, aspirational living'
+  if (/(fitness|gym|athlete|sport|deporte)/i.test(combined)) return 'sports photography in the style of Platon — raw, intense, tight framing, human effort'
+  if (/(luxury|premium|high-end|lujo)/i.test(combined)) return 'luxury editorial in the style of Mario Testino — aspirational, polished, elevated'
+  if (/(wellness|yoga|mindfulness|bienestar)/i.test(combined)) return 'wellness photography in the style of Sarah Ryhanen — soft, meditative, natural'
+  if (/(tech|startup|digital|software|saas)/i.test(combined)) return 'corporate editorial in the style of Stephan Zaubitzer — clean, conceptual, modern'
+  if (/(beauty|cosmetics|skincare|belleza|cosmética)/i.test(combined)) return 'beauty photography in the style of Lachlan Bailey — luminous, honest, clean'
+  if (/(interior|interioris|decoraci|diseño de interiores|reforma|mobiliario|amuebl|espacio|arquitectura|real estate|property|architecture)/i.test(combined)) {
+    return 'interior and architectural photography in the style of Rory Gardiner and François Halard — precise natural light, human-scale compositions, materials and textures as protagonists, aspirational but liveable'
+  }
+  if (/(fashion|moda|ropa|clothing|retail)/i.test(combined)) return 'fashion editorial in the style of Juergen Teller — candid, colour-saturated, real moments over posed perfection'
 
   return 'commercial editorial photography — brand-appropriate, authentic, professional'
 }
@@ -588,27 +622,31 @@ function inferPhotographicReference(brand: Record<string, any>): string {
 function inferIndustryPhotographyConventions(
   targetAudience: string,
   tagline: string,
-  mission: string
+  mission: string,
+  industry?: string,
 ): string {
-  const combined = `${targetAudience || ''} ${tagline || ''} ${mission || ''}`.toLowerCase()
+  const combined = `${targetAudience || ''} ${tagline || ''} ${mission || ''} ${industry || ''}`.toLowerCase()
 
-  if (/(restaurant|food|café|pizza|culinary|bakery|pastry)/i.test(combined)) {
+  if (/(restaurant|food|café|cafe|pizza|culinary|bakery|pastry|cocina|restaurante|gastrono)/i.test(combined)) {
     return 'hero ingredient or process shots, steam and texture visible, imperfect rustic plating preferred over perfect symmetry, human hands in frame add authenticity, wood fire and char marks are beauty marks not flaws'
   }
-  if (/(fitness|gym|workout|athlete)/i.test(combined)) {
+  if (/(fitness|gym|workout|athlete|deporte)/i.test(combined)) {
     return 'motion blur or freeze-frame action, sweat and effort are aspirational, outdoor environments preferred, raw authentic exertion'
   }
-  if (/(wellness|yoga|meditation)/i.test(combined)) {
+  if (/(wellness|yoga|meditation|bienestar|meditaci)/i.test(combined)) {
     return 'breathing room in the frame, peaceful negative space, restful human subjects, natural materials and soft surfaces'
   }
-  if (/(luxury|premium|high-end)/i.test(combined)) {
-    return 'materials and craftsmanship in close detail, quality through texture and surface, restraint in composition'
+  if (/(luxury|premium|high-end|lujo)/i.test(combined)) {
+    return 'materials and craftsmanship in close detail, quality through texture and surface, restraint in composition, aspirational but never cold'
   }
-  if (/(real estate|property|interior)/i.test(combined)) {
-    return 'natural light flooding spaces, lifestyle suggesting habitation, warm and inviting over clinical showroom'
+  if (/(interior|interioris|decoraci|diseño de interiores|reforma|mobiliario|amuebl|espacio habitable|arquitectura de interior|real estate|property)/i.test(combined)) {
+    return 'spaces photographed as aspirational but liveable — natural light is the hero, never flash or artificial studio lighting; materials and textures in close detail (fabric weave, stone grain, wood grain); human scale implied through furniture and objects; avoid clinical showroom feel — a cup of coffee on the table, a book left open, a throw casually placed tells the story better than a sterile perfect setup; wide shots establish the spatial story, detail shots earn the emotional texture'
   }
-  if (/(retail|fashion|clothing)/i.test(combined)) {
-    return 'product as hero with lifestyle context, clean presentation, color story consistent with brand palette'
+  if (/(architecture|arquitectura)/i.test(combined)) {
+    return 'architectural photography — geometry and light as compositional elements, shadow lines as graphic design, human presence optional but grounding, exterior and interior equally important, golden-hour exterior shots are a signature'
+  }
+  if (/(retail|fashion|moda|clothing|ropa)/i.test(combined)) {
+    return 'product as hero with lifestyle context, clean presentation, color story consistent with brand palette, aspirational context without artificiality'
   }
 
   return ''

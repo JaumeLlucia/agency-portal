@@ -10,7 +10,7 @@ async function getSupabase() {
     {
       cookies: {
         getAll: () => cookieStore.getAll(),
-        setAll: (cs: {name: string; value: string; options: Record<string, unknown>}[]) => cs.forEach(({ name, value, options }) =>
+        setAll: (cs: { name: string; value: string; options: Record<string, unknown> }[]) => cs.forEach(({ name, value, options }) =>
           cookieStore.set(name, value, options)
         ),
       },
@@ -18,8 +18,18 @@ async function getSupabase() {
   )
 }
 
-const ALLOWED_STATUSES = ['draft', 'scheduled', 'in_review', 'approved', 'revision_requested', 'failed']
-
+const ALLOWED_STATUSES = [
+  'draft',
+  'scheduled',
+  'in_review',
+  'approved',
+  'revision_requested',
+  'failed',
+  'published',
+  'assembling',
+  'assembling_complete',
+  'generated',
+]
 export async function DELETE(
   _req: NextRequest,
   { params }: { params: Promise<{ item_id: string }> }

@@ -193,26 +193,44 @@ export default function ContentDetailPage() {
     }
   }
 
-  async function regenerate() {
+  async function regenerate(withNotes = false) {
     if (!item) return
     setSaving(true)
     setError('')
+
+    // Combine original direction with revision notes as new guidance
+    const combinedDirection = withNotes && revisionNotes.trim()
+      ? [item.direction, `REVISION FEEDBACK — apply these corrections:\n${revisionNotes.trim()}`]
+          .filter(Boolean).join('\n\n')
+      : item.direction
+
     const res = await fetch('/api/content/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         client_id: clientId,
+        item_id: itemId,          // update same row, not create new
         platform: item.platform,
         content_type: item.content_type,
         pillar: item.pillar,
-        direction: item.direction,
+        direction: combinedDirection,
       }),
     })
     const data = await res.json()
     if (res.ok) {
       setCaption(data.caption || '')
       setHashtagList(Array.isArray(data.hashtags) ? data.hashtags : [])
-      setItem((prev: any) => ({ ...prev, image_prompt: data.image_prompt }))
+      setItem((prev: any) => ({
+        ...prev,
+        image_prompt: data.image_prompt,
+        status: 'in_review',
+        direction: combinedDirection,
+      }))
+      if (withNotes) {
+        setRevisionNotes('')
+        setSuccess('Regenerated with your feedback ✓')
+        setTimeout(() => setSuccess(''), 3000)
+      }
     } else {
       setError(data.error || 'Regeneration failed')
     }
@@ -648,20 +666,34 @@ export default function ContentDetailPage() {
           {/* Revision notes */}
           {!isPublished && (
             <div style={{ marginBottom: '24px' }}>
-              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '8px' }}>Revision notes</div>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '8px' }}>
+                Revision feedback
+              </div>
               <textarea
                 style={{ ...input, minHeight: '80px', resize: 'vertical' as const }}
                 value={revisionNotes}
                 onChange={e => setRevisionNotes(e.target.value.slice(0, 1000))}
-                placeholder="What needs to change..."
+                placeholder="What needs to change — be specific. This becomes the new brief for regeneration."
               />
-              <button
-                onClick={requestRevision}
-                disabled={saving || !revisionNotes.trim()}
-                style={{ marginTop: '8px', padding: '8px 16px', background: 'transparent', border: '1px solid #5a2a2a', borderRadius: '8px', color: '#e87461', fontSize: '13px', cursor: 'pointer' }}
-              >
-                Request revision
-              </button>
+              <div style={{ display: 'flex', gap: '8px', marginTop: '8px', flexWrap: 'wrap' as const }}>
+                <button
+                  onClick={() => regenerate(true)}
+                  disabled={saving || !revisionNotes.trim()}
+                  style={{ padding: '8px 16px', background: '#0a1a0a', border: '1px solid #2a4a2a', borderRadius: '8px', color: '#8DB4A0', fontSize: '13px', cursor: 'pointer' }}
+                >
+                  {saving ? 'Regenerating...' : '↺ Regenerate with these notes'}
+                </button>
+                <button
+                  onClick={requestRevision}
+                  disabled={saving || !revisionNotes.trim()}
+                  style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #5a2a2a', borderRadius: '8px', color: '#e87461', fontSize: '13px', cursor: 'pointer' }}
+                >
+                  Flag for revision
+                </button>
+              </div>
+              <p style={{ fontSize: '11px', color: '#444', marginTop: '6px', marginBottom: 0 }}>
+                "Regenerate" rewrites the content using your notes as the new brief. "Flag" saves the note for manual follow-up without regenerating.
+              </p>
             </div>
           )}
 
@@ -674,11 +706,11 @@ export default function ContentDetailPage() {
 
           {!isPublished && (
             <button
-              onClick={regenerate}
+              onClick={() => regenerate(false)}
               disabled={saving}
               style={{ padding: '10px 20px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#555', fontSize: '13px', cursor: 'pointer' }}
             >
-              ↺ Regenerate caption
+              ↺ Regenerate (same brief)
             </button>
           )}
         </div>
