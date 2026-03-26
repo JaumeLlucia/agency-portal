@@ -57,6 +57,7 @@ export default function ContentDetailPage() {
   const [hashtagInput, setHashtagInput] = useState('')
   const [revisionNotes, setRevisionNotes] = useState('')
   const [scheduledAt, setScheduledAt] = useState('')
+  const [generatingImage, setGeneratingImage] = useState(false)
 
   // Voiceover state
   const [voiceoverText, setVoiceoverText] = useState('')
@@ -207,17 +208,58 @@ export default function ContentDetailPage() {
     setSaving(true)
     setError('')
 
-    // Use revision notes as new direction when provided (replace, don't nest)
     const combinedDirection = withNotes && revisionNotes.trim()
       ? revisionNotes.trim()
       : item.direction
 
+    const isCarousel = item.content_type === 'carousel'
+
+    // ── Carousel: one endpoint handles structure + all slide images ────────
+    if (isCarousel) {
+      const res = await fetch('/api/content/generate-carousel', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_id: clientId,
+          item_id: itemId,
+          platform: item.platform,
+          direction: combinedDirection,
+          pillar: item.pillar,
+        }),
+      })
+      const data = await res.json()
+      if (res.ok) {
+        setCaption(data.caption || '')
+        setHashtagList(Array.isArray(data.hashtags) ? data.hashtags : [])
+        setItem((prev: any) => ({
+          ...prev,
+          image_url: data.slides?.[0]?.image_url || prev.image_url,
+          status: 'in_review',
+          direction: combinedDirection,
+          metadata: {
+            visual_series_anchor: data.visual_series_anchor,
+            slides: data.slides,
+          },
+        }))
+        if (withNotes) {
+          setRevisionNotes('')
+          setSuccess('Carousel regenerated with your feedback ✓')
+          setTimeout(() => setSuccess(''), 3000)
+        }
+      } else {
+        setError(data.error || 'Carousel regeneration failed')
+      }
+      setSaving(false)
+      return
+    }
+
+    // ── Post / Story / Reel: Step 1 — regenerate caption + image_prompt ───
     const res = await fetch('/api/content/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         client_id: clientId,
-        item_id: itemId,          // update same row, not create new
+        item_id: itemId,
         platform: item.platform,
         content_type: item.content_type,
         pillar: item.pillar,
@@ -225,22 +267,51 @@ export default function ContentDetailPage() {
       }),
     })
     const data = await res.json()
-    if (res.ok) {
-      setCaption(data.caption || '')
-      setHashtagList(Array.isArray(data.hashtags) ? data.hashtags : [])
-      setItem((prev: any) => ({
-        ...prev,
-        image_prompt: data.image_prompt,
-        status: 'in_review',
-        direction: combinedDirection,
-      }))
-      if (withNotes) {
-        setRevisionNotes('')
-        setSuccess('Regenerated with your feedback ✓')
-        setTimeout(() => setSuccess(''), 3000)
-      }
-    } else {
+    if (!res.ok) {
       setError(data.error || 'Regeneration failed')
+      setSaving(false)
+      return
+    }
+
+    setCaption(data.caption || '')
+    setHashtagList(Array.isArray(data.hashtags) ? data.hashtags : [])
+    const newImagePrompt = data.image_prompt
+    setItem((prev: any) => ({
+      ...prev,
+      image_prompt: newImagePrompt,
+      status: 'in_review',
+      direction: combinedDirection,
+      metadata: data.script ? { ...(prev.metadata || {}), script: data.script } : prev.metadata,
+    }))
+
+    // ── Step 2 — regenerate the actual image with the new prompt ───────────
+    if (newImagePrompt) {
+      setGeneratingImage(true)
+      try {
+        const imgRes = await fetch('/api/content/generate-image', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            client_id: clientId,
+            item_id: itemId,
+            prompt: newImagePrompt,
+            platform: item.platform,
+            content_type: item.content_type,
+            quality: 'schnell',
+          }),
+        })
+        const imgData = await imgRes.json()
+        if (imgRes.ok && imgData.image_url) {
+          setItem((prev: any) => ({ ...prev, image_url: imgData.image_url }))
+        }
+      } catch { /* image generation failed — caption already saved */ }
+      setGeneratingImage(false)
+    }
+
+    if (withNotes) {
+      setRevisionNotes('')
+      setSuccess('Regenerated with your feedback ✓')
+      setTimeout(() => setSuccess(''), 3000)
     }
     setSaving(false)
   }
@@ -417,13 +488,23 @@ export default function ContentDetailPage() {
 
         {/* Left — Preview */}
         <div>
-          {item.image_url ? (
-            <img src={item.image_url} alt="" style={{ width: '100%', borderRadius: '12px', border: '1px solid #1e1e1e', display: 'block' }} />
-          ) : (
-            <div style={{ width: '100%', aspectRatio: '1', background: '#141414', border: '1px dashed #2a2a2a', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-              <span style={{ fontSize: '13px', color: '#333' }}>No image generated</span>
-            </div>
-          )}
+          <div style={{ position: 'relative' as const }}>
+            {item.image_url ? (
+              <img src={item.image_url} alt="" style={{ width: '100%', borderRadius: '12px', border: '1px solid #1e1e1e', display: 'block', opacity: generatingImage ? 0.4 : 1, transition: 'opacity 0.3s' }} />
+            ) : (
+              <div style={{ width: '100%', aspectRatio: '1', background: '#141414', border: '1px dashed #2a2a2a', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <span style={{ fontSize: '13px', color: '#333' }}>No image generated</span>
+              </div>
+            )}
+            {generatingImage && (
+              <div style={{
+                position: 'absolute' as const, inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                borderRadius: '12px', background: '#0f0f0f88',
+              }}>
+                <span style={{ fontSize: '13px', color: '#8DB4A0' }}>Generating image...</span>
+              </div>
+            )}
+          </div>
 
           {item.image_prompt && (
             <div style={{ marginTop: '12px', padding: '12px', background: '#0a0a0a', borderRadius: '8px', border: '1px solid #1a1a1a' }}>
@@ -686,21 +767,21 @@ export default function ContentDetailPage() {
               <div style={{ display: 'flex', gap: '8px', marginTop: '8px', flexWrap: 'wrap' as const }}>
                 <button
                   onClick={() => regenerate(true)}
-                  disabled={saving || !revisionNotes.trim()}
+                  disabled={saving || generatingImage || !revisionNotes.trim()}
                   style={{ padding: '8px 16px', background: '#0a1a0a', border: '1px solid #2a4a2a', borderRadius: '8px', color: '#8DB4A0', fontSize: '13px', cursor: 'pointer' }}
                 >
-                  {saving ? 'Regenerating...' : '↺ Regenerate with these notes'}
+                  {saving && !generatingImage ? 'Regenerating caption...' : generatingImage ? 'Regenerating image...' : '↺ Regenerate with these notes'}
                 </button>
                 <button
                   onClick={requestRevision}
-                  disabled={saving || !revisionNotes.trim()}
+                  disabled={saving || generatingImage || !revisionNotes.trim()}
                   style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #5a2a2a', borderRadius: '8px', color: '#e87461', fontSize: '13px', cursor: 'pointer' }}
                 >
                   Flag for revision
                 </button>
               </div>
               <p style={{ fontSize: '11px', color: '#444', marginTop: '6px', marginBottom: 0 }}>
-                "Regenerate" rewrites the content using your notes as the new brief. "Flag" saves the note for manual follow-up without regenerating.
+                "Regenerate" rewrites caption and image using your notes as the new brief. "Flag" saves the note for manual follow-up without regenerating.
               </p>
             </div>
           )}
@@ -715,10 +796,10 @@ export default function ContentDetailPage() {
           {!isPublished && (
             <button
               onClick={() => regenerate(false)}
-              disabled={saving}
+              disabled={saving || generatingImage}
               style={{ padding: '10px 20px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#555', fontSize: '13px', cursor: 'pointer' }}
             >
-              ↺ Regenerate (same brief)
+              {saving || generatingImage ? 'Regenerating...' : '↺ Regenerate (same brief)'}
             </button>
           )}
         </div>

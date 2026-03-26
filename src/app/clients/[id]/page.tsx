@@ -2,6 +2,43 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
+import { revalidatePath } from 'next/cache'
+
+async function changePlan(formData: FormData) {
+  'use server'
+  const clientId = formData.get('client_id') as string
+  const plan = formData.get('plan') as string
+  if (!clientId || !plan) return
+  const cookieStore = await cookies()
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
+  )
+  await supabase.from('clients')
+    .update({ plan, updated_at: new Date().toISOString() })
+    .eq('id', clientId)
+  revalidatePath(`/clients/${clientId}`)
+  revalidatePath('/dashboard')
+}
+
+async function changeStatus(formData: FormData) {
+  'use server'
+  const clientId = formData.get('client_id') as string
+  const status = formData.get('status') as string
+  if (!clientId || !status) return
+  const cookieStore = await cookies()
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
+  )
+  await supabase.from('clients')
+    .update({ status, updated_at: new Date().toISOString() })
+    .eq('id', clientId)
+  revalidatePath(`/clients/${clientId}`)
+  revalidatePath('/dashboard')
+}
 
 async function deleteClient(formData: FormData) {
   'use server'
@@ -280,19 +317,87 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
               <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '16px' }}>
                 Details
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+
+              {/* Static info */}
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
                 {[
-                  { label: 'Email', value: client.email },
-                  { label: 'Status', value: client.status },
+                  { label: 'Email', value: client.email || '—' },
                   { label: 'Since', value: new Date(client.created_at).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }) },
                 ].map(row => (
                   <div key={row.label} style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span style={{ fontSize: '11px', color: '#444' }}>{row.label}</span>
-                    <span style={{ fontSize: '11px', color: '#666', textTransform: 'capitalize' as const }}>{row.value}</span>
+                    <span style={{ fontSize: '11px', color: '#666' }}>{row.value}</span>
                   </div>
                 ))}
               </div>
-              <form action={deleteClient} style={{ marginTop: '16px' }}>
+
+              {/* Plan selector */}
+              <form action={changePlan} style={{ marginBottom: '10px' }}>
+                <input type="hidden" name="client_id" value={id} />
+                <div style={{ fontSize: '10px', color: '#444', letterSpacing: '1px', textTransform: 'uppercase' as const, marginBottom: '6px' }}>Plan</div>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <select
+                    name="plan"
+                    defaultValue={client.plan || 'starter'}
+                    style={{
+                      flex: 1, padding: '7px 10px', background: '#111',
+                      border: '1px solid #2a2a2a', borderRadius: '6px',
+                      color: '#f0ede6', fontSize: '13px', outline: 'none',
+                      fontFamily: 'system-ui, sans-serif',
+                    }}
+                  >
+                    <option value="starter">Starter — €299/mo · 8 posts</option>
+                    <option value="growth">Growth — €599/mo · 20 posts</option>
+                    <option value="pro">Pro — €999/mo · 40 posts</option>
+                  </select>
+                  <button
+                    type="submit"
+                    style={{
+                      padding: '7px 12px', background: '#1a2a1a',
+                      border: '1px solid #3a5a3a', borderRadius: '6px',
+                      color: '#8DB4A0', fontSize: '12px', cursor: 'pointer',
+                      whiteSpace: 'nowrap' as const,
+                    }}
+                  >
+                    Save
+                  </button>
+                </div>
+              </form>
+
+              {/* Status selector */}
+              <form action={changeStatus} style={{ marginBottom: '16px' }}>
+                <input type="hidden" name="client_id" value={id} />
+                <div style={{ fontSize: '10px', color: '#444', letterSpacing: '1px', textTransform: 'uppercase' as const, marginBottom: '6px' }}>Status</div>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <select
+                    name="status"
+                    defaultValue={client.status || 'active'}
+                    style={{
+                      flex: 1, padding: '7px 10px', background: '#111',
+                      border: '1px solid #2a2a2a', borderRadius: '6px',
+                      color: '#f0ede6', fontSize: '13px', outline: 'none',
+                      fontFamily: 'system-ui, sans-serif',
+                    }}
+                  >
+                    <option value="active">Active</option>
+                    <option value="onboarding">Onboarding</option>
+                    <option value="paused">Paused</option>
+                  </select>
+                  <button
+                    type="submit"
+                    style={{
+                      padding: '7px 12px', background: '#1a2a1a',
+                      border: '1px solid #3a5a3a', borderRadius: '6px',
+                      color: '#8DB4A0', fontSize: '12px', cursor: 'pointer',
+                      whiteSpace: 'nowrap' as const,
+                    }}
+                  >
+                    Save
+                  </button>
+                </div>
+              </form>
+
+              <form action={deleteClient}>
                 <input type="hidden" name="client_id" value={id} />
                 <button
                   type="submit"

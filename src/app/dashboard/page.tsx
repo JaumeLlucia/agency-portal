@@ -74,7 +74,7 @@ export default async function DashboardPage() {
     { data: jobCosts },
     { data: monthlyItems },
   ] = await Promise.all([
-    supabase.from('clients').select('id, name, tier, status, created_at').order('created_at', { ascending: false }),
+    supabase.from('clients').select('id, name, plan, status, created_at').order('created_at', { ascending: false }),
     supabase.from('content_items')
       .select('id, client_id, platform, content_type, pillar, caption, image_url, status, created_at, clients(name)')
       .eq('status', 'in_review')
@@ -168,7 +168,7 @@ export default async function DashboardPage() {
             { label: 'Active clients', value: clients?.filter(c => !c.status || c.status === 'active').length || 0, color: '#8DB4A0' },
             { label: 'Needs review', value: totalPending || 0, color: '#C4956A' },
             { label: 'Published total', value: totalPublished || 0, color: '#8AA8D4' },
-            { label: 'MRR est.', value: `€${((clients || []).reduce((sum, c) => sum + (c.tier === 'pro' ? 999 : c.tier === 'growth' ? 599 : 299), 0)).toLocaleString()}`, color: '#8DB4A0' },
+            { label: 'MRR est.', value: `€${((clients || []).reduce((sum, c) => sum + (c.plan === 'pro' ? 999 : c.plan === 'growth' ? 599 : 299), 0)).toLocaleString()}`, color: '#8DB4A0' },
           ].map(stat => (
             <div key={stat.label} style={{ ...card, textAlign: 'center' as const }}>
               <div style={{ fontSize: '28px', fontWeight: '300', color: stat.color }}>{stat.value}</div>
@@ -296,12 +296,12 @@ export default async function DashboardPage() {
                       <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                         <span style={{
                           fontSize: '10px', padding: '2px 8px', borderRadius: '3px',
-                          background: `${TIER_COLORS[client.tier] || '#555'}22`,
-                          color: TIER_COLORS[client.tier] || '#555',
-                          border: `1px solid ${TIER_COLORS[client.tier] || '#555'}44`,
+                          background: `${TIER_COLORS[client.plan] || '#555'}22`,
+                          color: TIER_COLORS[client.plan] || '#555',
+                          border: `1px solid ${TIER_COLORS[client.plan] || '#555'}44`,
                           textTransform: 'capitalize',
                         }}>
-                          {client.tier}
+                          {client.plan}
                         </span>
                         <span style={{
                           fontSize: '10px', padding: '2px 8px', borderRadius: '3px',
