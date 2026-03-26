@@ -82,12 +82,16 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Failed to parse script from AI' }, { status: 500 })
   }
 
-  // Persist caption to content item
+  // Persist caption, hashtags, and video metadata to content item
   await supabase
     .from('content_items')
     .update({
       caption:    parsed.caption?.trim().slice(0, 2200) || null,
       hashtags:   Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
+      metadata:   JSON.stringify({
+        voiceover: parsed.voiceover || null,
+        shots:     Array.isArray(parsed.shots) ? parsed.shots : null,
+      }),
       updated_at: new Date().toISOString(),
     })
     .eq('id', item_id)

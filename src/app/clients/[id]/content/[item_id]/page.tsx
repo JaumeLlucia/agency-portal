@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams } from 'next/navigation'
 
 const STATUS_LABELS: Record<string, string> = {
@@ -30,6 +30,13 @@ const PLATFORM_ICONS: Record<string, string> = {
   facebook: '◧',
 }
 
+const VOICES = [
+  { id: 'JBFqnCBsd6RMkjVDRZzb', name: 'George (multilingual)' },
+  { id: 'ErXwobaYiN019PkySvjV', name: 'Antoni (multilingual)' },
+  { id: 'EXAVITQu4vr4xnSDxMaL', name: 'Bella (multilingual)' },
+  { id: 'VR6AewLTigWG4xSOukaG', name: 'Arnold (multilingual)' },
+]
+
 export default function ContentDetailPage() {
   const params = useParams()
   const clientId = params.id as string
@@ -45,9 +52,18 @@ export default function ContentDetailPage() {
   const [success, setSuccess] = useState('')
 
   const [caption, setCaption] = useState('')
-  const [hashtags, setHashtags] = useState('')
+  const [hashtagList, setHashtagList] = useState<string[]>([])
+  const [hashtagInput, setHashtagInput] = useState('')
   const [revisionNotes, setRevisionNotes] = useState('')
   const [scheduledAt, setScheduledAt] = useState('')
+
+  // Voiceover state
+  const [voiceoverText, setVoiceoverText] = useState('')
+  const [selectedVoice, setSelectedVoice] = useState('JBFqnCBsd6RMkjVDRZzb')
+  const [generatingVoiceover, setGeneratingVoiceover] = useState(false)
+  const [voiceoverUrl, setVoiceoverUrl] = useState<string | null>(null)
+  const [uploadingAudio, setUploadingAudio] = useState(false)
+  const audioInputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     async function load() {
@@ -66,11 +82,20 @@ export default function ContentDetailPage() {
           return
         }
 
-        setItem(iData.item)
+        const loadedItem = iData.item
+        setItem(loadedItem)
         setClient(cData.client || null)
-        setCaption(iData.item.caption || '')
-        setHashtags((iData.item.hashtags || []).join(', '))
-        setScheduledAt(iData.item.scheduled_at ? iData.item.scheduled_at.slice(0, 16) : '')
+        setCaption(loadedItem.caption || '')
+        setHashtagList(Array.isArray(loadedItem.hashtags) ? loadedItem.hashtags : [])
+        setScheduledAt(loadedItem.scheduled_at ? loadedItem.scheduled_at.slice(0, 16) : '')
+
+        // Initialize voiceover state
+        if (loadedItem.voiceover_url) setVoiceoverUrl(loadedItem.voiceover_url)
+
+        const meta = typeof loadedItem.metadata === 'string'
+          ? JSON.parse(loadedItem.metadata || '{}')
+          : (loadedItem.metadata || {})
+        setVoiceoverText(meta.script?.body || '')
       } catch (e: any) {
         setLoadError(e.message || 'Failed to load')
       } finally {
@@ -96,7 +121,7 @@ export default function ContentDetailPage() {
     setError('')
     const ok = await patch({
       caption: caption.trim(),
-      hashtags: hashtags.split(',').map((s: string) => s.trim()).filter(Boolean),
+      hashtags: hashtagList,
       scheduled_at: scheduledAt ? new Date(scheduledAt).toISOString() : null,
     })
     if (!ok) setError('Save failed')
@@ -109,7 +134,7 @@ export default function ContentDetailPage() {
     setError('')
     await patch({
       caption: caption.trim(),
-      hashtags: hashtags.split(',').map((s: string) => s.trim()).filter(Boolean),
+      hashtags: hashtagList,
     })
     const ok = await patch({ status: 'approved' })
     if (ok) setSuccess('Approved ✓')
@@ -173,12 +198,91 @@ export default function ContentDetailPage() {
     const data = await res.json()
     if (res.ok) {
       setCaption(data.caption || '')
-      setHashtags((data.hashtags || []).join(', '))
+      setHashtagList(Array.isArray(data.hashtags) ? data.hashtags : [])
       setItem((prev: any) => ({ ...prev, image_prompt: data.image_prompt }))
     } else {
       setError(data.error || 'Regeneration failed')
     }
     setSaving(false)
+  }
+
+  async function generateVoiceover() {
+    setGeneratingVoiceover(true)
+    setError('')
+    try {
+      const res = await fetch('/api/content/generate-voiceover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_id: clientId,
+          item_id: itemId,
+          voiceover: voiceoverText,
+          voice_id: selectedVoice,
+        }),
+      })
+      const data = await res.json()
+      if (res.ok && data.voiceover_url) {
+        setVoiceoverUrl(data.voiceover_url)
+        setSuccess('Voiceover generated ✓')
+        setTimeout(() => setSuccess(''), 3000)
+      } else {
+        setError(data.error || 'Voiceover generation failed')
+      }
+    } catch (e: any) {
+      setError(e.message || 'Voiceover generation failed')
+    } finally {
+      setGeneratingVoiceover(false)
+    }
+  }
+
+  async function handleAudioUpload(file: File) {
+    setUploadingAudio(true)
+    setError('')
+    try {
+      const formData = new FormData()
+      formData.append('file', file)
+      formData.append('client_id', clientId)
+      formData.append('item_id', itemId)
+      const res = await fetch('/api/content/upload-audio', {
+        method: 'POST',
+        body: formData,
+      })
+      const data = await res.json()
+      if (res.ok && data.voiceover_url) {
+        setVoiceoverUrl(data.voiceover_url)
+        setSuccess('Audio uploaded ✓')
+        setTimeout(() => setSuccess(''), 3000)
+      } else {
+        setError(data.error || 'Upload API not available')
+      }
+    } catch {
+      setError('Upload API not available')
+    } finally {
+      setUploadingAudio(false)
+    }
+  }
+
+  function addHashtag(raw: string) {
+    const tag = raw.trim().replace(/^#+/, '').trim()
+    if (!tag) return
+    // Avoid duplicates
+    if (!hashtagList.includes(tag)) {
+      setHashtagList(prev => [...prev, tag])
+    }
+    setHashtagInput('')
+  }
+
+  function handleHashtagKeyDown(e: React.KeyboardEvent<HTMLInputElement>) {
+    if (e.key === 'Enter' || e.key === ',') {
+      e.preventDefault()
+      addHashtag(hashtagInput)
+    } else if (e.key === 'Backspace' && hashtagInput === '' && hashtagList.length > 0) {
+      setHashtagList(prev => prev.slice(0, -1))
+    }
+  }
+
+  function removeHashtag(tag: string) {
+    setHashtagList(prev => prev.filter(h => h !== tag))
   }
 
   const input: React.CSSProperties = {
@@ -202,7 +306,17 @@ export default function ContentDetailPage() {
   )
 
   const isPublished = item.status === 'published'
-  const canPublish = item.status === 'approved'
+  const isApproved = item.status === 'approved'
+  const canPublish = isApproved
+  const isReel = item.content_type === 'reel' || item.content_type === 'video'
+
+  // Parse metadata safely
+  const metadata = typeof item.metadata === 'string'
+    ? (() => { try { return JSON.parse(item.metadata) } catch { return {} } })()
+    : (item.metadata || {})
+
+  const slides: any[] = metadata.slides || []
+  const script = metadata.script || null
 
   return (
     <div style={{ minHeight: '100vh', background: '#0f0f0f', color: '#f0ede6', fontFamily: 'system-ui, sans-serif' }}>
@@ -240,6 +354,9 @@ export default function ContentDetailPage() {
             <button onClick={approve} disabled={saving} style={{ padding: '8px 16px', background: '#f0ede6', border: 'none', borderRadius: '8px', color: '#0f0f0f', fontSize: '13px', fontWeight: '500', cursor: 'pointer' }}>
               ✓ Approve
             </button>
+          )}
+          {isApproved && (
+            <span style={{ fontSize: '13px', color: '#8DB4A0' }}>✓ Approved</span>
           )}
         </div>
       </div>
@@ -290,6 +407,7 @@ export default function ContentDetailPage() {
 
         {/* Right — Edit */}
         <div>
+          {/* Caption */}
           <div style={{ marginBottom: '20px' }}>
             <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '8px', display: 'flex', justifyContent: 'space-between' }}>
               <span>Caption</span>
@@ -303,24 +421,52 @@ export default function ContentDetailPage() {
             />
           </div>
 
+          {/* Hashtags chip UI */}
           <div style={{ marginBottom: '20px' }}>
             <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '8px' }}>
-              Hashtags <span style={{ color: '#333', letterSpacing: 0, textTransform: 'none' as const }}>comma separated, no #</span>
+              Hashtags
             </div>
-            <input
-              style={input}
-              value={hashtags}
-              onChange={e => setHashtags(e.target.value)}
-              disabled={isPublished}
-              placeholder="wellness, healthylifestyle, nutrition"
-            />
-            {hashtags && (
-              <div style={{ marginTop: '8px', fontSize: '13px', color: '#555', lineHeight: 1.6 }}>
-                {hashtags.split(',').map((h: string) => h.trim()).filter(Boolean).map((h: string) => `#${h}`).join(' ')}
-              </div>
-            )}
+            <div style={{
+              display: 'flex', flexWrap: 'wrap' as const, gap: '6px', alignItems: 'center',
+              padding: '8px 10px', background: '#111', border: '1px solid #2a2a2a',
+              borderRadius: '8px', minHeight: '42px',
+              opacity: isPublished ? 0.6 : 1,
+            }}>
+              {hashtagList.map(tag => (
+                <span key={tag} style={{
+                  display: 'inline-flex', alignItems: 'center', gap: '4px',
+                  padding: '4px 10px', background: '#1a1a1a', border: '1px solid #2a2a2a',
+                  borderRadius: '20px', fontSize: '12px', color: '#888',
+                }}>
+                  #{tag}
+                  {!isPublished && (
+                    <button
+                      onClick={() => removeHashtag(tag)}
+                      style={{ background: 'transparent', border: 'none', color: '#555', cursor: 'pointer', fontSize: '11px', padding: '0', lineHeight: 1 }}
+                    >
+                      ×
+                    </button>
+                  )}
+                </span>
+              ))}
+              {!isPublished && (
+                <input
+                  value={hashtagInput}
+                  onChange={e => setHashtagInput(e.target.value)}
+                  onKeyDown={handleHashtagKeyDown}
+                  onBlur={() => { if (hashtagInput.trim()) addHashtag(hashtagInput) }}
+                  placeholder={hashtagList.length === 0 ? 'Type a tag and press Enter' : '+tag'}
+                  style={{
+                    background: 'transparent', border: 'none', outline: 'none',
+                    color: '#f0ede6', fontSize: '12px', minWidth: '80px', flex: 1,
+                    fontFamily: 'system-ui, sans-serif',
+                  }}
+                />
+              )}
+            </div>
           </div>
 
+          {/* Schedule */}
           <div style={{ marginBottom: '24px' }}>
             <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '8px' }}>Schedule</div>
             <input
@@ -332,6 +478,156 @@ export default function ContentDetailPage() {
             />
           </div>
 
+          {/* Carousel slides */}
+          {slides.length > 0 && (
+            <div style={{ marginBottom: '24px' }}>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>
+                Carousel Slides
+              </div>
+
+              {metadata.visual_series_anchor && (
+                <div style={{ background: '#0a1a0a', border: '1px solid #1a3a1a', borderRadius: '8px', padding: '12px', marginBottom: '12px' }}>
+                  <div style={{ fontSize: '10px', letterSpacing: '2px', color: '#4a6a4a', textTransform: 'uppercase' as const, marginBottom: '6px' }}>Visual Series</div>
+                  <p style={{ fontSize: '12px', color: '#6a8a6a', margin: 0, fontStyle: 'italic' as const, lineHeight: 1.5 }}>{metadata.visual_series_anchor}</p>
+                </div>
+              )}
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                {slides.map((slide: any, idx: number) => (
+                  <div key={idx} style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '10px', padding: '12px', position: 'relative' as const }}>
+                    <div style={{ fontSize: '10px', color: '#444', letterSpacing: '1px', marginBottom: '8px' }}>SLIDE {idx + 1}</div>
+                    {slide.headline && (
+                      <div style={{ fontSize: '14px', fontWeight: 500, color: '#f0ede6', marginBottom: '6px', lineHeight: 1.4 }}>{slide.headline}</div>
+                    )}
+                    {slide.body && (
+                      <div style={{ fontSize: '13px', color: '#888', marginBottom: '8px', lineHeight: 1.5 }}>{slide.body}</div>
+                    )}
+                    {slide.image_url ? (
+                      <img src={slide.image_url} alt="" style={{ width: '100%', borderRadius: '6px', display: 'block' }} />
+                    ) : slide.image_prompt ? (
+                      <p style={{ fontSize: '11px', color: '#444', fontStyle: 'italic' as const, margin: 0, lineHeight: 1.4 }}>
+                        {slide.image_prompt.slice(0, 80)}{slide.image_prompt.length > 80 ? '…' : ''}
+                      </p>
+                    ) : null}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Reel script */}
+          {isReel && script && (
+            <div style={{ marginBottom: '24px' }}>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>Script</div>
+
+              {script.hook && (
+                <div style={{ background: '#1a1a2a', border: '1px solid #2a2a4a', borderRadius: '8px', padding: '12px', marginBottom: '8px' }}>
+                  <div style={{ fontSize: '10px', letterSpacing: '1px', color: '#8AA8D4', textTransform: 'uppercase' as const, marginBottom: '6px' }}>Hook</div>
+                  <p style={{ fontSize: '13px', color: '#8AA8D4', margin: 0, lineHeight: 1.6 }}>{script.hook}</p>
+                </div>
+              )}
+
+              {script.body && (
+                <div style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '8px', padding: '12px', marginBottom: '8px' }}>
+                  <div style={{ fontSize: '10px', letterSpacing: '1px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '6px' }}>Body</div>
+                  <p style={{ fontSize: '13px', color: '#d0cdc6', margin: 0, lineHeight: 1.6 }}>{script.body}</p>
+                </div>
+              )}
+
+              {script.cta && (
+                <div style={{ background: '#0a1a0a', border: '1px solid #2a3a2a', borderRadius: '8px', padding: '12px', marginBottom: '8px' }}>
+                  <div style={{ fontSize: '10px', letterSpacing: '1px', color: '#8DB4A0', textTransform: 'uppercase' as const, marginBottom: '6px' }}>CTA</div>
+                  <p style={{ fontSize: '13px', color: '#8DB4A0', margin: 0, lineHeight: 1.6 }}>{script.cta}</p>
+                </div>
+              )}
+
+              {script.voiceover_notes && (
+                <div style={{ background: '#1a1a1a', border: '1px solid #2a2a2a', borderRadius: '8px', padding: '12px' }}>
+                  <div style={{ fontSize: '10px', letterSpacing: '1px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '6px' }}>Voiceover Notes</div>
+                  <p style={{ fontSize: '13px', color: '#888', margin: 0, lineHeight: 1.6, fontStyle: 'italic' as const }}>{script.voiceover_notes}</p>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Voiceover section */}
+          {isReel && (
+            <div style={{ marginBottom: '24px' }}>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>Voiceover</div>
+
+              <textarea
+                style={{ ...input, minHeight: '80px', resize: 'vertical' as const, marginBottom: '10px' }}
+                value={voiceoverText}
+                onChange={e => setVoiceoverText(e.target.value)}
+                placeholder="Voiceover script text..."
+                disabled={isPublished}
+              />
+
+              <div style={{ marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <label style={{ fontSize: '12px', color: '#555' }}>Voice:</label>
+                <select
+                  value={selectedVoice}
+                  onChange={e => setSelectedVoice(e.target.value)}
+                  disabled={isPublished}
+                  style={{
+                    background: '#111', border: '1px solid #2a2a2a', borderRadius: '6px',
+                    color: '#888', fontSize: '13px', padding: '6px 10px', outline: 'none',
+                    fontFamily: 'system-ui, sans-serif',
+                  }}
+                >
+                  {VOICES.map(v => (
+                    <option key={v.id} value={v.id}>{v.name}</option>
+                  ))}
+                </select>
+              </div>
+
+              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' as const }}>
+                <button
+                  onClick={generateVoiceover}
+                  disabled={generatingVoiceover || !voiceoverText.trim() || isPublished}
+                  style={{
+                    padding: '8px 16px', background: '#1a2a1a', border: '1px solid #3a5a3a',
+                    borderRadius: '8px', color: '#8DB4A0', fontSize: '13px', cursor: 'pointer',
+                  }}
+                >
+                  {generatingVoiceover ? 'Generating...' : '▶ Generate voiceover'}
+                </button>
+
+                <button
+                  onClick={() => audioInputRef.current?.click()}
+                  disabled={uploadingAudio || isPublished}
+                  style={{
+                    padding: '8px 16px', background: 'transparent', border: '1px solid #2a2a2a',
+                    borderRadius: '8px', color: '#666', fontSize: '13px', cursor: 'pointer',
+                  }}
+                >
+                  {uploadingAudio ? 'Uploading...' : '↑ Upload audio manually'}
+                </button>
+
+                <input
+                  ref={audioInputRef}
+                  type="file"
+                  accept="audio/*"
+                  style={{ display: 'none' }}
+                  onChange={e => {
+                    const file = e.target.files?.[0]
+                    if (file) handleAudioUpload(file)
+                    e.target.value = ''
+                  }}
+                />
+              </div>
+
+              {voiceoverUrl && (
+                <audio
+                  controls
+                  src={voiceoverUrl}
+                  style={{ width: '100%', marginTop: '12px' }}
+                />
+              )}
+            </div>
+          )}
+
+          {/* Revision notes */}
           {!isPublished && (
             <div style={{ marginBottom: '24px' }}>
               <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '8px' }}>Revision notes</div>

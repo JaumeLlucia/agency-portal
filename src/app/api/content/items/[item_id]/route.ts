@@ -70,6 +70,9 @@ export async function PATCH(
   if (body.image_url !== undefined) {
     updates.image_url = String(body.image_url).trim().slice(0, 500)
   }
+  if (body.voiceover_url !== undefined) {
+    updates.voiceover_url = String(body.voiceover_url).trim().slice(0, 500)
+  }
 
   // ── Approval logic ──────────────────────────────────────────────────────────
   if (body.status === 'approved') {

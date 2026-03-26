@@ -37,6 +37,11 @@ export default function NewContentPage() {
   const [itemId,          setItemId]          = useState<string | null>(null)
   const [error,           setError]           = useState('')
 
+  // Suggest directions state
+  const [suggestions,        setSuggestions]        = useState<string[]>([])
+  const [loadingSuggestions, setLoadingSuggestions] = useState(false)
+  const [showSuggestions,    setShowSuggestions]    = useState(false)
+
   const isVideoType = VIDEO_TYPES.has(contentType)
 
   useEffect(() => {
@@ -80,34 +85,13 @@ export default function NewContentPage() {
     setError('')
     setResult(null)
 
-    // First create a content_item so we have an ID upfront
-    const createRes = await fetch('/api/content/items/create', {
+    const res = await fetch('/api/content/generate', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify({
         client_id:    clientId,
-        platform,
-        content_type: contentType,
-        pillar,
-        direction:    direction.trim(),
-        status:       'in_review',
-      }),
-    })
-    const createData = await createRes.json()
-    if (!createRes.ok) {
-      setError(createData.error || 'Failed to create content item')
-      setGenerating(false)
-      return
-    }
-    const newItemId = createData.item.id
-    setItemId(newItemId)
-
-    const res  = await fetch('/api/content/generate', {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({
-        client_id:    clientId,
-        item_id:      newItemId,
+        // Pass item_id when regenerating so the route updates instead of inserting
+        ...(itemId ? { item_id: itemId } : {}),
         platform,
         content_type: contentType,
         pillar,
@@ -123,35 +107,58 @@ export default function NewContentPage() {
     }
 
     setResult(data)
+    // The generate route returns the item_id it created or updated
+    if (data.item_id) setItemId(data.item_id)
     setGenerating(false)
   }
 
   async function generateImage(slideIndex?: number) {
     if (!result) return
-    const prompt = slideIndex !== undefined
-      ? result.slides?.[slideIndex]?.image_prompt
-      : result.image_prompt
-    if (!prompt) return
 
     setGeneratingImage(slideIndex !== undefined ? slideIndex : 'main')
 
-    const res  = await fetch('/api/content/generate-image', {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({
-        item_id:      itemId,
-        client_id:    clientId,
-        prompt,
-        platform,
-        content_type: contentType,
-        quality,
-        // Pass the visual series anchor so carousel slides look like frames from the same shoot
-        ...(slideIndex !== undefined && result?.visual_series_anchor
-          ? { series_anchor: result.visual_series_anchor, slide_number: slideIndex + 1 }
-          : {}),
-      }),
-    })
-    const data = await res.json()
+    let res: Response
+    let data: any
+
+    if (slideIndex !== undefined) {
+      // Carousel slide — use the dedicated carousel image route
+      const slidePrompt = result.slides?.[slideIndex]?.image_prompt
+      if (!slidePrompt) { setGeneratingImage(null); return }
+
+      res  = await fetch('/api/content/generate-carousel', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({
+          item_id:      itemId,
+          client_id:    clientId,
+          slide_prompt: slidePrompt,
+          series_anchor: result.visual_series_anchor,
+          slide_number:  slideIndex + 1,
+          total_slides:  result.slides.length || 5,
+          platform,
+          quality,
+        }),
+      })
+      data = await res.json()
+    } else {
+      // Single / main image
+      const prompt = result.image_prompt
+      if (!prompt) { setGeneratingImage(null); return }
+
+      res  = await fetch('/api/content/generate-image', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({
+          item_id:      itemId,
+          client_id:    clientId,
+          prompt,
+          platform,
+          content_type: contentType,
+          quality,
+        }),
+      })
+      data = await res.json()
+    }
 
     if (res.ok && data.image_url) {
       if (slideIndex !== undefined) {
@@ -176,6 +183,38 @@ export default function NewContentPage() {
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify({ scheduled_at: new Date(scheduledAt).toISOString() }),
     })
+  }
+
+  async function suggestDirections() {
+    setLoadingSuggestions(true)
+    setShowSuggestions(false)
+    try {
+      const res  = await fetch('/api/content/suggest-directions', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({
+          client_id:    clientId,
+          pillar,
+          content_type: contentType,
+          platform,
+        }),
+      })
+      const data = await res.json()
+      if (res.ok && data.suggestions?.length > 0) {
+        setSuggestions(data.suggestions)
+        setShowSuggestions(true)
+      }
+    } catch {
+      // Silently ignore suggestion errors
+    } finally {
+      setLoadingSuggestions(false)
+    }
+  }
+
+  function startNewPost() {
+    setResult(null)
+    setItemId(null)
+    setError('')
   }
 
   const input: React.CSSProperties = {
@@ -270,7 +309,20 @@ export default function NewContentPage() {
 
           {/* Direction */}
           <div style={{ marginBottom: '24px' }}>
-            <span style={label}>Direction <span style={{ color: '#3a3a3a', textTransform: 'none' as const, letterSpacing: 0 }}>— optional brief</span></span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
+              <span style={{ ...label, marginBottom: 0 }}>Direction <span style={{ color: '#3a3a3a', textTransform: 'none' as const, letterSpacing: 0 }}>— optional brief</span></span>
+              <button
+                onClick={suggestDirections}
+                disabled={loadingSuggestions}
+                style={{
+                  fontSize: '11px', color: '#555', background: 'transparent',
+                  border: '1px solid #2a2a2a', borderRadius: '4px',
+                  padding: '2px 8px', cursor: loadingSuggestions ? 'not-allowed' : 'pointer',
+                }}
+              >
+                {loadingSuggestions ? '...' : '✦ Suggest'}
+              </button>
+            </div>
             <textarea
               style={{ ...input, minHeight: '100px', resize: 'vertical' as const }}
               value={direction}
@@ -278,6 +330,28 @@ export default function NewContentPage() {
               placeholder="Topic, angle, key message, specific details to include..."
             />
             <div style={{ fontSize: '11px', color: '#3a3a3a', marginTop: '4px', textAlign: 'right' as const }}>{direction.length}/2000</div>
+
+            {/* Suggestions dropdown */}
+            {showSuggestions && suggestions.length > 0 && (
+              <div style={{ marginTop: '8px', display: 'flex', flexDirection: 'column' as const, gap: '6px' }}>
+                {suggestions.map((s, i) => (
+                  <button
+                    key={i}
+                    onClick={() => { setDirection(s); setShowSuggestions(false) }}
+                    style={{
+                      padding: '10px 12px', background: '#141414',
+                      border: '1px solid #1e1e1e', borderRadius: '6px',
+                      cursor: 'pointer', fontSize: '13px', color: '#888',
+                      textAlign: 'left' as const, width: '100%',
+                    }}
+                    onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = '#f0ede6' }}
+                    onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = '#888' }}
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
 
           {/* Image quality — only for non-video types */}
@@ -297,7 +371,7 @@ export default function NewContentPage() {
             </div>
           )}
 
-          {/* ── VIDEO REDIRECT CARD ── */}
+          {/* VIDEO REDIRECT CARD */}
           {isVideoType ? (
             <div style={{
               background: '#141414', border: '1px solid #2a3a2a',
@@ -360,6 +434,22 @@ export default function NewContentPage() {
                 <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>
                   Carousel — {result.slides.length} slides
                 </div>
+
+                {/* Visual series anchor */}
+                {result.visual_series_anchor && (
+                  <div style={{
+                    background: '#0a1a0a', border: '1px solid #2a3a2a',
+                    borderRadius: '8px', padding: '12px 16px', marginBottom: '16px',
+                  }}>
+                    <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#4a6a4a', textTransform: 'uppercase' as const, marginBottom: '6px' }}>
+                      Visual series — all {result.slides.length} images will share this world
+                    </div>
+                    <div style={{ fontSize: '13px', color: '#6a8a6a', fontStyle: 'italic' }}>
+                      {result.visual_series_anchor}
+                    </div>
+                  </div>
+                )}
+
                 <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '12px' }}>
                   {result.slides.map((slide: any, i: number) => (
                     <div key={i} style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '10px', padding: '16px' }}>
@@ -467,6 +557,12 @@ export default function NewContentPage() {
                 style={{ padding: '12px 20px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#666', fontSize: '14px', cursor: 'pointer' }}
               >
                 ↺ Regenerate
+              </button>
+              <button
+                onClick={startNewPost}
+                style={{ padding: '12px 20px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#555', fontSize: '14px', cursor: 'pointer' }}
+              >
+                + New post
               </button>
             </div>
           </div>

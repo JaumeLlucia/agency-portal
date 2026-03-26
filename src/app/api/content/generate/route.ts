@@ -234,38 +234,62 @@ export async function POST(req: NextRequest) {
 
   const cost = estimateCost(useModel, inputTokens, outputTokens)
   const modelName = useModel === 'claude' ? 'claude-sonnet-4-6' : 'deepseek-chat'
-  const newItemId = crypto.randomUUID()
 
-  const insertPayload: Record<string, any> = {
-    id: newItemId,
-    client_id,
-    platform,
-    content_type,
+  // Shared content fields
+  const contentFields: Record<string, any> = {
     pillar: String(parsed.pillar || pillar || '').trim().slice(0, 100),
-    direction,
     caption: String(parsed.caption || '').trim().slice(0, 2200),
     hashtags: Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
     image_prompt: String(parsed.image_prompt || parsed.slides?.[0]?.image_prompt || '').trim().slice(0, 1000),
     ai_model: modelName,
-    status: 'in_review',
-    created_at: new Date().toISOString(),
     updated_at: new Date().toISOString(),
+    ...(parsed.slides || parsed.script ? {
+      metadata: JSON.stringify({
+        visual_series_anchor: parsed.visual_series_anchor || null,
+        slides: parsed.slides || null,
+        script: parsed.script || null,
+      })
+    } : {}),
   }
 
-  if (parsed.slides || parsed.script) {
-    insertPayload.metadata = JSON.stringify({
-      visual_series_anchor: parsed.visual_series_anchor || null,
-      slides: parsed.slides || null,
-      script: parsed.script || null,
-    })
-  }
+  // If item_id is provided, update the existing row instead of inserting
+  const existingItemId = String(body.item_id || '').trim().slice(0, 36)
+  let finalItemId: string
+  let dbError = false
 
-  const { error: insertError } = await supabase
-    .from('content_items')
-    .insert(insertPayload)
+  if (existingItemId) {
+    // Update mode — regenerate for same item
+    const { error: updateError } = await supabase
+      .from('content_items')
+      .update(contentFields)
+      .eq('id', existingItemId)
 
-  if (insertError) {
-    console.error('content_items insert error:', insertError.message)
+    if (updateError) {
+      console.error('content_items update error:', updateError.message)
+      dbError = true
+    }
+    finalItemId = existingItemId
+  } else {
+    // Insert mode — first generation
+    const newItemId = crypto.randomUUID()
+    const { error: insertError } = await supabase
+      .from('content_items')
+      .insert({
+        id: newItemId,
+        client_id,
+        platform,
+        content_type,
+        direction,
+        status: 'in_review',
+        created_at: new Date().toISOString(),
+        ...contentFields,
+      })
+
+    if (insertError) {
+      console.error('content_items insert error:', insertError.message)
+      dbError = true
+    }
+    finalItemId = newItemId
   }
 
   try {
@@ -282,7 +306,7 @@ export async function POST(req: NextRequest) {
   } catch { /* non-critical */ }
 
   return NextResponse.json({
-    item_id: insertError ? null : newItemId,
+    item_id: dbError ? null : finalItemId,
     caption: String(parsed.caption || '').trim().slice(0, 2200),
     hashtags: Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
     image_prompt: String(parsed.image_prompt || parsed.slides?.[0]?.image_prompt || '').trim().slice(0, 1000),

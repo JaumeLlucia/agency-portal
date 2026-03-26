@@ -1,10 +1,11 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
+import { revalidatePath } from 'next/cache'
 import Link from 'next/link'
 
-export default async function DashboardPage() {
+async function getSupabase() {
   const cookieStore = await cookies()
-  const supabase = createServerClient(
+  return createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
     {
@@ -16,28 +17,105 @@ export default async function DashboardPage() {
       },
     }
   )
+}
 
-  const { data: clients } = await supabase
-    .from('clients')
-    .select('id, name, tier, status, created_at')
-    .order('created_at', { ascending: false })
+async function approveItem(formData: FormData) {
+  'use server'
+  const itemId = formData.get('item_id') as string
+  if (!itemId) return
+  const supabase = await getSupabase()
+  // Get the item to run the approval logic (approved_count increment etc.)
+  // We call the API route directly to reuse the approval logic there
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+  await fetch(`${appUrl}/api/content/items/${itemId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status: 'approved' }),
+  }).catch(() => {
+    // Fallback: direct DB update if fetch fails (e.g. during local dev)
+    supabase.from('content_items')
+      .update({ status: 'approved', updated_at: new Date().toISOString() })
+      .eq('id', itemId)
+  })
+  revalidatePath('/dashboard')
+}
 
-  const { data: reviewQueue } = await supabase
-    .from('content_items')
-    .select('id, client_id, platform, content_type, caption, image_url, status, created_at, clients(name)')
-    .eq('status', 'in_review')
-    .order('created_at', { ascending: false })
-    .limit(20)
+function timeAgo(dateStr: string): string {
+  const diff = Date.now() - new Date(dateStr).getTime()
+  const mins = Math.floor(diff / 60000)
+  if (mins < 60) return `${mins}m ago`
+  const hrs = Math.floor(mins / 60)
+  if (hrs < 24) return `${hrs}h ago`
+  const days = Math.floor(hrs / 24)
+  return `${days}d ago`
+}
 
-  const { count: totalPublished } = await supabase
-    .from('content_items')
-    .select('*', { count: 'exact', head: true })
-    .eq('status', 'published')
+export default async function DashboardPage() {
+  const supabase = await getSupabase()
 
-  const { count: totalPending } = await supabase
-    .from('content_items')
-    .select('*', { count: 'exact', head: true })
-    .eq('status', 'in_review')
+  const startOfMonth = new Date(
+    new Date().getFullYear(),
+    new Date().getMonth(),
+    1
+  ).toISOString()
+
+  const [
+    { data: clients },
+    { data: reviewQueue },
+    { count: totalPublished },
+    { count: totalPending },
+    { data: jobCosts },
+    { data: monthlyItems },
+  ] = await Promise.all([
+    supabase.from('clients').select('id, name, plan, status, created_at').order('created_at', { ascending: false }),
+    supabase.from('content_items')
+      .select('id, client_id, platform, content_type, pillar, caption, image_url, status, created_at, clients(name)')
+      .eq('status', 'in_review')
+      .order('created_at', { ascending: false })
+      .limit(20),
+    supabase.from('content_items').select('*', { count: 'exact', head: true }).eq('status', 'published'),
+    supabase.from('content_items').select('*', { count: 'exact', head: true }).eq('status', 'in_review'),
+    supabase.from('generation_jobs').select('job_type, cost_eur').gte('created_at', startOfMonth),
+    supabase.from('content_items')
+      .select('client_id, status, created_at')
+      .gte('created_at', startOfMonth)
+      .in('status', ['approved', 'published']),
+  ])
+
+  // Cost tracker calculations
+  let captionCost = 0
+  let imageCost = 0
+  for (const job of jobCosts || []) {
+    const cost = Number(job.cost_eur) || 0
+    if (job.job_type?.includes('image') || job.job_type?.includes('carousel_image')) {
+      imageCost += cost
+    } else {
+      captionCost += cost
+    }
+  }
+  const totalCost = captionCost + imageCost
+
+  // Client health summary
+  const clientHealthMap: Record<string, { count: number; lastDate: string | null }> = {}
+  for (const item of monthlyItems || []) {
+    if (!clientHealthMap[item.client_id]) {
+      clientHealthMap[item.client_id] = { count: 0, lastDate: null }
+    }
+    clientHealthMap[item.client_id].count++
+    const d = item.created_at
+    if (!clientHealthMap[item.client_id].lastDate || d > clientHealthMap[item.client_id].lastDate!) {
+      clientHealthMap[item.client_id].lastDate = d
+    }
+  }
+
+  function healthDot(clientId: string): string {
+    const h = clientHealthMap[clientId]
+    if (!h || h.count === 0) return '#e87461' // red — nothing this month
+    const lastMs = new Date(h.lastDate!).getTime()
+    const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000
+    if (lastMs >= weekAgo) return '#8DB4A0' // green — this week
+    return '#C4956A' // amber — this month but not this week
+  }
 
   const TIER_COLORS: Record<string, string> = {
     starter: '#8AA8D4',
@@ -49,6 +127,13 @@ export default async function DashboardPage() {
     active: '#8DB4A0',
     onboarding: '#C4956A',
     paused: '#555',
+  }
+
+  const PLATFORM_BADGES: Record<string, string> = {
+    instagram: '#8AA8D4',
+    linkedin: '#8AA8D4',
+    tiktok: '#C4956A',
+    facebook: '#8DB4A0',
   }
 
   const card = {
@@ -76,12 +161,12 @@ export default async function DashboardPage() {
       <div style={{ maxWidth: '1100px', margin: '0 auto', padding: '40px 24px' }}>
 
         {/* Stats row */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '40px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '24px' }}>
           {[
             { label: 'Active clients', value: clients?.filter(c => c.status === 'active').length || 0, color: '#8DB4A0' },
             { label: 'Needs review', value: totalPending || 0, color: '#C4956A' },
             { label: 'Published total', value: totalPublished || 0, color: '#8AA8D4' },
-            { label: 'MRR est.', value: `€${((clients || []).reduce((sum, c) => sum + (c.tier === 'pro' ? 999 : c.tier === 'growth' ? 599 : 299), 0)).toLocaleString()}`, color: '#8DB4A0' },
+            { label: 'MRR est.', value: `€${((clients || []).reduce((sum, c) => sum + (c.plan === 'pro' ? 999 : c.plan === 'growth' ? 599 : 299), 0)).toLocaleString()}`, color: '#8DB4A0' },
           ].map(stat => (
             <div key={stat.label} style={{ ...card, textAlign: 'center' as const }}>
               <div style={{ fontSize: '28px', fontWeight: '300', color: stat.color }}>{stat.value}</div>
@@ -90,7 +175,21 @@ export default async function DashboardPage() {
           ))}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px' }}>
+        {/* Cost tracker */}
+        <div style={{ ...card, marginBottom: '24px', display: 'flex', alignItems: 'center', gap: '32px' }}>
+          <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' }}>
+            This month&apos;s generation cost
+          </div>
+          <div style={{ display: 'flex', gap: '24px', fontSize: '13px' }}>
+            <span style={{ color: '#888' }}>Captions: <span style={{ color: '#f0ede6' }}>€{captionCost.toFixed(3)}</span></span>
+            <span style={{ color: '#444' }}>|</span>
+            <span style={{ color: '#888' }}>Images: <span style={{ color: '#f0ede6' }}>€{imageCost.toFixed(3)}</span></span>
+            <span style={{ color: '#444' }}>|</span>
+            <span style={{ color: '#888' }}>Total: <span style={{ color: '#8DB4A0', fontWeight: '500' }}>€{totalCost.toFixed(3)}</span></span>
+          </div>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '24px', marginBottom: '24px' }}>
 
           {/* Review queue */}
           <div style={card}>
@@ -98,32 +197,64 @@ export default async function DashboardPage() {
               Review queue {totalPending ? `(${totalPending})` : ''}
             </div>
             {reviewQueue && reviewQueue.length > 0 ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
                 {reviewQueue.map((item: any) => (
-                  <Link key={item.id} href={`/clients/${item.client_id}/content/${item.id}`} style={{ textDecoration: 'none' }}>
-                    <div style={{
-                      display: 'grid', gridTemplateColumns: '48px 1fr', gap: '12px',
-                      alignItems: 'center', padding: '10px', borderRadius: '8px',
-                      background: '#111', border: '1px solid #1a1a1a',
-                      cursor: 'pointer',
-                    }}>
-                      {item.image_url ? (
-                        <img src={item.image_url} alt="" style={{ width: '48px', height: '48px', objectFit: 'cover', borderRadius: '4px' }} />
-                      ) : (
-                        <div style={{ width: '48px', height: '48px', background: '#1a1a1a', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                          <span style={{ fontSize: '9px', color: '#333', textTransform: 'capitalize' }}>{item.content_type}</span>
-                        </div>
-                      )}
-                      <div style={{ overflow: 'hidden' }}>
-                        <div style={{ fontSize: '11px', color: '#555', marginBottom: '3px', textTransform: 'capitalize' }}>
-                          {(item.clients as any)?.name} · {item.platform}
-                        </div>
-                        <div style={{ fontSize: '12px', color: '#888', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
-                          {item.caption || 'No caption yet'}
-                        </div>
+                  <div key={item.id} style={{
+                    display: 'grid', gridTemplateColumns: '40px 1fr auto',
+                    gap: '10px', alignItems: 'center', padding: '10px',
+                    borderRadius: '8px', background: '#111', border: '1px solid #1a1a1a',
+                  }}>
+                    {/* Thumbnail */}
+                    {item.image_url ? (
+                      <img src={item.image_url} alt="" style={{ width: '40px', height: '40px', objectFit: 'cover', borderRadius: '4px' }} />
+                    ) : (
+                      <div style={{ width: '40px', height: '40px', background: '#1a1a1a', borderRadius: '4px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <span style={{ fontSize: '8px', color: '#333', textTransform: 'capitalize' }}>{item.content_type}</span>
                       </div>
-                    </div>
-                  </Link>
+                    )}
+
+                    {/* Info — links to review page */}
+                    <Link href={`/clients/${item.client_id}/content/${item.id}`} style={{ textDecoration: 'none', overflow: 'hidden' }}>
+                      <div style={{ fontSize: '11px', color: '#555', marginBottom: '2px', display: 'flex', gap: '6px', alignItems: 'center' }}>
+                        <span style={{ textTransform: 'capitalize' }}>{(item.clients as any)?.name}</span>
+                        <span style={{
+                          padding: '1px 6px', borderRadius: '3px', fontSize: '10px',
+                          background: `${PLATFORM_BADGES[item.platform] || '#555'}22`,
+                          color: PLATFORM_BADGES[item.platform] || '#555',
+                          border: `1px solid ${PLATFORM_BADGES[item.platform] || '#555'}44`,
+                          textTransform: 'capitalize',
+                        }}>
+                          {item.platform}
+                        </span>
+                        <span style={{
+                          padding: '1px 6px', borderRadius: '3px', fontSize: '10px',
+                          background: '#1a1a1a', color: '#555', border: '1px solid #2a2a2a',
+                          textTransform: 'capitalize',
+                        }}>
+                          {item.content_type}
+                        </span>
+                        <span style={{ color: '#333', fontSize: '10px' }}>{timeAgo(item.created_at)}</span>
+                      </div>
+                      <div style={{ fontSize: '12px', color: '#888', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis' }}>
+                        {item.caption || 'No caption yet'}
+                      </div>
+                    </Link>
+
+                    {/* Quick approve */}
+                    <form action={approveItem}>
+                      <input type="hidden" name="item_id" value={item.id} />
+                      <button
+                        type="submit"
+                        style={{
+                          padding: '5px 10px', background: '#0a1a0a', border: '1px solid #2a4a2a',
+                          borderRadius: '6px', color: '#8DB4A0', fontSize: '11px',
+                          cursor: 'pointer', whiteSpace: 'nowrap' as const,
+                        }}
+                      >
+                        ✓ Approve
+                      </button>
+                    </form>
+                  </div>
                 ))}
               </div>
             ) : (
@@ -159,12 +290,12 @@ export default async function DashboardPage() {
                       <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
                         <span style={{
                           fontSize: '10px', padding: '2px 8px', borderRadius: '3px',
-                          background: `${TIER_COLORS[client.tier] || '#555'}22`,
-                          color: TIER_COLORS[client.tier] || '#555',
-                          border: `1px solid ${TIER_COLORS[client.tier] || '#555'}44`,
+                          background: `${TIER_COLORS[client.plan] || '#555'}22`,
+                          color: TIER_COLORS[client.plan] || '#555',
+                          border: `1px solid ${TIER_COLORS[client.plan] || '#555'}44`,
                           textTransform: 'capitalize',
                         }}>
-                          {client.tier}
+                          {client.plan}
                         </span>
                         <span style={{
                           fontSize: '10px', padding: '2px 8px', borderRadius: '3px',
@@ -192,8 +323,46 @@ export default async function DashboardPage() {
               </div>
             )}
           </div>
-
         </div>
+
+        {/* Client health summary */}
+        {clients && clients.length > 0 && (
+          <div style={card}>
+            <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase', marginBottom: '16px' }}>
+              Client health — this month
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: '8px' }}>
+              {clients.map(client => {
+                const h = clientHealthMap[client.id]
+                const dot = healthDot(client.id)
+                const count = h?.count || 0
+                const lastDate = h?.lastDate
+                  ? new Date(h.lastDate).toLocaleDateString('es-ES', { day: 'numeric', month: 'short' })
+                  : null
+                return (
+                  <Link key={client.id} href={`/clients/${client.id}`} style={{ textDecoration: 'none' }}>
+                    <div style={{ background: '#111', border: '1px solid #1a1a1a', borderRadius: '8px', padding: '12px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: dot, flexShrink: 0 }} />
+                      <div style={{ overflow: 'hidden', flex: 1 }}>
+                        <div style={{ fontSize: '13px', color: '#888', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{client.name}</div>
+                        <div style={{ fontSize: '11px', color: '#444', marginTop: '2px' }}>
+                          {count} post{count !== 1 ? 's' : ''} this month
+                          {lastDate ? ` · last ${lastDate}` : ''}
+                        </div>
+                      </div>
+                    </div>
+                  </Link>
+                )
+              })}
+            </div>
+            <div style={{ display: 'flex', gap: '16px', marginTop: '12px', fontSize: '11px', color: '#444' }}>
+              <span><span style={{ color: '#8DB4A0' }}>●</span> Posted this week</span>
+              <span><span style={{ color: '#C4956A' }}>●</span> Posted this month</span>
+              <span><span style={{ color: '#e87461' }}>●</span> Nothing this month</span>
+            </div>
+          </div>
+        )}
+
       </div>
     </div>
   )

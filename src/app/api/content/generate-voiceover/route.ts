@@ -99,6 +99,12 @@ export async function POST(req: NextRequest) {
 
   const { data: pub } = supabase.storage.from('content-videos').getPublicUrl(filename)
 
+  // Persist voiceover_url to content_items so the review page can display the player
+  await supabase
+    .from('content_items')
+    .update({ voiceover_url: pub.publicUrl, updated_at: new Date().toISOString() })
+    .eq('id', item_id)
+
   try {
     await supabase.from('generation_jobs').insert({
       client_id, item_id,
