@@ -2,7 +2,6 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
-import { revalidatePath } from 'next/cache'
 
 async function changePlan(formData: FormData) {
   'use server'
@@ -18,8 +17,7 @@ async function changePlan(formData: FormData) {
   await supabase.from('clients')
     .update({ plan, updated_at: new Date().toISOString() })
     .eq('id', clientId)
-  revalidatePath(`/clients/${clientId}`)
-  revalidatePath('/dashboard')
+  redirect(`/clients/${clientId}`)
 }
 
 async function changeStatus(formData: FormData) {
@@ -36,8 +34,7 @@ async function changeStatus(formData: FormData) {
   await supabase.from('clients')
     .update({ status, updated_at: new Date().toISOString() })
     .eq('id', clientId)
-  revalidatePath(`/clients/${clientId}`)
-  revalidatePath('/dashboard')
+  redirect(`/clients/${clientId}`)
 }
 
 async function deleteClient(formData: FormData) {
