@@ -188,11 +188,11 @@ export async function POST(req: NextRequest) {
   // Tier enforcement — check post limits and platform/content_type access
   const { data: clientRow } = await supabase
     .from('clients')
-    .select('plan, subscription_status')
+    .select('tier, subscription_status')
     .eq('id', client_id)
     .single()
 
-  const tier = clientRow?.plan || 'starter'
+  const tier = clientRow?.tier || 'starter'
   const TIER_LIMITS: Record<string, { posts: number; platforms: string[]; types: string[] }> = {
     starter: { posts: 8,  platforms: ['instagram'],                          types: ['post'] },
     growth:  { posts: 20, platforms: ['instagram', 'linkedin'],              types: ['post', 'carousel'] },
