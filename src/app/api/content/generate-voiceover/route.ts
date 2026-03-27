@@ -27,16 +27,16 @@ function getVoiceSettings(language: string) {
   const isRomance = ['ca', 'es', 'fr', 'it', 'pt', 'gl'].includes(language)
   if (isRomance) {
     return {
-      stability:         0.35,
-      similarity_boost:  0.85,
-      style:             0.20,
+      stability: 0.35,
+      similarity_boost: 0.85,
+      style: 0.20,
       use_speaker_boost: true,
     }
   }
   return {
-    stability:         0.50,
-    similarity_boost:  0.75,
-    style:             0.0,
+    stability: 0.50,
+    similarity_boost: 0.75,
+    style: 0.0,
     use_speaker_boost: true,
   }
 }
@@ -47,7 +47,7 @@ function detectLanguage(text: string): string {
   const spanishWords = /\b(pero|porque|esto|también|cuando|con|los|muy|todos|podemos|queremos|tenemos|hoy|ayer|mañana|mercado|cocina|mesa|agricultor|trabajo)\b/i
 
   const catScore = (text.match(catalanWords) || []).length
-  const esScore  = (text.match(spanishWords) || []).length
+  const esScore = (text.match(spanishWords) || []).length
 
   if (catScore > esScore && catScore >= 2) return 'ca'
   if (esScore >= 2) return 'es'
@@ -55,25 +55,25 @@ function detectLanguage(text: string): string {
 }
 
 export async function POST(req: NextRequest) {
-  const body      = await req.json()
+  const body = await req.json()
   const client_id = String(body.client_id || '').trim().slice(0, 36)
-  const item_id   = String(body.item_id   || '').trim().slice(0, 36)
+  const item_id = String(body.item_id || '').trim().slice(0, 36)
   const voiceover = String(body.voiceover || '').trim().slice(0, 5000)
-  const voice_id  = String(body.voice_id  || DEFAULT_VOICE_ID).trim().slice(0, 100)
-  const language  = String(body.language  || detectLanguage(voiceover)).trim().slice(0, 5)
+  const voice_id = String(body.voice_id || DEFAULT_VOICE_ID).trim().slice(0, 100)
+  const language = String(body.language || detectLanguage(voiceover)).trim().slice(0, 5)
 
   if (!client_id || !item_id || !voiceover) {
     return NextResponse.json({ error: 'client_id, item_id, and voiceover are required' }, { status: 400 })
   }
 
   const elevenlabs = new ElevenLabsClient({ apiKey: process.env.ELEVENLABS_API_KEY! })
-  const settings   = getVoiceSettings(language)
+  const settings = getVoiceSettings(language)
 
   let audioBuffer: Buffer
   try {
     const audioStream = await elevenlabs.textToSpeech.convert(voice_id, {
-      text:           voiceover,
-      model_id:       'eleven_multilingual_v2',
+      text: voiceover,
+      model_id: 'eleven_turbo_v2_5',
       voice_settings: settings,
     })
 
@@ -108,16 +108,16 @@ export async function POST(req: NextRequest) {
   try {
     await supabase.from('generation_jobs').insert({
       client_id, item_id,
-      job_type:     'voiceover',
-      model:        `eleven_multilingual_v2/${language}`,
-      cost_eur:     (voiceover.length / 1000) * 0.03,
-      status:       'completed',
+      job_type: 'voiceover',
+      model: `eleven_multilingual_v2/${language}`,
+      cost_eur: (voiceover.length / 1000) * 0.03,
+      status: 'completed',
       triggered_by: 'operator',
     })
   } catch { /* non-critical */ }
 
   return NextResponse.json({
-    voiceover_url:     pub.publicUrl,
+    voiceover_url: pub.publicUrl,
     language_detected: language,
   })
 }
