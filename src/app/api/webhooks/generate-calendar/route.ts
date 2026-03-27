@@ -142,6 +142,7 @@ Return ONLY a raw JSON array — no markdown, no explanation, just the array:
   }
 
   const validContentTypes = ['post', 'story', 'reel', 'carousel']
+  const validPlatforms = ['instagram', 'linkedin', 'tiktok', 'facebook']
 
   const sanitizedItems = ideas.slice(0, 20).map((idea: any) => {
     const week = Math.min(Math.max(parseInt(idea.week) || 1, 1), 4)
@@ -158,7 +159,12 @@ Return ONLY a raw JSON array — no markdown, no explanation, just the array:
       scheduledDate.setDate(scheduledDate.getDate() - 7)
     }
 
-    // Sanitize content_type — ensure it matches database enum
+    // Sanitize platform and content_type — ensure they match database enums
+    let platformVal = String(idea.platform || 'instagram').trim().toLowerCase()
+    if (!validPlatforms.includes(platformVal)) {
+      platformVal = 'instagram'  // Safe fallback
+    }
+
     let contentType = String(idea.content_type || 'post').trim().toLowerCase()
     if (!validContentTypes.includes(contentType)) {
       contentType = 'post'  // Safe fallback
@@ -167,7 +173,7 @@ Return ONLY a raw JSON array — no markdown, no explanation, just the array:
     return {
       id: crypto.randomUUID(),
       client_id,
-      platform: String(idea.platform || 'instagram').trim().slice(0, 30),
+      platform: platformVal,
       content_type: contentType,
       pillar: String(idea.pillar || '').trim().slice(0, 100),
       title: String(idea.title || '').trim().slice(0, 200),
