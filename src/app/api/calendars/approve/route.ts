@@ -1,9 +1,10 @@
 /**
  * POST /api/calendars/approve
  *
- * Approves calendar topic drafts, moving them from 'draft' → 'scheduled'.
- * Once scheduled, the daily trigger will pick them up on their planned date
- * and hand them to the AI generation queue.
+ * Approves calendar topic drafts, moving them from 'draft' → 'pending_generation'.
+ * The process-queue webhook (Workflow 5, every 5 min) picks them up immediately
+ * and generates caption + image. The scheduled_at date is preserved as the
+ * publish time only — it no longer gates generation.
  *
  * Two modes:
  *   - item_id present → approve a single topic card
@@ -66,7 +67,7 @@ export async function POST(req: NextRequest) {
     // Single-item approval
     const { error } = await supabase
       .from('content_items')
-      .update({ status: 'scheduled', updated_at: now })
+      .update({ status: 'pending_generation', updated_at: now })
       .eq('id', item_id)
       .eq('client_id', client_id)
       .eq('status', 'draft')
@@ -90,7 +91,7 @@ export async function POST(req: NextRequest) {
 
     const { error } = await supabase
       .from('content_items')
-      .update({ status: 'scheduled', updated_at: now })
+      .update({ status: 'pending_generation', updated_at: now })
       .eq('client_id', client_id)
       .eq('status', 'draft')
       .gte('scheduled_at', firstDay)

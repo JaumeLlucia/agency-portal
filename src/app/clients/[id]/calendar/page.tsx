@@ -153,7 +153,7 @@ export default async function ClientCalendarOperatorPage({
             {[
               { label: 'Total', count: items.length, color: '#555' },
               { label: 'Draft', count: draftItems.length, color: '#C4956A' },
-              { label: 'Scheduled', count: items.filter(i => i.status === 'scheduled').length, color: '#555' },
+              { label: 'Queued', count: items.filter(i => i.status === 'pending_generation').length, color: '#555' },
               { label: 'Review', count: items.filter(i => i.status === 'in_review').length, color: '#C4956A' },
               { label: 'Approved', count: items.filter(i => i.status === 'approved').length, color: '#8DB4A0' },
               { label: 'Published', count: items.filter(i => i.status === 'published').length, color: '#8DB4A0' },
