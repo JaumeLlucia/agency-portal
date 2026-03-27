@@ -105,7 +105,9 @@ export async function POST(req: NextRequest) {
       role: 'user',
       content: `Generate a content calendar for ${monthName}. Create exactly 20 content ideas spread across 4 weeks, using the brand's content pillars and voice.
 
-Distribute ideas across the brand's platforms (${platforms}). Mix content types: posts, carousels, reels. Keep directions concise (1-2 sentences max).
+Distribute ideas across the brand's platforms (${platforms}). Mix content types: posts, carousels, reels.
+
+These topic cards will be presented to the client for pre-approval before any content is produced. Each entry needs enough detail for the client to say yes or no with confidence. Write as a creative director briefing the team — specific, visual, and grounded in this brand's world.
 
 Return ONLY a raw JSON array — no markdown, no explanation, just the array:
 [
@@ -115,7 +117,8 @@ Return ONLY a raw JSON array — no markdown, no explanation, just the array:
     "pillar": "content pillar name",
     "platform": "instagram",
     "content_type": "post",
-    "direction": "1-2 sentence creative brief — specific angle and tone guidance"
+    "title": "Short label for this piece — the angle or hook in 6-10 words",
+    "direction": "4 sentences: (1) the specific angle or opening hook for this post, (2) the key message the audience should walk away with, (3) the visual scene or concept — what should the image or video show, and how should it feel, (4) the emotional tone this should hit — not just the brand voice adjectives, but what it should make the reader feel or do."
   }
 ]`,
     }],
@@ -159,9 +162,12 @@ Return ONLY a raw JSON array — no markdown, no explanation, just the array:
       platform: String(idea.platform || 'instagram').trim().slice(0, 30),
       content_type: String(idea.content_type || 'post').trim().slice(0, 30),
       pillar: String(idea.pillar || '').trim().slice(0, 100),
-      direction: String(idea.direction || '').trim().slice(0, 500),
+      title: String(idea.title || '').trim().slice(0, 200),
+      direction: String(idea.direction || '').trim().slice(0, 2000),
       scheduled_at: scheduledDate.toISOString(),
-      status: 'scheduled',
+      // Draft — awaiting client/operator pre-approval before any content is generated.
+      // The daily trigger only picks up 'scheduled' items, so nothing runs until approved.
+      status: 'draft',
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }
