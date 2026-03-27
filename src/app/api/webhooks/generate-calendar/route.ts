@@ -141,6 +141,8 @@ Return ONLY a raw JSON array — no markdown, no explanation, just the array:
     friday: 5, saturday: 6, sunday: 0,
   }
 
+  const validContentTypes = ['post', 'story', 'reel', 'carousel']
+
   const sanitizedItems = ideas.slice(0, 20).map((idea: any) => {
     const week = Math.min(Math.max(parseInt(idea.week) || 1, 1), 4)
     const dayName = String(idea.day || 'monday').toLowerCase()
@@ -156,11 +158,17 @@ Return ONLY a raw JSON array — no markdown, no explanation, just the array:
       scheduledDate.setDate(scheduledDate.getDate() - 7)
     }
 
+    // Sanitize content_type — ensure it matches database enum
+    let contentType = String(idea.content_type || 'post').trim().toLowerCase()
+    if (!validContentTypes.includes(contentType)) {
+      contentType = 'post'  // Safe fallback
+    }
+
     return {
       id: crypto.randomUUID(),
       client_id,
       platform: String(idea.platform || 'instagram').trim().slice(0, 30),
-      content_type: String(idea.content_type || 'post').trim().slice(0, 30),
+      content_type: contentType,
       pillar: String(idea.pillar || '').trim().slice(0, 100),
       title: String(idea.title || '').trim().slice(0, 200),
       direction: String(idea.direction || '').trim().slice(0, 2000),
