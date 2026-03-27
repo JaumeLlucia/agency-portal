@@ -64,11 +64,11 @@ export async function POST(req: NextRequest) {
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
   const secret = process.env.WEBHOOK_SECRET || ''
 
-  // Call generate-calendar for each client sequentially to avoid overwhelming Claude API
-  const results: { client_id: string; name: string; success: boolean; detail: unknown }[] = []
-
-  for (const client of clients) {
-    try {
+  // Run all clients in parallel — each generate-calendar call is its own Vercel
+  // function invocation with a full 60s budget. Sequential was causing timeouts
+  // once client count grew past 2 (Grosso + La_Fabrica ate the budget before Goiko).
+  const settled = await Promise.allSettled(
+    clients.map(async (client) => {
       const res = await fetch(`${appUrl}/api/webhooks/generate-calendar`, {
         method: 'POST',
         headers: {
@@ -78,11 +78,15 @@ export async function POST(req: NextRequest) {
         body: JSON.stringify({ client_id: client.id }),
       })
       const data = await res.json()
-      results.push({ client_id: client.id, name: client.name, success: data.success ?? false, detail: data })
-    } catch (err) {
-      results.push({ client_id: client.id, name: client.name, success: false, detail: String(err) })
-    }
-  }
+      return { client_id: client.id, name: client.name, success: data.success ?? false, detail: data }
+    })
+  )
+
+  const results = settled.map((r, i) =>
+    r.status === 'fulfilled'
+      ? r.value
+      : { client_id: clients[i].id, name: clients[i].name, success: false, detail: String((r as PromiseRejectedResult).reason) }
+  )
 
   return NextResponse.json({
     success: true,

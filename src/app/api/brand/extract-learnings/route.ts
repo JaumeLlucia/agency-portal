@@ -49,6 +49,10 @@ async function getSupabase() {
 }
 
 export async function POST(req: NextRequest) {
+  if (!verifyAccess(req)) {
+    return NextResponse.json({ error: 'Authentication required' }, { status: 401 })
+  }
+
   const body = await req.json()
   const client_id = String(body.client_id || '').trim().slice(0, 36)
   const force = Boolean(body.force)
