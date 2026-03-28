@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams, useRouter } from 'next/navigation'
 
 const PLATFORMS = ['instagram', 'linkedin', 'tiktok', 'facebook']
@@ -41,6 +41,11 @@ export default function NewContentPage() {
   const [suggestions,        setSuggestions]        = useState<string[]>([])
   const [loadingSuggestions, setLoadingSuggestions] = useState(false)
   const [showSuggestions,    setShowSuggestions]    = useState(false)
+
+  // Reference images for this specific post
+  const [referenceImages,   setReferenceImages]   = useState<any[]>([])
+  const [uploadingRefImage, setUploadingRefImage] = useState(false)
+  const refFileInputRef = useRef<HTMLInputElement>(null)
 
   const isVideoType = VIDEO_TYPES.has(contentType)
 
@@ -96,6 +101,8 @@ export default function NewContentPage() {
         content_type: contentType,
         pillar,
         direction:    direction.trim(),
+        // Reference images for this post — Claude sees these as vision inputs
+        ...(referenceImages.length > 0 ? { reference_images: referenceImages.map(img => img.url) } : {}),
       }),
     })
     const data = await res.json()
@@ -213,10 +220,40 @@ export default function NewContentPage() {
     }
   }
 
+  async function uploadReferenceImage(file: File) {
+    if (referenceImages.length >= 3) {
+      setError('Maximum 3 reference images per post')
+      return
+    }
+    setUploadingRefImage(true)
+    setError('')
+
+    const formData = new FormData()
+    formData.append('client_id', clientId)
+    formData.append('file', file)
+    if (itemId) formData.append('item_id', itemId)
+
+    const res = await fetch('/api/content/upload-reference-image', { method: 'POST', body: formData })
+    const data = await res.json()
+
+    if (!res.ok) {
+      setError(data.error || 'Upload failed')
+    } else {
+      setReferenceImages(prev => [...prev, data.image])
+    }
+    setUploadingRefImage(false)
+    if (refFileInputRef.current) refFileInputRef.current.value = ''
+  }
+
+  function removeReferenceImage(id: string) {
+    setReferenceImages(prev => prev.filter(img => img.id !== id))
+  }
+
   function startNewPost() {
     setResult(null)
     setItemId(null)
     setError('')
+    setReferenceImages([])
   }
 
   const input: React.CSSProperties = {
@@ -355,6 +392,64 @@ export default function NewContentPage() {
               </div>
             )}
           </div>
+
+          {/* Reference Images */}
+          {!isVideoType && (
+            <div style={{ marginBottom: '24px' }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
+                <span style={label}>Reference images <span style={{ color: '#3a3a3a', textTransform: 'none' as const, letterSpacing: 0 }}>— optional, max 3</span></span>
+              </div>
+              <p style={{ fontSize: '12px', color: '#444', marginBottom: '10px', lineHeight: 1.5 }}>
+                Upload photos of what this post is about — today's dish, a product shot, an event. Claude will analyze them and base the caption and image prompt on what it actually sees.
+              </p>
+
+              {/* Uploaded reference images */}
+              {referenceImages.length > 0 && (
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' as const, marginBottom: '10px' }}>
+                  {referenceImages.map((img: any) => (
+                    <div key={img.id} style={{ position: 'relative' as const, width: '80px', height: '80px' }}>
+                      <img src={img.url} alt="Reference" style={{ width: '80px', height: '80px', objectFit: 'cover' as const, borderRadius: '6px', border: '1px solid #2a2a2a' }} />
+                      <button
+                        onClick={() => removeReferenceImage(img.id)}
+                        style={{
+                          position: 'absolute' as const, top: '2px', right: '2px',
+                          background: 'rgba(0,0,0,0.8)', border: 'none', borderRadius: '3px',
+                          color: '#888', fontSize: '11px', cursor: 'pointer', padding: '1px 5px', lineHeight: 1,
+                        }}
+                      >×</button>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {referenceImages.length < 3 && (
+                <>
+                  <button
+                    onClick={() => refFileInputRef.current?.click()}
+                    disabled={uploadingRefImage}
+                    style={{
+                      padding: '7px 14px', background: 'transparent',
+                      border: '1px dashed #2a2a2a', borderRadius: '6px',
+                      color: uploadingRefImage ? '#444' : '#666', fontSize: '12px',
+                      cursor: uploadingRefImage ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    {uploadingRefImage ? 'Analyzing image...' : '+ Add reference image'}
+                  </button>
+                  <input
+                    ref={refFileInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    style={{ display: 'none' }}
+                    onChange={e => {
+                      const f = e.target.files?.[0]
+                      if (f) uploadReferenceImage(f)
+                    }}
+                  />
+                </>
+              )}
+            </div>
+          )}
 
           {/* Image quality — only for non-video types */}
           {!isVideoType && (

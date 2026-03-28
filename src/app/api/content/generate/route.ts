@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
-import { buildSystemPrompt, selectModel, estimateCost, VALID_PLATFORMS, VALID_CONTENT_TYPES, type Platform, type ContentType } from '@/lib/brand-prompt'
+import { buildSystemPrompt, selectModel, estimateCost, getBrandImageUrls, VALID_PLATFORMS, VALID_CONTENT_TYPES, type Platform, type ContentType } from '@/lib/brand-prompt'
 
 const rateLimitMap = new Map<string, { count: number; reset: number }>()
 const RATE_LIMIT = 20
@@ -40,13 +40,18 @@ function buildUserPrompt(
   platform: Platform,
   content_type: ContentType,
   pillar: string,
-  direction: string
+  direction: string,
+  hasReferenceImages = false
 ): string {
   const parts: string[] = []
 
   parts.push(`Create a ${content_type} for ${platform}.`)
 
   if (pillar) parts.push(`Content pillar: ${pillar}.`)
+
+  if (hasReferenceImages) {
+    parts.push(`\nIMPORTANT: Reference images are attached above. These are the actual visual subject for this post. Analyze them carefully — describe what you see in them when writing the image_prompt, and base the caption on what is actually shown. The image_prompt should guide generating a similar image with the same mood, composition, and visual character.`)
+  }
 
   if (direction) {
     parts.push(`\nExecute this creative brief through the lens of this brand's specific voice, visual identity, and approved style. The brief gives you the subject and angle — bring it to life the way THIS brand uniquely would:\n${direction}`)
@@ -109,13 +114,62 @@ function extractJSON(text: string): any {
   throw new Error('No valid JSON found in response')
 }
 
-async function callClaude(systemPrompt: string, userPrompt: string, maxTokens = 1500) {
+/**
+ * Fetches an image URL and returns it as a base64 block for Claude's vision API.
+ * Returns null on any failure (non-fatal — generation continues without the image).
+ */
+async function fetchImageAsBase64(url: string): Promise<{ data: string; media_type: string } | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) })
+    if (!res.ok) return null
+    const contentType = res.headers.get('content-type') || 'image/jpeg'
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+    if (!allowed.includes(contentType.split(';')[0].trim())) return null
+    const buffer = Buffer.from(await res.arrayBuffer())
+    if (buffer.length > 5 * 1024 * 1024) return null // skip >5MB
+    return { data: buffer.toString('base64'), media_type: contentType.split(';')[0].trim() }
+  } catch {
+    return null
+  }
+}
+
+async function callClaude(
+  systemPrompt: string,
+  userPrompt: string,
+  maxTokens = 1500,
+  imageUrls: string[] = []
+) {
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
+
+  let userContent: Anthropic.MessageParam['content']
+
+  if (imageUrls.length > 0) {
+    // Fetch images in parallel, skip failures
+    const fetched = await Promise.all(imageUrls.slice(0, 5).map(fetchImageAsBase64))
+    const imageBlocks: Anthropic.ImageBlockParam[] = fetched
+      .filter((img): img is NonNullable<typeof img> => img !== null)
+      .map(img => ({
+        type: 'image' as const,
+        source: { type: 'base64' as const, media_type: img.media_type as any, data: img.data },
+      }))
+
+    if (imageBlocks.length > 0) {
+      userContent = [
+        ...imageBlocks,
+        { type: 'text' as const, text: userPrompt },
+      ]
+    } else {
+      userContent = userPrompt
+    }
+  } else {
+    userContent = userPrompt
+  }
+
   const response = await client.messages.create({
     model: 'claude-sonnet-4-6',
     max_tokens: maxTokens,
     system: systemPrompt,
-    messages: [{ role: 'user', content: userPrompt }],
+    messages: [{ role: 'user', content: userContent }],
   })
   const text = response.content[0].type === 'text' ? response.content[0].text : ''
   return { text, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens }
@@ -159,6 +213,11 @@ export async function POST(req: NextRequest) {
   const pillar = String(body.pillar || '').trim().slice(0, 100)
   const direction = String(body.direction || '').trim().slice(0, 2000)
   const is_hero = Boolean(body.is_hero)
+  // Reference images: URLs of images the operator uploaded for this specific post.
+  // Passed directly to Claude as vision inputs alongside the text prompt.
+  const referenceImages: string[] = Array.isArray(body.reference_images)
+    ? body.reference_images.filter((u: any) => typeof u === 'string').slice(0, 3)
+    : []
 
   if (!client_id || !platform) {
     return NextResponse.json({ error: 'client_id and platform are required' }, { status: 400 })
@@ -227,10 +286,20 @@ export async function POST(req: NextRequest) {
 
   // Build brand-aware system prompt and user prompt
   const systemPrompt = buildSystemPrompt(brand, platform, content_type)
-  const userPrompt = buildUserPrompt(platform, content_type, pillar, direction)
+  const userPrompt = buildUserPrompt(platform, content_type, pillar, direction, referenceImages.length > 0)
+
+  // Collect image URLs for Claude vision:
+  // 1. Brand visual assets (uploaded logos/photos analyzed and stored in brand profile)
+  // 2. Per-post reference images (uploaded by operator for this specific content item)
+  // Brand images provide persistent style context; reference images provide immediate visual context.
+  const brandImageUrls = getBrandImageUrls(brand)
+  const allImageUrls = [...referenceImages, ...brandImageUrls].slice(0, 5)
 
   const modelChoice = selectModel(platform, content_type, is_hero)
-  const useModel = modelChoice === 'deepseek' && process.env.DEEPSEEK_API_KEY ? 'deepseek' : 'claude'
+  // Force Claude when images are present — Deepseek doesn't support vision
+  const useModel = (modelChoice === 'deepseek' && process.env.DEEPSEEK_API_KEY && allImageUrls.length === 0)
+    ? 'deepseek'
+    : 'claude'
   const maxTokens = content_type === 'carousel' ? 3000 : 1500
 
   let rawText: string
@@ -244,7 +313,7 @@ export async function POST(req: NextRequest) {
       inputTokens = result.inputTokens
       outputTokens = result.outputTokens
     } else {
-      const result = await callClaude(systemPrompt, userPrompt, maxTokens)
+      const result = await callClaude(systemPrompt, userPrompt, maxTokens, allImageUrls)
       rawText = result.text
       inputTokens = result.inputTokens
       outputTokens = result.outputTokens

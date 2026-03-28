@@ -102,7 +102,30 @@ export function buildBrandDNACard(brand: Record<string, any>): string {
     sections.push(`═══ LEARNED BRAND WRITING RULES ═══\n${brand.learned_preferences}`)
   }
 
+  // Brand visual assets — analyzed descriptions from uploaded photos/logos
+  // These are stored once when images are uploaded and injected into every generation prompt.
+  if (Array.isArray(brand.brand_images) && brand.brand_images.length > 0) {
+    const analyzed = brand.brand_images
+      .filter((img: any) => img.analysis?.trim())
+      .map((img: any) => `  [${img.label}]: ${img.analysis}`)
+    if (analyzed.length > 0) {
+      sections.push(`═══ BRAND VISUAL ASSETS — USE THESE AS STYLE REFERENCE ═══\nThe following are AI analyses of this brand's actual photos. Use them to understand the real visual world of this brand — spaces, products, people, colors, mood.\n\n${analyzed.join('\n\n')}`)
+    }
+  }
+
   return sections.join('\n\n')
+}
+
+/**
+ * Returns public URLs for brand images to pass as vision inputs to Claude.
+ * Limited to 4 to avoid excessive token usage.
+ */
+export function getBrandImageUrls(brand: Record<string, any>): string[] {
+  if (!Array.isArray(brand.brand_images)) return []
+  return brand.brand_images
+    .filter((img: any) => img.url)
+    .slice(0, 4)
+    .map((img: any) => img.url)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

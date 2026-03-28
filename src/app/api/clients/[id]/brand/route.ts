@@ -85,6 +85,8 @@ export async function POST(
       ? body.forbidden_topics.slice(0, 20).map((v: any) => String(v).trim().slice(0, 200))
       : [],
     platform_notes: String(body.platform_notes || '').trim().slice(0, 2000),
+    website_url: String(body.website_url || '').trim().slice(0, 500),
+    visual_brief: String(body.visual_brief || '').trim().slice(0, 5000),
     updated_at: new Date().toISOString(),
   }
 

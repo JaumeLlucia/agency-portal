@@ -1,10 +1,11 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useParams } from 'next/navigation'
 
 const VOICE_OPTIONS = ['Professional', 'Friendly', 'Bold', 'Warm', 'Playful', 'Authoritative', 'Inspiring', 'Minimalist', 'Educational', 'Casual']
 const VISUAL_STYLES = ['Clean & minimal', 'Bold & vibrant', 'Dark & moody', 'Natural & warm', 'Corporate & polished', 'Artistic & creative']
+const IMAGE_LABELS = ['Logo', 'Product', 'Interior', 'Exterior', 'Team', 'Packaging', 'Campaign', 'Other']
 
 export default function BrandProfilePage() {
   const params = useParams()
@@ -17,6 +18,12 @@ export default function BrandProfilePage() {
   const [error, setError] = useState('')
   const [success, setSuccess] = useState('')
   const [client, setClient] = useState<any>(null)
+
+  // Brand visual assets state
+  const [brandImages, setBrandImages] = useState<any[]>([])
+  const [uploadingImage, setUploadingImage] = useState(false)
+  const [selectedLabel, setSelectedLabel] = useState('Product')
+  const fileInputRef = useRef<HTMLInputElement>(null)
 
   const [form, setForm] = useState({
     tagline: '',
@@ -71,12 +78,48 @@ export default function BrandProfilePage() {
             visual_brief: brand.visual_brief || '',
             approved_count: brand.approved_count || 0,
           })
+          setBrandImages(Array.isArray(brand.brand_images) ? brand.brand_images : [])
         }
       }
       setLoading(false)
     }
     load()
   }, [id])
+
+  async function handleUploadBrandImage(file: File) {
+    if (!file) return
+    setUploadingImage(true)
+    setError('')
+
+    const formData = new FormData()
+    formData.append('client_id', id)
+    formData.append('label', selectedLabel)
+    formData.append('file', file)
+
+    const res = await fetch('/api/brand/upload-image', { method: 'POST', body: formData })
+    const data = await res.json()
+
+    if (!res.ok) {
+      setError(data.error || 'Upload failed')
+    } else {
+      setBrandImages(prev => [...prev, data.image])
+      setSuccess(`${selectedLabel} uploaded and analyzed`)
+      setTimeout(() => setSuccess(''), 3000)
+    }
+    setUploadingImage(false)
+    if (fileInputRef.current) fileInputRef.current.value = ''
+  }
+
+  async function handleDeleteBrandImage(imageId: string) {
+    const res = await fetch('/api/brand/upload-image', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ client_id: id, image_id: imageId }),
+    })
+    if (res.ok) {
+      setBrandImages(prev => prev.filter(img => img.id !== imageId))
+    }
+  }
 
   function toggleVoice(v: string) {
     setForm(prev => ({
@@ -449,6 +492,102 @@ export default function BrandProfilePage() {
             onChange={e => setForm(p => ({ ...p, competitors: e.target.value }))}
             placeholder="@competitor1&#10;@competitor2&#10;(used for reference only — content is never copied)"
           />
+        </div>
+
+        {/* ── BRAND VISUAL ASSETS ── */}
+        <div style={{ ...section, borderColor: '#3a2a1a' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+            <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#C4956A', textTransform: 'uppercase' }}>
+              Brand Visual Assets
+            </div>
+            <span style={{ fontSize: '11px', color: '#444' }}>Analyzed by AI · Used in every generation</span>
+          </div>
+          <p style={{ fontSize: '12px', color: '#555', marginBottom: '16px', lineHeight: 1.6 }}>
+            Upload logos, product photos, store interiors, or campaign imagery. Claude will analyze each image once and use the visual language to generate more accurate, on-brand content. When generating posts, these images are also sent directly to Claude so it can see the actual brand aesthetic.
+          </p>
+
+          {/* Upload controls */}
+          <div style={{ display: 'flex', gap: '8px', marginBottom: '16px', flexWrap: 'wrap' as const }}>
+            <select
+              value={selectedLabel}
+              onChange={e => setSelectedLabel(e.target.value)}
+              style={{
+                padding: '8px 12px', background: '#111', border: '1px solid #2a2a2a',
+                borderRadius: '8px', color: '#f0ede6', fontSize: '13px', cursor: 'pointer',
+              }}
+            >
+              {IMAGE_LABELS.map(l => <option key={l} value={l}>{l}</option>)}
+            </select>
+            <button
+              onClick={() => fileInputRef.current?.click()}
+              disabled={uploadingImage}
+              style={{
+                padding: '8px 16px', background: uploadingImage ? '#2a1a0a' : '#1a1a0a',
+                border: '1px solid #4a3a1a', borderRadius: '8px',
+                color: uploadingImage ? '#555' : '#C4956A', fontSize: '13px',
+                cursor: uploadingImage ? 'not-allowed' : 'pointer',
+              }}
+            >
+              {uploadingImage ? 'Analyzing...' : '+ Upload image'}
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              style={{ display: 'none' }}
+              onChange={e => {
+                const f = e.target.files?.[0]
+                if (f) handleUploadBrandImage(f)
+              }}
+            />
+          </div>
+
+          {/* Image grid */}
+          {brandImages.length === 0 ? (
+            <div style={{ padding: '20px', border: '1px dashed #2a2a2a', borderRadius: '8px', textAlign: 'center', color: '#444', fontSize: '13px' }}>
+              No visual assets yet. Upload your first image to get started.
+            </div>
+          ) : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '12px' }}>
+              {brandImages.map((img: any) => (
+                <div key={img.id} style={{ background: '#111', border: '1px solid #2a2a2a', borderRadius: '8px', overflow: 'hidden' }}>
+                  <div style={{ position: 'relative' as const }}>
+                    <img
+                      src={img.url}
+                      alt={img.label}
+                      style={{ width: '100%', height: '140px', objectFit: 'cover' as const, display: 'block' }}
+                    />
+                    <button
+                      onClick={() => handleDeleteBrandImage(img.id)}
+                      style={{
+                        position: 'absolute' as const, top: '6px', right: '6px',
+                        background: 'rgba(0,0,0,0.7)', border: 'none', borderRadius: '4px',
+                        color: '#888', fontSize: '12px', cursor: 'pointer', padding: '2px 6px',
+                        lineHeight: 1,
+                      }}
+                    >
+                      ×
+                    </button>
+                    <span style={{
+                      position: 'absolute' as const, bottom: '6px', left: '6px',
+                      background: 'rgba(0,0,0,0.7)', borderRadius: '4px',
+                      fontSize: '10px', color: '#C4956A', padding: '2px 6px',
+                      letterSpacing: '1px', textTransform: 'uppercase' as const,
+                    }}>
+                      {img.label}
+                    </span>
+                  </div>
+                  {img.analysis && (
+                    <div style={{ padding: '8px 10px' }}>
+                      <p style={{ fontSize: '11px', color: '#555', margin: 0, lineHeight: 1.5, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' as any }}>
+                        {img.analysis}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
         {/* ── VISUAL BRIEF ── */}
