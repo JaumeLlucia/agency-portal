@@ -20,13 +20,31 @@ import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { timingSafeEqual } from 'crypto'
 
-function verifyAccess(req: NextRequest): boolean {
-  // Allow internal calls (from PATCH route) or n8n webhook calls
+async function verifyAccess(req: NextRequest): Promise<boolean> {
   const secret = process.env.WEBHOOK_SECRET
-  if (!secret) return true // Dev mode
   const incoming = req.headers.get('x-webhook-secret') || ''
+
+  // Path 1: webhook secret (n8n and server-to-server calls)
+  if (incoming) {
+    if (!secret) return process.env.NODE_ENV === 'development'
+    try {
+      return timingSafeEqual(Buffer.from(incoming), Buffer.from(secret))
+    } catch {
+      return false
+    }
+  }
+
+  // Path 2: authenticated browser session (operator triggering from UI)
+  // Uses anon key — only validates the session token, not DB access
   try {
-    return timingSafeEqual(Buffer.from(incoming), Buffer.from(secret))
+    const cookieStore = await cookies()
+    const anonSupabase = createServerClient(
+      process.env.NEXT_PUBLIC_SUPABASE_URL!,
+      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+      { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
+    )
+    const { data: { user } } = await anonSupabase.auth.getUser()
+    return !!user
   } catch {
     return false
   }
@@ -49,7 +67,7 @@ async function getSupabase() {
 }
 
 export async function POST(req: NextRequest) {
-  if (!verifyAccess(req)) {
+  if (!await verifyAccess(req)) {
     return NextResponse.json({ error: 'Authentication required' }, { status: 401 })
   }
 

@@ -40,13 +40,26 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'client_id and url are required' }, { status: 400 })
   }
 
-  // Validate URL format
+  // Validate URL format and block private/internal hosts (SSRF prevention)
   let parsedUrl: URL
   try {
     parsedUrl = new URL(url)
     if (!['http:', 'https:'].includes(parsedUrl.protocol)) throw new Error('Invalid protocol')
   } catch {
     return NextResponse.json({ error: 'Invalid URL format' }, { status: 400 })
+  }
+  const hostname = parsedUrl.hostname.toLowerCase()
+  const isPrivateHost =
+    hostname === 'localhost' ||
+    /^127\./.test(hostname) ||
+    /^10\./.test(hostname) ||
+    /^192\.168\./.test(hostname) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(hostname) ||
+    hostname === '169.254.169.254' ||
+    hostname.endsWith('.internal') ||
+    hostname.endsWith('.local')
+  if (isPrivateHost) {
+    return NextResponse.json({ error: 'Invalid URL' }, { status: 400 })
   }
 
   // Fetch the page content

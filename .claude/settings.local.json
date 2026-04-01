@@ -33,7 +33,9 @@
       "Bash(git push:*)",
       "WebSearch",
       "WebFetch(domain:supabase.com)",
-      "WebFetch(domain:github.com)"
+      "WebFetch(domain:github.com)",
+      "Bash(grep -A 10 \"const { data: { user }\" /c/Users/jaume/agency-portal/src/app/clients/[id]/brand/page.tsx)",
+      "Bash(git -C C:/Users/jaume/agency-portal log --oneline --all -- .env.local)"
     ]
   },
   "enableAllProjectMcpServers": true,

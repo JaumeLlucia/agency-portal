@@ -16,7 +16,10 @@
       "name": "1st of Month 08:00",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [240, 300]
+      "position": [
+        240,
+        300
+      ]
     },
     {
       "parameters": {
@@ -27,7 +30,7 @@
           "parameters": [
             {
               "name": "x-webhook-secret",
-              "value": "agency_webhook_secret_2026"
+              "value": "agency_webhook_secret_sefthukoñ1v0g76h3.4Rvm%2=m"
             },
             {
               "name": "Content-Type",
@@ -44,7 +47,10 @@
       "name": "Generate All Calendars",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [460, 300]
+      "position": [
+        460,
+        300
+      ]
     }
   ],
   "connections": {
