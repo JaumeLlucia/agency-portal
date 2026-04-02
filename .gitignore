@@ -37,6 +37,9 @@ yarn-error.log*
 .mcp.json
 .mcp.local.json
 
+# Claude Code local settings (may contain hardcoded secrets in approved commands)
+.claude/settings.local.json
+
 # vercel
 .vercel
 

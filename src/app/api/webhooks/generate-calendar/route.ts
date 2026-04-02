@@ -95,7 +95,21 @@ export async function POST(req: NextRequest) {
   const brandDNA = buildBrandDNACard(brand)
   const platforms = brand.platforms?.join(', ') || 'instagram'
 
+  // Fetch any campaign direction the client submitted for this month
+  const { data: calendarRecord } = await supabase
+    .from('content_calendars')
+    .select('campaign_direction')
+    .eq('client_id', client_id)
+    .eq('month', targetMonth)
+    .single()
+
+  const campaignDirection = calendarRecord?.campaign_direction || null
+
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
+
+  const campaignLine = campaignDirection
+    ? `\n\nSPECIAL DIRECTION FOR ${monthName.toUpperCase()}:\n${campaignDirection}\nLet this direction inform at least 30% of the content ideas — weave it in naturally alongside the evergreen pillars.`
+    : ''
 
   const response = await anthropic.messages.create({
     model: 'claude-sonnet-4-6',
@@ -103,7 +117,7 @@ export async function POST(req: NextRequest) {
     system: `You are a content strategist for ${client?.name || 'this brand'}.\n\n${brandDNA}`,
     messages: [{
       role: 'user',
-      content: `Generate a content calendar for ${monthName}. Create exactly 20 content ideas spread across 4 weeks, using the brand's content pillars and voice.
+      content: `Generate a content calendar for ${monthName}. Create exactly 20 content ideas spread across 4 weeks, using the brand's content pillars and voice.${campaignLine}
 
 Distribute ideas across the brand's platforms (${platforms}). Mix content types: posts, carousels, reels.
 
@@ -170,17 +184,25 @@ Return ONLY a raw JSON array — no markdown, no explanation, just the array:
       contentType = 'post'  // Safe fallback
     }
 
+    // Multi-platform: if brand has multiple platforms, publish the same piece to all of them.
+    // The primary platform drives caption style and image framing; secondary ones are listed
+    // in platforms[] so the publishing queue can push to all of them.
+    const brandPlatforms: string[] = Array.isArray(brand.platforms) && brand.platforms.length > 1
+      ? brand.platforms
+      : [platformVal]
+
     return {
       id: crypto.randomUUID(),
       client_id,
       platform: platformVal,
+      platforms: brandPlatforms,
       content_type: contentType,
       pillar: String(idea.pillar || '').trim().slice(0, 100),
       title: String(idea.title || '').trim().slice(0, 200),
       direction: String(idea.direction || '').trim().slice(0, 2000),
       scheduled_at: scheduledDate.toISOString(),
-      // Draft — awaiting client/operator pre-approval before any content is generated.
-      // The daily trigger only picks up 'scheduled' items, so nothing runs until approved.
+      // Draft — awaiting client pre-approval before any content is generated.
+      // The process-queue only picks up 'pending_generation' items.
       status: 'draft',
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),

@@ -1,7 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
-import * as fal from '@fal-ai/serverless-client'
+import { fal } from '@fal-ai/client'
 import { buildBrandedImagePrompt, buildCarouselSlidePrompt, buildNegativePrompt } from '@/lib/brand-prompt'
 
 fal.config({ credentials: process.env.FAL_API_KEY! })
@@ -88,7 +88,7 @@ export async function POST(req: NextRequest) {
 
   let falResult: any
   try {
-    falResult = await fal.run(model, {
+    falResult = await fal.run(model as any, {
       input: {
         prompt: enrichedPrompt,
         negative_prompt: negativePrompt,

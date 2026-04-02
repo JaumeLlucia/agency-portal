@@ -6,7 +6,9 @@ import { useParams } from 'next/navigation'
 const STATUS_LABELS: Record<string, string> = {
   draft: 'Draft',
   scheduled: 'Scheduled',
+  pending_generation: 'Generating…',
   in_review: 'Needs review',
+  client_review: 'Sent to client',
   approved: 'Approved',
   published: 'Published',
   revision_requested: 'Revision requested',
@@ -16,7 +18,9 @@ const STATUS_LABELS: Record<string, string> = {
 const STATUS_COLORS: Record<string, string> = {
   draft: '#555',
   scheduled: '#8AA8D4',
+  pending_generation: '#6B8A7A',
   in_review: '#C4956A',
+  client_review: '#8AA8D4',
   approved: '#8DB4A0',
   published: '#8DB4A0',
   revision_requested: '#e87461',
@@ -131,13 +135,22 @@ export default function ContentDetailPage() {
     setSaving(false)
   }
 
-  async function approve() {
+  // Operator quality-check pass: sends content to client for final review
+  async function sendToClient() {
     setSaving(true)
     setError('')
-    await patch({
-      caption: caption.trim(),
-      hashtags: hashtagList,
-    })
+    await patch({ caption: caption.trim(), hashtags: hashtagList })
+    const ok = await patch({ status: 'client_review' })
+    if (ok) setSuccess('Sent to client ✓')
+    else setError('Failed to send to client')
+    setSaving(false)
+  }
+
+  // Skip client review — approve directly and schedule (for use when client is not set up)
+  async function approveDirectly() {
+    setSaving(true)
+    setError('')
+    await patch({ caption: caption.trim(), hashtags: hashtagList })
     const ok = await patch({ status: 'approved' })
     if (ok) setSuccess('Approved ✓')
     else setError('Approve failed')
@@ -461,9 +474,18 @@ export default function ContentDetailPage() {
             </button>
           )}
           {item.status === 'in_review' && (
-            <button onClick={approve} disabled={saving} style={{ padding: '8px 16px', background: '#f0ede6', border: 'none', borderRadius: '8px', color: '#0f0f0f', fontSize: '13px', fontWeight: '500', cursor: 'pointer' }}>
-              ✓ Approve
-            </button>
+            <>
+              <button onClick={sendToClient} disabled={saving} style={{ padding: '8px 16px', background: '#f0ede6', border: 'none', borderRadius: '8px', color: '#0f0f0f', fontSize: '13px', fontWeight: '500', cursor: 'pointer' }}>
+                Send to client →
+              </button>
+              <button onClick={approveDirectly} disabled={saving} style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#666', fontSize: '12px', cursor: 'pointer' }}
+                title="Approve directly without client review">
+                Approve directly
+              </button>
+            </>
+          )}
+          {item.status === 'client_review' && (
+            <span style={{ fontSize: '13px', color: '#8AA8D4' }}>Sent to client ✓</span>
           )}
           {isApproved && (
             <span style={{ fontSize: '13px', color: '#8DB4A0' }}>✓ Approved</span>

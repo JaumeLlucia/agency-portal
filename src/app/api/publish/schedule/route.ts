@@ -38,10 +38,10 @@ export async function POST(req: NextRequest) {
   const supabase = await getSupabase()
   const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
 
-  // Fetch all approved items due to publish
+  // Fetch all approved items due to publish — include platforms[] for multi-platform support
   const { data: items, error } = await supabase
     .from('content_items')
-    .select('id, platform')
+    .select('id, platform, platforms')
     .eq('status', 'approved')
     .lte('scheduled_at', new Date().toISOString())
     .limit(20)
@@ -51,38 +51,59 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ published: 0 })
   }
 
-  const results = await Promise.allSettled(
+  const PUBLISH_ROUTES: Record<string, string> = {
+    instagram: `${appUrl}/api/publish/instagram`,
+    linkedin:  `${appUrl}/api/publish/linkedin`,
+    tiktok:    `${appUrl}/api/publish/tiktok`,
+    facebook:  `${appUrl}/api/publish/facebook`,
+  }
+
+  let published = 0
+  let failed = 0
+
+  // For each item, publish to all platforms in platforms[] (or fallback to primary platform)
+  await Promise.allSettled(
     items.map(async (item) => {
-      const platform = item.platform
-      const PUBLISH_ROUTES: Record<string, string> = {
-        instagram: `${appUrl}/api/publish/instagram`,
-        linkedin: `${appUrl}/api/publish/linkedin`,
-        tiktok: `${appUrl}/api/publish/tiktok`,
+      const targetPlatforms: string[] = (Array.isArray(item.platforms) && item.platforms.length > 0)
+        ? item.platforms
+        : [item.platform]
+
+      let primarySuccess = false
+
+      // Publish to each platform — primary platform marks the item as published
+      for (const platform of targetPlatforms) {
+        const endpoint = PUBLISH_ROUTES[platform]
+        if (!endpoint) continue
+
+        try {
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ item_id: item.id, platform }),
+          })
+
+          if (res.ok) {
+            if (platform === item.platform) primarySuccess = true
+          } else {
+            const data = await res.json()
+            console.error(`Publish failed for item ${item.id} on ${platform}:`, data.error)
+          }
+        } catch (err: any) {
+          console.error(`Publish error for item ${item.id} on ${platform}:`, err.message)
+        }
       }
-      const endpoint = PUBLISH_ROUTES[platform] || `${appUrl}/api/publish/instagram`
 
-      const res = await fetch(endpoint, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ item_id: item.id }),
-      })
-
-      if (!res.ok) {
-        const data = await res.json()
-        // Mark as failed after repeated attempts
+      if (primarySuccess) {
+        published++
+      } else {
+        failed++
         await supabase
           .from('content_items')
-          .update({ status: 'revision_requested', revision_notes: `Publish failed: ${data.error}` })
+          .update({ status: 'revision_requested', revision_notes: 'Publish failed — check platform credentials' })
           .eq('id', item.id)
-        throw new Error(data.error)
       }
-
-      return item.id
     })
   )
-
-  const published = results.filter(r => r.status === 'fulfilled').length
-  const failed = results.filter(r => r.status === 'rejected').length
 
   return NextResponse.json({ published, failed })
 }

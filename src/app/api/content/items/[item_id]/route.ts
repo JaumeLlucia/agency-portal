@@ -20,8 +20,10 @@ async function getSupabase() {
 
 const ALLOWED_STATUSES = [
   'draft',
+  'pending_generation',
   'scheduled',
   'in_review',
+  'client_review',
   'approved',
   'revision_requested',
   'failed',
@@ -29,6 +31,7 @@ const ALLOWED_STATUSES = [
   'assembling',
   'assembling_complete',
   'generated',
+  'rejected',
 ]
 export async function DELETE(
   _req: NextRequest,
@@ -104,7 +107,10 @@ export async function PATCH(
   }
 
   // ── Approval logic ──────────────────────────────────────────────────────────
-  if (body.status === 'approved') {
+  // 'client_review' is set by the operator via the operator dashboard ("Send to client").
+  // 'approved' is set by the client via /api/portal/content/approve.
+  // Both trigger the brand learning increment — operator marks the quality, client marks acceptance.
+  if (body.status === 'client_review' || body.status === 'approved') {
     // Get the item to know which client it belongs to
     const { data: existing } = await supabase
       .from('content_items')

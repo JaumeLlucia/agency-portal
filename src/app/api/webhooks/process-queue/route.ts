@@ -19,7 +19,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
-import * as fal from '@fal-ai/serverless-client'
+import { fal } from '@fal-ai/client'
 import { timingSafeEqual } from 'crypto'
 import {
   buildSystemPrompt,
@@ -153,7 +153,7 @@ async function generateAndStoreImage(
     const ratioKey = `${item.platform}_${item.content_type}`
     const imageSize = ASPECT_RATIOS[ratioKey] || ASPECT_RATIOS.default
 
-    const result: any = await fal.run('fal-ai/flux/dev', {
+    const result: any = await fal.run('fal-ai/flux/dev' as any, {
       input: {
         prompt: enrichedPrompt,
         negative_prompt: negativePrompt,

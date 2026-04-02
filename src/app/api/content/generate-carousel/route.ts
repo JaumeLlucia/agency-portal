@@ -10,7 +10,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
-import * as fal from '@fal-ai/serverless-client'
+import { fal } from '@fal-ai/client'
 import {
   buildCarouselSystemPrompt,
   buildCarouselSlidePrompt,
@@ -126,7 +126,7 @@ export async function POST(req: NextRequest) {
       )
 
       try {
-        const falResult: any = await fal.run('fal-ai/flux/dev', {
+        const falResult: any = await fal.run('fal-ai/flux/dev' as any, {
           input: {
             prompt: imagePrompt,
             negative_prompt: negativePrompt,
