@@ -28,7 +28,7 @@ Solo-operated AI content agency. One operator manages 15+ client brands. Each cl
 | Automation | n8n hosted on Railway |
 | Caption AI | Claude Sonnet 4.6 (primary) · Deepseek V3 (bulk fallback, not yet active) |
 | Image AI | fal.ai — Flux Pro (€0.05/img) or Flux Schnell (€0.003/img) |
-| Video AI | Kling via fal.ai (async queue pattern required — Vercel 60s timeout) |
+| Video AI | Kling 3.0 via fal.ai (async queue pattern required — Vercel 60s timeout) |
 | Voiceover | ElevenLabs API |
 | Video assembly | Remotion (Docker service, not yet deployed) |
 | Publishing | Instagram Graph API · LinkedIn API |
@@ -423,7 +423,7 @@ All workflows on Railway. n8n URL: n8n-production-689b.up.railway.app
 
 **Required pattern:** `fal.queue.submit()` → store job ID → poll endpoint → webhook when done.
 
-**Current state:** Async rewrite was partially started in `new-video/page.tsx` but the old synchronous `generateClips` function was not fully replaced. Do not touch video pipeline until content + publishing flow is validated.
+**Current state:** Both routes updated to Kling 3.0. `generate-video/route.ts` supports two modes: multi-shot text-to-video (from new-video page, sends `shots[]`) and single image-to-video (from content review page). Status route handles both `clip_queue` polling (multi-shot) and single-request polling. Quality is `standard` (€0.10/clip) or `pro` (€0.25/clip).
 
 ---
 

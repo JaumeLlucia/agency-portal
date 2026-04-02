@@ -1,15 +1,14 @@
 // src/app/api/content/generate-video/status/route.ts
 //
-// Polls Luma Dream Machine queue for a video generation job.
-// Called by the client UI every 5 seconds after submitting a video job.
+// Polls Kling 3.0 queue for video generation job(s).
 //
-// Flow:
-//   1. Fetch item's assembly_manifest to get request_id + model
-//   2. Check fal.ai queue status
-//   3. If COMPLETED: download video, upload to Supabase Storage, write video_url to item
-//   4. Return status + video_url when ready
+// Two modes:
+//   1. Multi-shot: receives clip_queue[] in the request body. Checks each job,
+//      returns completed clips + still-pending queue + progress_pct.
+//   2. Single video: no clip_queue — reads request_id from assembly_manifest,
+//      downloads and persists the result when done.
 //
-// Body: { item_id: string, client_id: string }
+// Body: { item_id, client_id, clip_queue? }
 //
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
@@ -17,6 +16,13 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { fal } from '@fal-ai/client'
 
 fal.config({ credentials: process.env.FAL_API_KEY! })
+
+type ClipJob = {
+  request_id:       string
+  order:            number
+  model:            string
+  duration_seconds: number
+}
 
 async function getSupabase() {
   const cookieStore = await cookies()
@@ -35,17 +41,79 @@ async function getSupabase() {
 }
 
 export async function POST(req: NextRequest) {
-  const body      = await req.json()
-  const client_id = String(body.client_id || '').trim().slice(0, 36)
-  const item_id   = String(body.item_id   || '').trim().slice(0, 36)
+  const body       = await req.json()
+  const client_id  = String(body.client_id || '').trim().slice(0, 36)
+  const item_id    = String(body.item_id   || '').trim().slice(0, 36)
+  const clip_queue = Array.isArray(body.clip_queue) ? (body.clip_queue as ClipJob[]) : null
 
   if (!client_id || !item_id) {
     return NextResponse.json({ error: 'client_id and item_id are required' }, { status: 400 })
   }
 
+  // ── Mode 1: Multi-shot clip queue polling ─────────────────────────────
+  if (clip_queue && clip_queue.length > 0) {
+    const completed: Array<{ order: number; url: string; duration_seconds: number }> = []
+    const pending:   ClipJob[] = []
+
+    for (const job of clip_queue) {
+      let queueStatus: any
+      try {
+        queueStatus = await fal.queue.status(job.model, {
+          requestId: job.request_id,
+          logs:      false,
+        }) as any
+      } catch {
+        // Status check failed — keep in pending and retry on next poll
+        pending.push(job)
+        continue
+      }
+
+      if (queueStatus.status === 'IN_QUEUE' || queueStatus.status === 'IN_PROGRESS') {
+        pending.push(job)
+        continue
+      }
+
+      if (queueStatus.status === 'FAILED' || queueStatus.status === 'CANCELLED') {
+        // Skip failed clips silently — caller sees them disappear from pending
+        continue
+      }
+
+      // COMPLETED — fetch video URL
+      try {
+        const result = await fal.queue.result(job.model, { requestId: job.request_id }) as any
+        const url    = result?.video?.url
+        if (url) {
+          completed.push({ order: job.order, url, duration_seconds: job.duration_seconds })
+        }
+      } catch {
+        // Couldn't retrieve result — skip
+      }
+    }
+
+    const total    = clip_queue.length
+    const done     = total - pending.length
+    const progress = Math.round((done / total) * 100)
+
+    let status: 'pending' | 'complete' | 'complete_with_errors'
+    if (pending.length === 0 && completed.length === total) {
+      status = 'complete'
+    } else if (pending.length === 0) {
+      status = 'complete_with_errors'
+    } else {
+      status = 'pending'
+    }
+
+    return NextResponse.json({
+      status,
+      clips:         completed,
+      pending_queue: pending,
+      progress_pct:  progress,
+    })
+  }
+
+  // ── Mode 2: Single video polling ──────────────────────────────────────
   const supabase = await getSupabase()
 
-  // Get the item's assembly_manifest for the request_id
   const { data: item } = await supabase
     .from('content_items')
     .select('assembly_manifest, video_url')
@@ -56,14 +124,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Item not found' }, { status: 404 })
   }
 
-  // If already completed from a previous poll, return immediately
+  // Already completed in a previous poll
   if (item.video_url) {
     return NextResponse.json({ status: 'complete', video_url: item.video_url })
   }
 
   const manifest = item.assembly_manifest as Record<string, any> | null
   if (!manifest?.request_id) {
-    return NextResponse.json({ error: 'No video job found. Submit a video generation request first.' }, { status: 400 })
+    return NextResponse.json(
+      { error: 'No video job found. Submit a video generation request first.' },
+      { status: 400 }
+    )
   }
 
   const { request_id, model } = manifest
@@ -85,9 +156,10 @@ export async function POST(req: NextRequest) {
   if (queueStatus.status === 'FAILED' || queueStatus.status === 'CANCELLED') {
     await supabase
       .from('content_items')
-      .update({ assembly_manifest: { ...manifest, error: 'Generation failed', failed_at: new Date().toISOString() } })
+      .update({
+        assembly_manifest: { ...manifest, error: 'Generation failed', failed_at: new Date().toISOString() },
+      })
       .eq('id', item_id)
-
     return NextResponse.json({ status: 'failed', error: queueStatus.error || 'Video generation failed' })
   }
 
@@ -121,17 +193,15 @@ export async function POST(req: NextRequest) {
     }
   } catch { /* keep fal.ai URL as fallback */ }
 
-  // Write video_url to content_item
   await supabase
     .from('content_items')
     .update({
-      video_url:  persistedUrl,
+      video_url:         persistedUrl,
       assembly_manifest: { ...manifest, completed_at: new Date().toISOString() },
-      updated_at: new Date().toISOString(),
+      updated_at:        new Date().toISOString(),
     })
     .eq('id', item_id)
 
-  // Update generation job to completed
   try {
     await supabase
       .from('generation_jobs')
@@ -141,8 +211,5 @@ export async function POST(req: NextRequest) {
       .eq('status', 'processing')
   } catch { /* non-critical */ }
 
-  return NextResponse.json({
-    status:    'complete',
-    video_url: persistedUrl,
-  })
+  return NextResponse.json({ status: 'complete', video_url: persistedUrl })
 }
