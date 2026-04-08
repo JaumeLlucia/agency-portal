@@ -1,10 +1,11 @@
 // src/app/api/content/generate-video/status/route.ts
 //
-// Polls Kling 3.0 queue for video generation job(s).
+// Polls fal.ai Kling queue for video generation job(s).
 //
 // Two modes:
-//   1. Multi-shot: receives clip_queue[] in the request body. Checks each job,
-//      returns completed clips + still-pending queue + progress_pct.
+//   1. Multi-shot: receives clip_queue[] in the request body. Checks every
+//      job in parallel and returns completed clips + still-pending queue +
+//      progress_pct.
 //   2. Single video: no clip_queue — reads request_id from assembly_manifest,
 //      downloads and persists the result when done.
 //
@@ -14,6 +15,13 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import { fal } from '@fal-ai/client'
+
+// Status checks hit fal.ai once per clip, plus a result() call for any that
+// finished. Parallel execution keeps this well under the budget, but leave
+// 60s in case fal is slow or Supabase storage upload takes a moment.
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+export const maxDuration = 60
 
 fal.config({ credentials: process.env.FAL_API_KEY! })
 
@@ -52,42 +60,57 @@ export async function POST(req: NextRequest) {
 
   // ── Mode 1: Multi-shot clip queue polling ─────────────────────────────
   if (clip_queue && clip_queue.length > 0) {
+    // Check every job in parallel. Previously this was a sequential loop
+    // which was another contributor to Vercel timeout pressure.
+    const results = await Promise.allSettled(
+      clip_queue.map(async (job): Promise<
+        | { kind: 'pending';   job: ClipJob }
+        | { kind: 'completed'; clip: { order: number; url: string; duration_seconds: number } }
+        | { kind: 'failed';    job: ClipJob; reason: string }
+      > => {
+        let queueStatus: any
+        try {
+          queueStatus = await fal.queue.status(job.model, {
+            requestId: job.request_id,
+            logs:      false,
+          }) as any
+        } catch {
+          // Transient failure — treat as pending and retry on next poll
+          return { kind: 'pending', job }
+        }
+
+        if (queueStatus.status === 'IN_QUEUE' || queueStatus.status === 'IN_PROGRESS') {
+          return { kind: 'pending', job }
+        }
+
+        if (queueStatus.status === 'FAILED' || queueStatus.status === 'CANCELLED') {
+          return { kind: 'failed', job, reason: queueStatus.error || 'Kling reported failure' }
+        }
+
+        // COMPLETED — fetch the video URL
+        try {
+          const result = await fal.queue.result(job.model, { requestId: job.request_id }) as any
+          const url    = result?.video?.url
+          if (!url) return { kind: 'failed', job, reason: 'no video URL in result' }
+          return {
+            kind: 'completed',
+            clip: { order: job.order, url, duration_seconds: job.duration_seconds },
+          }
+        } catch (err: any) {
+          return { kind: 'failed', job, reason: err.message || 'result fetch failed' }
+        }
+      })
+    )
+
     const completed: Array<{ order: number; url: string; duration_seconds: number }> = []
     const pending:   ClipJob[] = []
+    const failed:    Array<{ order: number; reason: string }> = []
 
-    for (const job of clip_queue) {
-      let queueStatus: any
-      try {
-        queueStatus = await fal.queue.status(job.model, {
-          requestId: job.request_id,
-          logs:      false,
-        }) as any
-      } catch {
-        // Status check failed — keep in pending and retry on next poll
-        pending.push(job)
-        continue
-      }
-
-      if (queueStatus.status === 'IN_QUEUE' || queueStatus.status === 'IN_PROGRESS') {
-        pending.push(job)
-        continue
-      }
-
-      if (queueStatus.status === 'FAILED' || queueStatus.status === 'CANCELLED') {
-        // Skip failed clips silently — caller sees them disappear from pending
-        continue
-      }
-
-      // COMPLETED — fetch video URL
-      try {
-        const result = await fal.queue.result(job.model, { requestId: job.request_id }) as any
-        const url    = result?.video?.url
-        if (url) {
-          completed.push({ order: job.order, url, duration_seconds: job.duration_seconds })
-        }
-      } catch {
-        // Couldn't retrieve result — skip
-      }
+    for (const r of results) {
+      if (r.status !== 'fulfilled') continue
+      if (r.value.kind === 'completed') completed.push(r.value.clip)
+      else if (r.value.kind === 'pending') pending.push(r.value.job)
+      else failed.push({ order: r.value.job.order, reason: r.value.reason })
     }
 
     const total    = clip_queue.length
@@ -107,6 +130,7 @@ export async function POST(req: NextRequest) {
       status,
       clips:         completed,
       pending_queue: pending,
+      failed_clips:  failed.length > 0 ? failed : undefined,
       progress_pct:  progress,
     })
   }

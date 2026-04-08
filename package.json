@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.78.0",
+    "@clerk/nextjs": "^7.0.11",
     "@fal-ai/client": "^1.0.0",
     "@remotion/bundler": "^4.0.434",
     "@remotion/core": "^1.0.0-y.46",

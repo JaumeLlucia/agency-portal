@@ -6,6 +6,11 @@ import Anthropic from '@anthropic-ai/sdk'
 import { buildVideoScriptSystemPrompt, type Platform } from '@/lib/brand-prompt'
 import { estimateCost } from '@/lib/brand-prompt'
 
+// Claude script calls occasionally run 20-30s with long system prompts.
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+export const maxDuration = 60
+
 async function getSupabase() {
   const cookieStore = await cookies()
   return createServerClient(

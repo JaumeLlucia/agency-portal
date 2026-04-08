@@ -4,6 +4,11 @@ import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import { ElevenLabsClient } from 'elevenlabs'
 
+// ElevenLabs TTS streaming + Supabase upload can take 15-30s for long scripts.
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+export const maxDuration = 60
+
 async function getSupabase() {
   const cookieStore = await cookies()
   return createServerClient(

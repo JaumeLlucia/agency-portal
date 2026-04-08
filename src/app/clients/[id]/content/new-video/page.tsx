@@ -389,10 +389,10 @@ export default function NewVideoPage() {
                 <span style={label}>Video quality</span>
                 <div style={{ display: 'flex', gap: '8px' }}>
                   <button onClick={() => setQuality('fast')} style={quality === 'fast' ? chipActive : chipBase}>
-                    Fast — Kling Standard (~€0.10/clip)
+                    Fast — Kling 2.5 Turbo (~€0.35/clip)
                   </button>
                   <button onClick={() => setQuality('pro')} style={quality === 'pro' ? chipActive : chipBase}>
-                    Pro — Kling Pro (~€0.25/clip)
+                    Pro — Kling 2.1 Master (~€1.40/clip)
                   </button>
                 </div>
               </div>
@@ -532,7 +532,7 @@ export default function NewVideoPage() {
 
             <div style={card}>
               <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase', marginBottom: '16px' }}>
-                {script.shots?.length} clips to generate · ~{((script.shots?.length ?? 0) * (quality === 'pro' ? 0.25 : 0.10)).toFixed(2)}€ est.
+                {script.shots?.length} clips to generate · ~{((script.shots?.length ?? 0) * (quality === 'pro' ? 1.40 : 0.35)).toFixed(2)}€ est.
               </div>
               {script.shots?.map((shot: any) => (
                 <div key={shot.order} style={{ marginBottom: '8px', padding: '10px 14px', background: '#0f0f0f', borderRadius: '8px', border: '1px solid #1a1a1a', display: 'flex', alignItems: 'center', gap: '12px' }}>
@@ -556,40 +556,35 @@ export default function NewVideoPage() {
               </div>
             )}
 
+            {/* Progress bar while polling */}
+            {pollingClips && (
+              <div style={{ marginBottom: '16px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
+                  <span style={{ fontSize: '12px', color: '#555' }}>Generating clips...</span>
+                  <span style={{ fontSize: '12px', color: '#8DB4A0' }}>{clipProgress}%</span>
+                </div>
+                <div style={{ background: '#1a1a1a', borderRadius: '4px', height: '4px', overflow: 'hidden' }}>
+                  <div style={{ background: '#8DB4A0', height: '100%', width: `${clipProgress}%`, transition: 'width 0.5s ease' }} />
+                </div>
+                <p style={{ fontSize: '12px', color: '#444', marginTop: '8px' }}>
+                  Kling is rendering {script.shots?.length} clips — this takes 2–5 minutes. You can leave this page open.
+                </p>
+              </div>
+            )}
+
             <div style={{ display: 'flex', gap: '10px' }}>
-              <button onClick={() => setStep('voiceover')} style={{ ...primaryBtn(false), background: 'transparent', border: '1px solid #2a2a2a', color: '#666' }}>
+              <button onClick={() => setStep('voiceover')} disabled={pollingClips} style={{ ...primaryBtn(false), background: 'transparent', border: '1px solid #2a2a2a', color: pollingClips ? '#333' : '#666' }}>
                 ← Back
               </button>
-              {/* Progress bar while polling */}
-              {pollingClips && (
-                <div style={{ marginBottom: '16px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                    <span style={{ fontSize: '12px', color: '#555' }}>Generating clips...</span>
-                    <span style={{ fontSize: '12px', color: '#8DB4A0' }}>{clipProgress}%</span>
-                  </div>
-                  <div style={{ background: '#1a1a1a', borderRadius: '4px', height: '4px', overflow: 'hidden' }}>
-                    <div style={{ background: '#8DB4A0', height: '100%', width: `${clipProgress}%`, transition: 'width 0.5s ease' }} />
-                  </div>
-                  <p style={{ fontSize: '12px', color: '#444', marginTop: '8px' }}>
-                    Kling is rendering {script.shots?.length} clips — this takes 2–5 minutes. You can leave this page open.
-                  </p>
-                </div>
-              )}
- 
-              <div style={{ display: 'flex', gap: '10px' }}>
-                <button onClick={() => setStep('voiceover')} disabled={pollingClips} style={{ ...primaryBtn(false), background: 'transparent', border: '1px solid #2a2a2a', color: pollingClips ? '#333' : '#666' }}>
-                  ← Back
-                </button>
-                <button onClick={generateClips} disabled={loadingClips || pollingClips} style={primaryBtn(loadingClips || pollingClips)}>
-                  {pollingClips
-                    ? `Rendering... ${clips.length}/${script.shots?.length} ready`
-                    : loadingClips
-                    ? 'Submitting to queue...'
-                    : clips.length > 0
-                    ? '↺ Regenerate clips'
-                    : `▶ Generate ${script.shots?.length} clips`}
-                </button>
-              </div>
+              <button onClick={generateClips} disabled={loadingClips || pollingClips} style={primaryBtn(loadingClips || pollingClips)}>
+                {pollingClips
+                  ? `Rendering... ${clips.length}/${script.shots?.length} ready`
+                  : loadingClips
+                  ? 'Submitting to queue...'
+                  : clips.length > 0
+                  ? '↺ Regenerate clips'
+                  : `▶ Generate ${script.shots?.length} clips`}
+              </button>
             </div>
           </div>
         )}

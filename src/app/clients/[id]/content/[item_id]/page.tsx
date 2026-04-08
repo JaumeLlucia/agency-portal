@@ -71,6 +71,15 @@ export default function ContentDetailPage() {
   const [uploadingAudio, setUploadingAudio] = useState(false)
   const audioInputRef = useRef<HTMLInputElement>(null)
 
+  // Video clip pipeline state — for reels/videos that already have a script
+  const [clipQueue,       setClipQueue]       = useState<any[]>([])
+  const [clips,           setClips]           = useState<any[]>([])
+  const [generatingClips, setGeneratingClips] = useState(false)
+  const [pollingClips,    setPollingClips]    = useState(false)
+  const [clipProgress,    setClipProgress]    = useState(0)
+  const [assemblingVideo, setAssemblingVideo] = useState(false)
+  const [clipQuality,     setClipQuality]     = useState<'fast' | 'pro'>('fast')
+
   useEffect(() => {
     async function load() {
       try {
@@ -101,7 +110,17 @@ export default function ContentDetailPage() {
         const meta = typeof loadedItem.metadata === 'string'
           ? JSON.parse(loadedItem.metadata || '{}')
           : (loadedItem.metadata || {})
-        setVoiceoverText(meta.script?.body || '')
+        // Prefer the video-wizard voiceover field, fall back to the old reel script body
+        setVoiceoverText(meta.voiceover || meta.script?.body || '')
+
+        // Hydrate clip pipeline state from assembly_manifest if this item
+        // has already had clips submitted or completed.
+        const manifest = typeof loadedItem.assembly_manifest === 'string'
+          ? JSON.parse(loadedItem.assembly_manifest || '{}')
+          : (loadedItem.assembly_manifest || {})
+        if (Array.isArray(manifest.clips))      setClips(manifest.clips)
+        if (Array.isArray(manifest.clip_queue)) setClipQueue(manifest.clip_queue)
+        if (manifest.quality === 'pro')         setClipQuality('pro')
       } catch (e: any) {
         setLoadError(e.message || 'Failed to load')
       } finally {
@@ -383,6 +402,118 @@ export default function ContentDetailPage() {
     } finally {
       setUploadingAudio(false)
     }
+  }
+
+  // ── Video clip generation — triggers Kling and polls for completion ───────
+  async function generateClipsForItem() {
+    if (!item) return
+    const meta = typeof item.metadata === 'string' ? JSON.parse(item.metadata || '{}') : (item.metadata || {})
+    const shots = Array.isArray(meta.shots) ? meta.shots : []
+    if (shots.length === 0) {
+      setError('No shot list found. Generate a video script first using the video wizard.')
+      return
+    }
+
+    setError('')
+    setGeneratingClips(true)
+    setClipProgress(0)
+
+    const res = await fetch('/api/content/generate-video', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({
+        client_id: clientId,
+        item_id:   itemId,
+        shots,
+        quality:   clipQuality,
+      }),
+    })
+    const data = await res.json()
+    setGeneratingClips(false)
+
+    if (!res.ok || !data.clip_queue) {
+      setError(data.error || 'Failed to queue clips')
+      return
+    }
+
+    setClipQueue(data.clip_queue)
+    setPollingClips(true)
+
+    // Poll status route until every clip is done or we hit the attempt cap.
+    // 72 × 5s = 6 minutes — enough headroom for parallel Kling renders.
+    let remaining = [...data.clip_queue]
+    let allClips: any[] = []
+    let attempts = 0
+
+    while (remaining.length > 0 && attempts < 72) {
+      await new Promise(r => setTimeout(r, 5000))
+
+      const statusRes = await fetch('/api/content/generate-video/status', {
+        method:  'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body:    JSON.stringify({ client_id: clientId, item_id: itemId, clip_queue: remaining }),
+      })
+      const statusData = await statusRes.json()
+
+      if (!statusRes.ok) {
+        setError(statusData.error || 'Clip status check failed')
+        setPollingClips(false)
+        return
+      }
+
+      allClips = [...allClips, ...(statusData.clips || [])]
+        .filter((c, i, arr) => arr.findIndex(x => x.order === c.order) === i)
+        .sort((a, b) => a.order - b.order)
+      setClips(allClips)
+      setClipProgress(statusData.progress_pct || 0)
+      remaining = statusData.pending_queue || []
+
+      if (statusData.status === 'complete' || statusData.status === 'complete_with_errors') {
+        setPollingClips(false)
+        if (allClips.length === 0) setError('All clips failed to generate')
+        else setSuccess(`${allClips.length} clips ready ✓`)
+        return
+      }
+      attempts++
+    }
+
+    setPollingClips(false)
+    if (allClips.length === 0) setError('Clip generation timed out. Try again.')
+  }
+
+  // ── Video assembly — fires the n8n Remotion render on Railway ─────────────
+  async function assembleFinalVideo() {
+    if (!item || clips.length === 0) return
+    const meta = typeof item.metadata === 'string' ? JSON.parse(item.metadata || '{}') : (item.metadata || {})
+    const shots = Array.isArray(meta.shots) ? meta.shots : []
+
+    setError('')
+    setAssemblingVideo(true)
+
+    const res = await fetch('/api/content/assemble-video', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({
+        client_id:     clientId,
+        item_id:       itemId,
+        clips,
+        voiceover_url: voiceoverUrl,
+        shots,
+        caption:       caption.trim(),
+        hashtags:      hashtagList,
+        platform:      item.platform,
+      }),
+    })
+    const data = await res.json()
+    setAssemblingVideo(false)
+
+    if (!res.ok) {
+      setError(data.error || 'Assembly failed to queue')
+      return
+    }
+
+    setSuccess('Assembly job queued. Final MP4 will be ready in a few minutes.')
+    setItem((prev: any) => ({ ...prev, status: 'assembling' }))
   }
 
   function addHashtag(raw: string) {
@@ -773,6 +904,147 @@ export default function ContentDetailPage() {
               )}
             </div>
           )}
+
+          {/* Video clips — Kling clip generation + assembly, for reels/videos with a script */}
+          {isReel && (() => {
+            const meta = typeof item.metadata === 'string' ? JSON.parse(item.metadata || '{}') : (item.metadata || {})
+            const shots: any[] = Array.isArray(meta.shots) ? meta.shots : []
+            if (shots.length === 0) return null
+
+            const busy = generatingClips || pollingClips
+            const hasClips = clips.length > 0
+            const allReady = hasClips && clipQueue.length === 0 && !pollingClips
+
+            return (
+              <div style={{ marginBottom: '24px' }}>
+                <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>
+                  Video clips
+                </div>
+
+                {/* Quality picker — only relevant before first generation */}
+                {!hasClips && !busy && (
+                  <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+                    {([
+                      { key: 'fast', label: 'Fast — Kling 2.5 Turbo (~€0.35/clip)' },
+                      { key: 'pro',  label: 'Pro — Kling 2.1 Master (~€1.40/clip)' },
+                    ] as const).map(q => (
+                      <button
+                        key={q.key}
+                        onClick={() => setClipQuality(q.key)}
+                        style={{
+                          padding: '6px 14px', borderRadius: '20px', fontSize: '12px',
+                          cursor: 'pointer', transition: 'all 0.15s',
+                          border: clipQuality === q.key ? '1px solid #8AA8D4' : '1px solid #2a2a2a',
+                          background: clipQuality === q.key ? '#0a1a2a' : 'transparent',
+                          color: clipQuality === q.key ? '#8AA8D4' : '#666',
+                        }}
+                      >
+                        {q.label}
+                      </button>
+                    ))}
+                  </div>
+                )}
+
+                {/* Shot list preview */}
+                <div style={{ background: '#0f0f0f', border: '1px solid #1a1a1a', borderRadius: '8px', padding: '12px', marginBottom: '12px' }}>
+                  <div style={{ fontSize: '11px', color: '#555', marginBottom: '8px' }}>
+                    {shots.length} shots · ~{(shots.length * (clipQuality === 'pro' ? 1.40 : 0.35)).toFixed(2)}€ estimate
+                  </div>
+                  {shots.map((shot: any) => (
+                    <div key={shot.order} style={{ display: 'flex', gap: '10px', fontSize: '12px', color: '#666', marginBottom: '4px' }}>
+                      <span style={{ color: '#333', minWidth: '56px' }}>SHOT {shot.order}</span>
+                      <span style={{ flex: 1 }}>{String(shot.visual_prompt || '').slice(0, 90)}...</span>
+                      <span style={{ color: '#333' }}>{shot.duration_seconds}s</span>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Progress bar */}
+                {pollingClips && (
+                  <div style={{ marginBottom: '12px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
+                      <span style={{ fontSize: '12px', color: '#555' }}>Rendering with Kling...</span>
+                      <span style={{ fontSize: '12px', color: '#8DB4A0' }}>{clipProgress}%</span>
+                    </div>
+                    <div style={{ background: '#1a1a1a', borderRadius: '4px', height: '4px', overflow: 'hidden' }}>
+                      <div style={{ background: '#8DB4A0', height: '100%', width: `${clipProgress}%`, transition: 'width 0.5s ease' }} />
+                    </div>
+                    <p style={{ fontSize: '11px', color: '#444', marginTop: '6px', marginBottom: 0 }}>
+                      Takes 2–5 minutes. Safe to leave this page — n8n picks up pending clips every 2 min.
+                    </p>
+                  </div>
+                )}
+
+                {/* Clip thumbnails */}
+                {hasClips && (
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginBottom: '12px' }}>
+                    {clips.map(clip => (
+                      <video
+                        key={clip.order}
+                        src={clip.url}
+                        controls
+                        muted
+                        style={{ width: '100%', borderRadius: '6px', border: '1px solid #1e1e1e' }}
+                      />
+                    ))}
+                  </div>
+                )}
+
+                {/* Actions */}
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' as const }}>
+                  <button
+                    onClick={generateClipsForItem}
+                    disabled={busy || isPublished}
+                    style={{
+                      padding: '8px 16px',
+                      background: busy ? '#1a1a1a' : (hasClips ? 'transparent' : '#1a2a1a'),
+                      border: hasClips ? '1px solid #2a2a2a' : '1px solid #3a5a3a',
+                      borderRadius: '8px',
+                      color: busy ? '#444' : (hasClips ? '#666' : '#8DB4A0'),
+                      fontSize: '13px',
+                      cursor: busy ? 'not-allowed' : 'pointer',
+                    }}
+                  >
+                    {pollingClips
+                      ? `Rendering... ${clips.length}/${shots.length}`
+                      : generatingClips
+                      ? 'Submitting to Kling...'
+                      : hasClips
+                      ? '↺ Regenerate clips'
+                      : `▶ Generate ${shots.length} clips`}
+                  </button>
+
+                  {allReady && (
+                    <button
+                      onClick={assembleFinalVideo}
+                      disabled={assemblingVideo || isPublished}
+                      style={{
+                        padding: '8px 16px',
+                        background: '#f0ede6',
+                        border: 'none',
+                        borderRadius: '8px',
+                        color: '#0f0f0f',
+                        fontSize: '13px',
+                        fontWeight: '500',
+                        cursor: assemblingVideo ? 'not-allowed' : 'pointer',
+                      }}
+                    >
+                      {assemblingVideo ? 'Queuing assembly...' : '▶ Assemble final video'}
+                    </button>
+                  )}
+                </div>
+
+                {item.video_url && (
+                  <div style={{ marginTop: '12px' }}>
+                    <div style={{ fontSize: '10px', letterSpacing: '2px', color: '#4a6a4a', textTransform: 'uppercase' as const, marginBottom: '6px' }}>
+                      ✓ Final video
+                    </div>
+                    <video src={item.video_url} controls style={{ width: '100%', borderRadius: '8px', border: '1px solid #1e1e1e' }} />
+                  </div>
+                )}
+              </div>
+            )
+          })()}
 
           {/* Revision notes */}
           {!isPublished && (

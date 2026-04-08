@@ -1,37 +1,53 @@
 // src/app/api/content/generate-video/route.ts
 //
-// Video generation using Kling 3.0 via fal.ai async queue.
+// Video generation via fal.ai async queue (Kling models).
 //
 // Two modes:
-//   1. Multi-shot text-to-video: receives a shots[] from new-video page, submits each
-//      shot as a separate Kling job, returns clip_queue for polling.
-//   2. Image-to-video: animates a single content item's brand image (used from the
-//      content review page). Returns a single request_id for polling.
+//   1. Multi-shot text-to-video: receives a shots[] from new-video page. Submits
+//      every shot in parallel with fal.queue.submit() and returns a clip_queue
+//      for the client (or n8n) to poll.
+//   2. Image-to-video: animates a single content item's brand image (used from
+//      the content review page). Returns a single request_id for polling.
 //
-// Both modes use fal.queue.submit() — Vercel's 60s timeout cannot support
-// synchronous Kling generation (~2-5 min per clip).
+// Both modes use fal.queue.submit() because Kling takes 2–5 min per clip,
+// which is well beyond any Vercel function timeout.
 //
-// Polling: client calls /api/content/generate-video/status until done.
+// Polling: client or n8n calls /api/content/generate-video/status until done.
+//
+// Model choices (verified against fal.ai April 2026):
+//   - text-to-video standard → v2.5-turbo pro (fastest, cheapest working t2v)
+//   - text-to-video pro      → v2.1 master    (best cinematic quality)
+//   - image-to-video         → v3             (Kling 3.0 is i2v-only)
 //
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import { fal } from '@fal-ai/client'
 
+// Give this route enough room on Vercel for parallel queue submissions.
+// fal.queue.submit() is fast (~1-3s each) but the total budget needs to
+// comfortably cover 5-10 shots even if fal is slow to respond.
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+export const maxDuration = 60
+
 fal.config({ credentials: process.env.FAL_API_KEY! })
 
+// Kling 3.0 is image-to-video only on fal.ai — there is no v3 text-to-video
+// endpoint. Text-to-video uses the older but stable Kling lines.
 const KLING_IMAGE_TO_VIDEO = {
   standard: 'fal-ai/kling-video/v3/standard/image-to-video',
   pro:      'fal-ai/kling-video/v3/pro/image-to-video',
 }
 
 const KLING_TEXT_TO_VIDEO = {
-  standard: 'fal-ai/kling-video/v3/standard/text-to-video',
-  pro:      'fal-ai/kling-video/v3/pro/text-to-video',
+  standard: 'fal-ai/kling-video/v2.5-turbo/pro/text-to-video',
+  pro:      'fal-ai/kling-video/v2.1/master/text-to-video',
 }
 
-// Estimated cost per clip in EUR
-const CLIP_COST = { standard: 0.10, pro: 0.25 }
+// Estimated cost per 5s clip in EUR (fal.ai USD prices, close enough to EUR)
+// v2.5-turbo: $0.35 / 5s   ·   v2.1 master: $1.40 / 5s
+const CLIP_COST = { standard: 0.35, pro: 1.40 }
 
 async function getSupabase() {
   const cookieStore = await cookies()
@@ -76,33 +92,49 @@ export async function POST(req: NextRequest) {
 
   // ── Mode 1: Multi-shot text-to-video ─────────────────────────────────────
   if (shots && shots.length > 0) {
-    const model     = KLING_TEXT_TO_VIDEO[quality]
-    const clip_queue: Array<{ request_id: string; order: number; model: string; duration_seconds: number }> = []
-    const errors:    string[] = []
+    const model = KLING_TEXT_TO_VIDEO[quality]
 
-    for (const shot of shots) {
-      try {
-        const result = await fal.queue.submit(model as any, {
+    // Submit every shot in parallel. Sequential loops burn through the Vercel
+    // budget and were the original cause of "stuck when generating clips".
+    // Kling text-to-video expects duration as a string ("5", "10", ...) and
+    // aspect_ratio as "16:9" / "9:16" / "1:1".
+    const submissions = await Promise.allSettled(
+      shots.map(shot =>
+        fal.queue.submit(model as any, {
           input: {
-            prompt:       shot.visual_prompt,
-            duration:     String(Math.min(shot.duration_seconds || 5, 10)),
-            aspect_ratio: '9:16',
+            prompt:         shot.visual_prompt,
+            duration:       String(Math.min(Math.max(shot.duration_seconds || 5, 3), 10)),
+            aspect_ratio:   '9:16',
+            negative_prompt: 'blur, distort, low quality, watermark, text overlay',
+            cfg_scale:      0.5,
           },
-        }) as { request_id: string }
+        }) as Promise<{ request_id: string }>
+      )
+    )
+
+    const clip_queue: Array<{ request_id: string; order: number; model: string; duration_seconds: number }> = []
+    const errors: string[] = []
+
+    submissions.forEach((res, idx) => {
+      const shot = shots[idx]
+      if (res.status === 'fulfilled' && res.value?.request_id) {
         clip_queue.push({
-          request_id:       result.request_id,
+          request_id:       res.value.request_id,
           order:            shot.order,
           model,
           duration_seconds: shot.duration_seconds,
         })
-      } catch (err: any) {
-        errors.push(`Shot ${shot.order}: ${err.message}`)
+      } else {
+        const msg = res.status === 'rejected'
+          ? (res.reason?.message || String(res.reason))
+          : 'no request_id returned'
+        errors.push(`Shot ${shot.order}: ${msg}`)
       }
-    }
+    })
 
     if (clip_queue.length === 0) {
       return NextResponse.json(
-        { error: `All clip submissions failed: ${errors.join('; ')}` },
+        { error: `All clip submissions failed. ${errors.join(' · ')}` },
         { status: 500 }
       )
     }
@@ -113,6 +145,7 @@ export async function POST(req: NextRequest) {
         assembly_manifest: {
           clip_queue,
           quality,
+          model,
           submitted_at: new Date().toISOString(),
         },
         updated_at: new Date().toISOString(),
@@ -135,7 +168,8 @@ export async function POST(req: NextRequest) {
       success:    true,
       clip_queue,
       model,
-      message:    `${clip_queue.length}/${shots.length} clips queued with Kling 3.0. Poll /api/content/generate-video/status (~2-5 min per clip).`,
+      errors:     errors.length > 0 ? errors : undefined,
+      message:    `${clip_queue.length}/${shots.length} clips queued. Poll /api/content/generate-video/status (~2-5 min per clip).`,
     })
   }
 
@@ -167,6 +201,8 @@ export async function POST(req: NextRequest) {
 
   let request_id: string
   try {
+    // Kling v3 image-to-video — duration as a seconds string for consistency
+    // with the text-to-video endpoints, which require string values.
     const result = await fal.queue.submit(model as any, {
       input: {
         prompt,

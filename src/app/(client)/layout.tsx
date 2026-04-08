@@ -1,32 +1,26 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { auth, currentUser } from '@clerk/nextjs/server'
+import { createClient } from '@supabase/supabase-js'
 import { redirect } from 'next/navigation'
 
 export default async function ClientLayout({ children }: { children: React.ReactNode }) {
-  const cookieStore = await cookies()
-  const supabase = createServerClient(
+  const { userId } = await auth()
+  if (!userId) redirect('/login')
+
+  const user = await currentUser()
+  const email = user?.emailAddresses[0]?.emailAddress
+
+  const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
-      },
-    }
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
   )
 
-  const { data: { user } } = await supabase.auth.getUser()
-  if (!user) redirect('/login')
-
-  // Verify this user is a client, not an agency operator
   const { data: client } = await supabase
     .from('clients')
     .select('id, name')
-    .eq('client_user_id', user.id)
+    .eq('email', email!)
     .single()
 
+  // If signed in but not a client, they're the operator — send to dashboard
   if (!client) redirect('/dashboard')
 
   return (
