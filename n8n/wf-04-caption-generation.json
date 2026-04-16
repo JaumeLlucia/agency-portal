@@ -1,0 +1,100 @@
+{
+  "name": "WF-04 — Caption Generation Sub-Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputsDefinition": {
+          "values": [
+            { "name": "item_id", "type": "string" },
+            { "name": "client_id", "type": "string" },
+            { "name": "platform", "type": "string" },
+            { "name": "content_type", "type": "string" },
+            { "name": "pillar", "type": "string" },
+            { "name": "direction", "type": "string" },
+            { "name": "revision_feedback", "type": "string" },
+            { "name": "previous_caption", "type": "string" }
+          ]
+        }
+      },
+      "id": "wf04-n01",
+      "name": "Sub-workflow Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.APP_URL }}/api/content/generate",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $json.client_id, item_id: $json.item_id, platform: $json.platform, content_type: $json.content_type, pillar: $json.pillar, direction: $json.direction, triggered_by: 'n8n', revision_feedback: $json.revision_feedback || undefined, previous_caption: $json.previous_caption || undefined }) }}",
+        "options": { "timeout": 120000 }
+      },
+      "id": "wf04-n02",
+      "name": "Call Caption API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            { "leftValue": "={{ $json.caption }}", "rightValue": "", "operator": { "type": "string", "operation": "notEmpty" } }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "wf04-n03",
+      "name": "Caption Generated?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "c1", "name": "item_id", "value": "={{ $json.item_id }}", "type": "string" },
+            { "id": "c2", "name": "caption", "value": "={{ $json.caption }}", "type": "string" },
+            { "id": "c3", "name": "hashtags", "value": "={{ $json.hashtags }}", "type": "array" },
+            { "id": "c4", "name": "image_prompt", "value": "={{ $json.image_prompt }}", "type": "string" },
+            { "id": "c5", "name": "client_id", "value": "={{ $json.client_id }}", "type": "string" },
+            { "id": "c6", "name": "platform", "value": "={{ $json.platform }}", "type": "string" },
+            { "id": "c7", "name": "content_type", "value": "={{ $json.content_type }}", "type": "string" },
+            { "id": "c8", "name": "model_used", "value": "={{ $json.model_used }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "wf04-n04",
+      "name": "Return Caption Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [860, 200]
+    }
+  ],
+  "connections": {
+    "Sub-workflow Input": { "main": [[{ "node": "Call Caption API", "type": "main", "index": 0 }]] },
+    "Call Caption API": { "main": [[{ "node": "Caption Generated?", "type": "main", "index": 0 }]] },
+    "Caption Generated?": {
+      "main": [
+        [{ "node": "Return Caption Result", "type": "main", "index": 0 }],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "wf-04-caption-generation",
+  "meta": { "instanceId": "agency-portal" }
+}

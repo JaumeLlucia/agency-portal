@@ -105,6 +105,17 @@ export async function PATCH(
   if (body.voiceover_url !== undefined) {
     updates.voiceover_url = String(body.voiceover_url).trim().slice(0, 500)
   }
+  if (body.approval_notes !== undefined) {
+    updates.approval_notes = String(body.approval_notes).trim().slice(0, 500)
+  }
+  if (body.platform_post_id !== undefined) {
+    updates.platform_post_id = String(body.platform_post_id).trim().slice(0, 200)
+  }
+  // Analytics fields set by WF-14 Post-Publication Analytics
+  if (body.reach !== undefined) updates.reach = Number(body.reach) || 0
+  if (body.impressions !== undefined) updates.impressions = Number(body.impressions) || 0
+  if (body.likes !== undefined) updates.likes = Number(body.likes) || 0
+  if (body.engagement_rate !== undefined) updates.engagement_rate = parseFloat(body.engagement_rate) || 0
 
   // ── Approval logic ──────────────────────────────────────────────────────────
   // 'client_review' is set by the operator via the operator dashboard ("Send to client").

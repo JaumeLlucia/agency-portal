@@ -1,0 +1,203 @@
+{
+  "name": "WF-02 — Calendar Approval Handler",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "calendar-approval",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wf02-n01",
+      "name": "Webhook Receiver",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300],
+      "webhookId": "wf02-calendar-approval"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "rules": [
+            { "outputKey": "approved", "conditions": { "options": { "caseSensitive": true }, "conditions": [{ "leftValue": "={{ $json.body.action }}", "rightValue": "approved", "operator": { "type": "string", "operation": "equals" } }] }, "renameOutput": false },
+            { "outputKey": "rejected", "conditions": { "options": { "caseSensitive": true }, "conditions": [{ "leftValue": "={{ $json.body.action }}", "rightValue": "rejected", "operator": { "type": "string", "operation": "equals" } }] }, "renameOutput": false }
+          ]
+        },
+        "options": {}
+      },
+      "id": "wf02-n02",
+      "name": "Check Action",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.APP_URL }}/api/calendars/{{ $('Webhook Receiver').item.json.body.calendar_id }}/items",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" }]
+        },
+        "options": {}
+      },
+      "id": "wf02-n03a",
+      "name": "Get Calendar Items",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [640, 160]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.APP_URL }}/api/webhooks/bulk-create-items",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ calendar_id: $('Webhook Receiver').item.json.body.calendar_id, client_id: $('Webhook Receiver').item.json.body.client_id, items: $json.items }) }}",
+        "options": {}
+      },
+      "id": "wf02-n04a",
+      "name": "Create Content Items",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [860, 160]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $env.APP_URL }}/api/calendars/{{ $('Webhook Receiver').item.json.body.calendar_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"status\": \"approved\", \"approved_at\": \"{{ $now.toISO() }}\" }",
+        "options": {}
+      },
+      "id": "wf02-n05a",
+      "name": "Update Calendar Approved",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1080, 160]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-api-key", "value": "={{ $env.ANTHROPIC_API_KEY }}" },
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={\n  \"model\": \"claude-sonnet-4-6\",\n  \"max_tokens\": 8192,\n  \"system\": \"You are a senior content strategist. Generate a monthly content calendar as valid JSON. Include no text outside the JSON object.\",\n  \"messages\": [{\n    \"role\": \"user\",\n    \"content\": \"The operator rejected the previous calendar with this feedback: {{ $('Webhook Receiver').item.json.body.feedback }}. Generate a new, improved calendar for client {{ $('Webhook Receiver').item.json.body.client_id }} for the current month, addressing all points raised. Return JSON: { \\\"themes\\\": [string], \\\"items\\\": [{ \\\"platform\\\": \\\"instagram|tiktok|linkedin\\\", \\\"content_type\\\": \\\"post|reel|story|carousel\\\", \\\"pillar\\\": \\\"string\\\", \\\"direction\\\": \\\"detailed brief\\\", \\\"scheduled_at\\\": \\\"ISO datetime\\\", \\\"rationale\\\": \\\"string\\\" }] }\"\n  }]\n}",
+        "options": { "timeout": 120000 }
+      },
+      "id": "wf02-n03b",
+      "name": "Regenerate Calendar with Feedback",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [640, 440]
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $input.first().json.content[0].text;\nlet clean = text.replace(/```json\\s*/gi, '').replace(/```\\s*/g, '').trim();\ntry { return [{ json: JSON.parse(clean) }]; } catch {}\nconst start = clean.indexOf('{');\nconst end = clean.lastIndexOf('}');\nif (start !== -1 && end > start) {\n  try { return [{ json: JSON.parse(clean.slice(start, end + 1)) }]; } catch {}\n}\nthrow new Error('No valid JSON in Claude response');"
+      },
+      "id": "wf02-n04b",
+      "name": "Extract New Calendar JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [860, 440]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.APP_URL }}/api/webhooks/save-calendar",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $('Webhook Receiver').item.json.body.client_id, month: $now.format('YYYY-MM'), themes: $json.themes, items: $json.items, status: 'draft' }) }}",
+        "options": {}
+      },
+      "id": "wf02-n05b",
+      "name": "Save Revised Calendar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1080, 440]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.APP_URL }}/api/webhooks/notify",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"type\": \"calendar_regenerated\", \"client_id\": \"{{ $('Webhook Receiver').item.json.body.client_id }}\", \"message\": \"New calendar draft ready with requested corrections.\" }",
+        "options": {}
+      },
+      "id": "wf02-n06b",
+      "name": "Notify Operator of New Draft",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1300, 440]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"success\": true, \"action\": \"{{ $('Webhook Receiver').item.json.body.action }}\" }"
+      },
+      "id": "wf02-n10",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1300, 160]
+    }
+  ],
+  "connections": {
+    "Webhook Receiver": { "main": [[{ "node": "Check Action", "type": "main", "index": 0 }]] },
+    "Check Action": {
+      "main": [
+        [{ "node": "Get Calendar Items", "type": "main", "index": 0 }],
+        [{ "node": "Regenerate Calendar with Feedback", "type": "main", "index": 0 }]
+      ]
+    },
+    "Get Calendar Items": { "main": [[{ "node": "Create Content Items", "type": "main", "index": 0 }]] },
+    "Create Content Items": { "main": [[{ "node": "Update Calendar Approved", "type": "main", "index": 0 }]] },
+    "Update Calendar Approved": { "main": [[{ "node": "Respond OK", "type": "main", "index": 0 }]] },
+    "Regenerate Calendar with Feedback": { "main": [[{ "node": "Extract New Calendar JSON", "type": "main", "index": 0 }]] },
+    "Extract New Calendar JSON": { "main": [[{ "node": "Save Revised Calendar", "type": "main", "index": 0 }]] },
+    "Save Revised Calendar": { "main": [[{ "node": "Notify Operator of New Draft", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "wf-02-calendar-approval",
+  "meta": { "instanceId": "agency-portal" }
+}

@@ -1,0 +1,168 @@
+{
+  "name": "WF-01 — Monthly Calendar Orchestrator",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "cronExpression", "expression": "0 8 1 * *" }]
+        }
+      },
+      "id": "wf01-n01",
+      "name": "1st of Month 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.APP_URL }}/api/clients/active",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" }]
+        },
+        "options": { "response": { "response": { "neverError": true } } }
+      },
+      "id": "wf01-n02",
+      "name": "Get Active Clients",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "clients",
+        "options": {}
+      },
+      "id": "wf01-n03",
+      "name": "Split Into Clients",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.APP_URL }}/api/clients/{{ $json.id }}/brand",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" }]
+        },
+        "options": {}
+      },
+      "id": "wf01-n04",
+      "name": "Get Brand Profile",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [860, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "a1", "name": "client_id", "value": "={{ $('Split Into Clients').item.json.id }}", "type": "string" },
+            { "id": "a2", "name": "client_name", "value": "={{ $('Split Into Clients').item.json.name }}", "type": "string" },
+            { "id": "a3", "name": "tier", "value": "={{ $('Split Into Clients').item.json.tier }}", "type": "string" },
+            { "id": "a4", "name": "month", "value": "={{ $now.format('YYYY-MM') }}", "type": "string" },
+            { "id": "a5", "name": "posts_quota", "value": "={{ $('Split Into Clients').item.json.tier === 'pro' ? 40 : $('Split Into Clients').item.json.tier === 'growth' ? 20 : 8 }}", "type": "number" },
+            { "id": "a6", "name": "brand_profile", "value": "={{ JSON.stringify($json.brand || $json) }}", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "wf01-n05",
+      "name": "Merge Client + Brand Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1080, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-api-key", "value": "={{ $env.ANTHROPIC_API_KEY }}" },
+            { "name": "anthropic-version", "value": "2023-06-01" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={\n  \"model\": \"claude-sonnet-4-6\",\n  \"max_tokens\": 8192,\n  \"system\": \"You are a senior content strategist. Generate a monthly content calendar as valid JSON. Include no text outside the JSON object.\",\n  \"messages\": [{\n    \"role\": \"user\",\n    \"content\": \"Generate {{ $json.posts_quota }} content pieces for {{ $json.month }} for {{ $json.client_name }}. Brand profile: {{ $json.brand_profile }}. Return JSON: { \\\"themes\\\": [string], \\\"items\\\": [{ \\\"platform\\\": \\\"instagram|tiktok|linkedin\\\", \\\"content_type\\\": \\\"post|reel|story|carousel\\\", \\\"pillar\\\": \\\"string\\\", \\\"direction\\\": \\\"detailed brief\\\", \\\"scheduled_at\\\": \\\"ISO datetime in {{ $json.month }}\\\", \\\"rationale\\\": \\\"string\\\" }] }\"\n  }]\n}",
+        "options": { "timeout": 120000 }
+      },
+      "id": "wf01-n06",
+      "name": "Generate Calendar with Claude",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1300, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $input.first().json.content[0].text;\nlet clean = text.replace(/```json\\s*/gi, '').replace(/```\\s*/g, '').trim();\ntry { return [{ json: JSON.parse(clean) }]; } catch {}\nconst start = clean.indexOf('{');\nconst end = clean.lastIndexOf('}');\nif (start !== -1 && end > start) {\n  try { return [{ json: JSON.parse(clean.slice(start, end + 1)) }]; } catch {}\n}\nthrow new Error('No valid JSON in Claude response');"
+      },
+      "id": "wf01-n07",
+      "name": "Extract Calendar JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1520, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.APP_URL }}/api/webhooks/save-calendar",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $('Merge Client + Brand Data').item.json.client_id, month: $('Merge Client + Brand Data').item.json.month, themes: $json.themes, items: $json.items, status: 'draft' }) }}",
+        "options": {}
+      },
+      "id": "wf01-n08",
+      "name": "Save Calendar to Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1740, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.APP_URL }}/api/log-cost",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" }]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"client_id\": \"{{ $('Merge Client + Brand Data').item.json.client_id }}\", \"job_type\": \"calendar_generation\", \"model\": \"claude-sonnet-4-6\", \"triggered_by\": \"n8n\" }",
+        "options": { "response": { "response": { "neverError": true } } }
+      },
+      "id": "wf01-n09",
+      "name": "Log Generation Cost",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1960, 300]
+    }
+  ],
+  "connections": {
+    "1st of Month 08:00": { "main": [[{ "node": "Get Active Clients", "type": "main", "index": 0 }]] },
+    "Get Active Clients": { "main": [[{ "node": "Split Into Clients", "type": "main", "index": 0 }]] },
+    "Split Into Clients": { "main": [[{ "node": "Get Brand Profile", "type": "main", "index": 0 }]] },
+    "Get Brand Profile": { "main": [[{ "node": "Merge Client + Brand Data", "type": "main", "index": 0 }]] },
+    "Merge Client + Brand Data": { "main": [[{ "node": "Generate Calendar with Claude", "type": "main", "index": 0 }]] },
+    "Generate Calendar with Claude": { "main": [[{ "node": "Extract Calendar JSON", "type": "main", "index": 0 }]] },
+    "Extract Calendar JSON": { "main": [[{ "node": "Save Calendar to Supabase", "type": "main", "index": 0 }]] },
+    "Save Calendar to Supabase": { "main": [[{ "node": "Log Generation Cost", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "wf-01-monthly-calendar",
+  "meta": { "instanceId": "agency-portal" }
+}

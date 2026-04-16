@@ -1,0 +1,95 @@
+{
+  "name": "WF-06 — Carousel Generation Sub-Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputsDefinition": {
+          "values": [
+            { "name": "item_id", "type": "string" },
+            { "name": "client_id", "type": "string" },
+            { "name": "platform", "type": "string" },
+            { "name": "pillar", "type": "string" },
+            { "name": "direction", "type": "string" }
+          ]
+        }
+      },
+      "id": "wf06-n01",
+      "name": "Sub-workflow Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.APP_URL }}/api/content/generate-carousel",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $json.client_id, item_id: $json.item_id, platform: $json.platform, pillar: $json.pillar, direction: $json.direction, triggered_by: 'n8n' }) }}",
+        "options": { "timeout": 300000 }
+      },
+      "id": "wf06-n02",
+      "name": "Call Carousel API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            { "leftValue": "={{ $json.slides }}", "rightValue": "", "operator": { "type": "string", "operation": "notEmpty" } }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "wf06-n03",
+      "name": "Slides Generated?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "e1", "name": "item_id", "value": "={{ $json.item_id }}", "type": "string" },
+            { "id": "e2", "name": "client_id", "value": "={{ $json.client_id }}", "type": "string" },
+            { "id": "e3", "name": "slides", "value": "={{ $json.slides }}", "type": "array" },
+            { "id": "e4", "name": "visual_series_anchor", "value": "={{ $json.visual_series_anchor }}", "type": "string" },
+            { "id": "e5", "name": "caption", "value": "={{ $json.caption }}", "type": "string" },
+            { "id": "e6", "name": "hashtags", "value": "={{ $json.hashtags }}", "type": "array" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "wf06-n04",
+      "name": "Return Carousel Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [860, 200]
+    }
+  ],
+  "connections": {
+    "Sub-workflow Input": { "main": [[{ "node": "Call Carousel API", "type": "main", "index": 0 }]] },
+    "Call Carousel API": { "main": [[{ "node": "Slides Generated?", "type": "main", "index": 0 }]] },
+    "Slides Generated?": {
+      "main": [
+        [{ "node": "Return Carousel Result", "type": "main", "index": 0 }],
+        []
+      ]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "wf-06-carousel-generation",
+  "meta": { "instanceId": "agency-portal" }
+}

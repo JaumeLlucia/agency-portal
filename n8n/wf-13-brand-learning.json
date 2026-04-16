@@ -1,0 +1,132 @@
+{
+  "name": "WF-13 — Brand Learning Engine",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "cronExpression", "expression": "0 7 * * 1" }]
+        }
+      },
+      "id": "wf13-n01",
+      "name": "Monday 07:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.APP_URL }}/api/clients/active",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" }]
+        },
+        "options": {}
+      },
+      "id": "wf13-n02",
+      "name": "Get Active Clients",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "clients",
+        "options": {}
+      },
+      "id": "wf13-n03",
+      "name": "Split Clients",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.APP_URL }}/api/clients/{{ $json.id }}/brand",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" }]
+        },
+        "options": {}
+      },
+      "id": "wf13-n04",
+      "name": "Get Brand Profile",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [860, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            { "leftValue": "={{ ($json.brand || $json).approved_count || 0 }}", "rightValue": 3, "operator": { "type": "number", "operation": "gte" } }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "wf13-n05",
+      "name": "Eligible for Learning?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1080, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.APP_URL }}/api/brand/extract-learnings",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $('Split Clients').item.json.id, force: true }) }}",
+        "options": { "timeout": 120000 }
+      },
+      "id": "wf13-n06",
+      "name": "Extract Brand Learnings",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1300, 200]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "g1", "name": "client_id", "value": "={{ $('Split Clients').item.json.id }}", "type": "string" },
+            { "id": "g2", "name": "learning_extracted_at", "value": "={{ $now.toISO() }}", "type": "string" },
+            { "id": "g3", "name": "success", "value": "={{ $json.success }}", "type": "boolean" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "wf13-n07",
+      "name": "Log Learning Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1520, 200]
+    }
+  ],
+  "connections": {
+    "Monday 07:00": { "main": [[{ "node": "Get Active Clients", "type": "main", "index": 0 }]] },
+    "Get Active Clients": { "main": [[{ "node": "Split Clients", "type": "main", "index": 0 }]] },
+    "Split Clients": { "main": [[{ "node": "Get Brand Profile", "type": "main", "index": 0 }]] },
+    "Get Brand Profile": { "main": [[{ "node": "Eligible for Learning?", "type": "main", "index": 0 }]] },
+    "Eligible for Learning?": {
+      "main": [
+        [{ "node": "Extract Brand Learnings", "type": "main", "index": 0 }],
+        []
+      ]
+    },
+    "Extract Brand Learnings": { "main": [[{ "node": "Log Learning Result", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "wf-13-brand-learning",
+  "meta": { "instanceId": "agency-portal" }
+}

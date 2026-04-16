@@ -1,0 +1,214 @@
+{
+  "name": "WF-11 — Revision Handler",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "content-revision",
+        "authentication": "headerAuth",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wf11-n01",
+      "name": "Webhook Receiver",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 300],
+      "webhookId": "wf11-content-revision"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.APP_URL }}/api/content/items/{{ $json.body.item_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [{ "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" }]
+        },
+        "options": {}
+      },
+      "id": "wf11-n02",
+      "name": "Get Current Item",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.APP_URL }}/api/webhooks/save-version",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ item_id: ($json.item || $json).id, caption: ($json.item || $json).caption, image_url: ($json.item || $json).image_url, hashtags: ($json.item || $json).hashtags, image_prompt: ($json.item || $json).image_prompt, version_note: 'Pre-revision: ' + $('Webhook Receiver').item.json.body.feedback }) }}",
+        "options": {}
+      },
+      "id": "wf11-n03",
+      "name": "Save Version Snapshot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $env.APP_URL }}/api/content/items/{{ $('Webhook Receiver').item.json.body.item_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"status\": \"revision_requested\", \"revision_notes\": \"{{ $('Webhook Receiver').item.json.body.feedback }}\" }",
+        "options": {}
+      },
+      "id": "wf11-n04",
+      "name": "Mark Revision Requested",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [860, 300]
+    },
+    {
+      "parameters": {
+        "workflowId": { "__rl": true, "value": "wf-04-caption-generation", "mode": "id" },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "item_id": "={{ $('Webhook Receiver').item.json.body.item_id }}",
+            "client_id": "={{ $('Webhook Receiver').item.json.body.client_id }}",
+            "platform": "={{ ($('Get Current Item').item.json.item || $('Get Current Item').item.json).platform }}",
+            "content_type": "={{ ($('Get Current Item').item.json.item || $('Get Current Item').item.json).content_type }}",
+            "pillar": "={{ ($('Get Current Item').item.json.item || $('Get Current Item').item.json).pillar }}",
+            "direction": "={{ ($('Get Current Item').item.json.item || $('Get Current Item').item.json).direction }}",
+            "revision_feedback": "={{ $('Webhook Receiver').item.json.body.feedback }}",
+            "previous_caption": "={{ ($('Get Current Item').item.json.item || $('Get Current Item').item.json).caption }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "wf11-n05",
+      "name": "WF-04 Regenerate Caption",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 2,
+      "position": [1080, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            { "leftValue": "={{ $('Webhook Receiver').item.json.body.regenerate_image }}", "rightValue": true, "operator": { "type": "boolean", "operation": "true" } }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "wf11-n06",
+      "name": "Regenerate Image?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1300, 300]
+    },
+    {
+      "parameters": {
+        "workflowId": { "__rl": true, "value": "wf-05-image-generation", "mode": "id" },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "item_id": "={{ $('Webhook Receiver').item.json.body.item_id }}",
+            "client_id": "={{ $('Webhook Receiver').item.json.body.client_id }}",
+            "image_prompt": "={{ $json.image_prompt }}",
+            "platform": "={{ ($('Get Current Item').item.json.item || $('Get Current Item').item.json).platform }}",
+            "content_type": "={{ ($('Get Current Item').item.json.item || $('Get Current Item').item.json).content_type }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "wf11-n07",
+      "name": "WF-05 Regenerate Image",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 2,
+      "position": [1520, 200]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $env.APP_URL }}/api/content/items/{{ $('Webhook Receiver').item.json.body.item_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={ \"status\": \"in_review\" }",
+        "options": {}
+      },
+      "id": "wf11-n08",
+      "name": "Mark In Review",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1740, 300]
+    },
+    {
+      "parameters": {
+        "workflowId": { "__rl": true, "value": "wf-09-review-notifier", "mode": "id" },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "item_id": "={{ $('Webhook Receiver').item.json.body.item_id }}",
+            "client_id": "={{ $('Webhook Receiver').item.json.body.client_id }}",
+            "content_type": "={{ ($('Get Current Item').item.json.item || $('Get Current Item').item.json).content_type }}",
+            "platform": "={{ ($('Get Current Item').item.json.item || $('Get Current Item').item.json).platform }}"
+          }
+        },
+        "options": {}
+      },
+      "id": "wf11-n09",
+      "name": "WF-09 Notify Regenerated",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 2,
+      "position": [1960, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={ \"success\": true, \"item_id\": \"{{ $('Webhook Receiver').item.json.body.item_id }}\" }"
+      },
+      "id": "wf11-n99",
+      "name": "Respond OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [2180, 300]
+    }
+  ],
+  "connections": {
+    "Webhook Receiver": { "main": [[{ "node": "Get Current Item", "type": "main", "index": 0 }]] },
+    "Get Current Item": { "main": [[{ "node": "Save Version Snapshot", "type": "main", "index": 0 }]] },
+    "Save Version Snapshot": { "main": [[{ "node": "Mark Revision Requested", "type": "main", "index": 0 }]] },
+    "Mark Revision Requested": { "main": [[{ "node": "WF-04 Regenerate Caption", "type": "main", "index": 0 }]] },
+    "WF-04 Regenerate Caption": { "main": [[{ "node": "Regenerate Image?", "type": "main", "index": 0 }]] },
+    "Regenerate Image?": {
+      "main": [
+        [{ "node": "WF-05 Regenerate Image", "type": "main", "index": 0 }],
+        [{ "node": "Mark In Review", "type": "main", "index": 0 }]
+      ]
+    },
+    "WF-05 Regenerate Image": { "main": [[{ "node": "Mark In Review", "type": "main", "index": 0 }]] },
+    "Mark In Review": { "main": [[{ "node": "WF-09 Notify Regenerated", "type": "main", "index": 0 }]] },
+    "WF-09 Notify Regenerated": { "main": [[{ "node": "Respond OK", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "wf-11-revision-handler",
+  "meta": { "instanceId": "agency-portal" }
+}

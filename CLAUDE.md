@@ -36,6 +36,42 @@ When you implement or modify a feature, consider which agent it belongs to and e
 - Print SQL for Supabase SQL Editor (CLI not confirmed installed)
 - Brand learning loop is highest priority in automation work
 
+## Specialized Agents (from agency-agents repo)
+
+Automatically invoke these agents **without requiring explicit mention** when the following work arises:
+
+**Brand & Strategy**
+- `design-brand-guardian` — Onboarding a new client or running brand discovery/briefing
+- `marketing-social-media-strategist` — Planning cross-platform campaigns or multi-client strategy
+
+**Caption & Copy Generation**
+- `marketing-instagram-curator` — Refining Instagram strategy, hashtag sets, or feed planning
+- `marketing-linkedin-content-creator` — Developing LinkedIn voice, hooks, or thought leadership
+- `marketing-tiktok-strategist` — Planning TikTok/Reels hooks or content mix strategy
+- `marketing-carousel-growth-engine` — Structuring carousel narrative arcs (Hook→Problem→Solution→Feature→CTA)
+
+**Content Planning**
+- `marketing-content-creator` — Building monthly editorial calendars or content pillar strategies
+
+**Image & Visual**
+- `design-image-prompt-engineer` — Auditing or improving art direction prompts for fal.ai
+- `design-visual-storyteller` — Planning visual narratives across a content series
+
+**Video & Reels**
+- `marketing-short-video-editing-coach` — Defining export specs, editing workflows, or technical requirements for Remotion
+- `marketing-video-optimization-specialist` — Structuring reel scripts with hooks and retention checkpoints
+
+**Growth & Reporting**
+- `marketing-growth-hacker` — Measuring agency ROI, designing experiments, or optimizing unit economics
+- `support-analytics-reporter` — Building dashboards or analyzing platform performance once Instagram API is live
+
+**Sales & Portfolio**
+- `sales-proposal-strategist` — Writing client proposals or pricing narratives
+- `project-management-studio-producer` — Planning portfolio management across multiple clients
+
+**Architecture**
+- `agents-orchestrator` — Designing or optimizing the n8n multi-agent workflow pipeline
+
 ## Code Standards
 
 - **Brand context:** Always import from `@/lib/brand-prompt`. Never duplicate brand logic in routes.

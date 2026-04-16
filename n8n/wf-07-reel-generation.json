@@ -1,0 +1,139 @@
+{
+  "name": "WF-07 — Reel/Video Generation Sub-Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputsDefinition": {
+          "values": [
+            { "name": "item_id", "type": "string" },
+            { "name": "client_id", "type": "string" },
+            { "name": "platform", "type": "string" },
+            { "name": "pillar", "type": "string" },
+            { "name": "direction", "type": "string" }
+          ]
+        }
+      },
+      "id": "wf07-n01",
+      "name": "Sub-workflow Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.APP_URL }}/api/content/generate-script",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $json.client_id, item_id: $json.item_id, platform: $json.platform, pillar: $json.pillar, direction: $json.direction, triggered_by: 'n8n' }) }}",
+        "options": { "timeout": 90000 }
+      },
+      "id": "wf07-n02",
+      "name": "Generate Script",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.APP_URL }}/api/content/generate-voiceover",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $json.client_id, item_id: $json.item_id, script_text: ($json.script.hook + ' ' + $json.script.body + ' ' + $json.script.cta), voice_notes: $json.script.voiceover_notes }) }}",
+        "options": { "timeout": 120000 }
+      },
+      "id": "wf07-n03",
+      "name": "Generate Voiceover",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [640, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.APP_URL }}/api/content/generate-video",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $('Generate Script').item.json.client_id, item_id: $('Generate Script').item.json.item_id, platform: $('Sub-workflow Input').item.json.platform, script: $('Generate Script').item.json.script, shots: $('Generate Script').item.json.shots }) }}",
+        "options": { "timeout": 120000 }
+      },
+      "id": "wf07-n04",
+      "name": "Submit Video Clips to Kling",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [860, 300]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $env.APP_URL }}/api/content/items/{{ $('Sub-workflow Input').item.json.item_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ status: 'assembling', assembly_manifest: { clip_queue: $json.clip_queue, voiceover_url: $('Generate Voiceover').item.json.voiceover_url } }) }}",
+        "options": {}
+      },
+      "id": "wf07-n05",
+      "name": "Mark as Assembling",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1080, 300]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            { "id": "f1", "name": "item_id", "value": "={{ $('Sub-workflow Input').item.json.item_id }}", "type": "string" },
+            { "id": "f2", "name": "status", "value": "assembling", "type": "string" },
+            { "id": "f3", "name": "message", "value": "Clips submitted to Kling, WF-08 will poll and assemble", "type": "string" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "wf07-n06",
+      "name": "Return Async Status",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1300, 300]
+    }
+  ],
+  "connections": {
+    "Sub-workflow Input": { "main": [[{ "node": "Generate Script", "type": "main", "index": 0 }]] },
+    "Generate Script": { "main": [[{ "node": "Generate Voiceover", "type": "main", "index": 0 }]] },
+    "Generate Voiceover": { "main": [[{ "node": "Submit Video Clips to Kling", "type": "main", "index": 0 }]] },
+    "Submit Video Clips to Kling": { "main": [[{ "node": "Mark as Assembling", "type": "main", "index": 0 }]] },
+    "Mark as Assembling": { "main": [[{ "node": "Return Async Status", "type": "main", "index": 0 }]] }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "id": "wf-07-reel-generation",
+  "meta": { "instanceId": "agency-portal" }
+}
