@@ -108,7 +108,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `Image generation failed: ${err.message}` }, { status: 500 })
   }
 
-  const imageUrl = falResult?.images?.[0]?.url
+  const imageUrl = falResult?.data?.images?.[0]?.url ?? falResult?.images?.[0]?.url
   if (!imageUrl) {
     return NextResponse.json({ error: 'No image returned from fal.ai' }, { status: 500 })
   }

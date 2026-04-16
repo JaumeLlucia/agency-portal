@@ -138,7 +138,7 @@ export async function POST(req: NextRequest) {
           },
         })
 
-        const imageUrl = falResult?.images?.[0]?.url
+        const imageUrl = falResult?.data?.images?.[0]?.url ?? falResult?.images?.[0]?.url
         if (!imageUrl) return { ...slide, image_url: null }
 
         // Persist to Supabase Storage (fal.ai URLs expire after ~1h)
