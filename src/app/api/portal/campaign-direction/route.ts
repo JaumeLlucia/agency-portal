@@ -54,32 +54,36 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}))
   const month = String(body.month || '').trim()
   const direction = String(body.direction || '').trim().slice(0, 2000)
+  // monthly_brief is a shared strategy note editable by both operator and client
+  const monthly_brief = body.monthly_brief !== undefined
+    ? String(body.monthly_brief || '').trim().slice(0, 2000)
+    : undefined
 
   if (!month || !/^\d{4}-\d{2}$/.test(month)) {
     return NextResponse.json({ error: 'month is required (YYYY-MM format)' }, { status: 400 })
   }
-  if (!direction) {
-    return NextResponse.json({ error: 'direction is required' }, { status: 400 })
+  if (!direction && monthly_brief === undefined) {
+    return NextResponse.json({ error: 'direction or monthly_brief is required' }, { status: 400 })
   }
 
-  // Upsert content_calendars row with the campaign direction
+  const upsertData: Record<string, any> = {
+    client_id: client.id,
+    month,
+    updated_at: new Date().toISOString(),
+  }
+  if (direction) upsertData.campaign_direction = direction
+  if (monthly_brief !== undefined) upsertData.monthly_brief = monthly_brief
+
+  // Upsert content_calendars row with the campaign direction and/or monthly brief
   const { error } = await supabase
     .from('content_calendars')
-    .upsert(
-      {
-        client_id: client.id,
-        month,
-        campaign_direction: direction,
-        updated_at: new Date().toISOString(),
-      },
-      { onConflict: 'client_id,month' }
-    )
+    .upsert(upsertData, { onConflict: 'client_id,month' })
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 
-  return NextResponse.json({ success: true, month, direction })
+  return NextResponse.json({ success: true, month, direction, monthly_brief })
 }
 
 export async function GET(req: NextRequest) {
@@ -105,7 +109,7 @@ export async function GET(req: NextRequest) {
 
   const { data: calendar } = await supabase
     .from('content_calendars')
-    .select('campaign_direction, status, item_count')
+    .select('campaign_direction, monthly_brief, status, item_count')
     .eq('client_id', client.id)
     .eq('month', month)
     .single()
@@ -113,6 +117,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({
     month,
     campaign_direction: calendar?.campaign_direction || null,
+    monthly_brief: calendar?.monthly_brief || null,
     calendar_status: calendar?.status || null,
     item_count: calendar?.item_count || 0,
   })

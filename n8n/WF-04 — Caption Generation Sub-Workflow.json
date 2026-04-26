@@ -1,0 +1,254 @@
+{
+  "name": "WF-04 — Caption Generation Sub-Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "item_id"
+            },
+            {
+              "name": "client_id"
+            },
+            {
+              "name": "platform"
+            },
+            {
+              "name": "content_type"
+            },
+            {
+              "name": "pillar"
+            },
+            {
+              "name": "direction"
+            }
+          ]
+        }
+      },
+      "id": "19364eaa-7720-4c52-89de-6f8fefaac75b",
+      "name": "Sub-workflow Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -1264,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://agency-portal-chi.vercel.app/api/content/generate",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $json.client_id, item_id: $json.item_id, platform: $json.platform, content_type: $json.content_type, pillar: $json.pillar, direction: $json.direction, triggered_by: 'n8n', revision_feedback: $json.revision_feedback || undefined, previous_caption: $json.previous_caption || undefined }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "697ef743-1d74-4346-97da-4d0719aa7bb8",
+      "name": "Call Caption API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1056,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.caption }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              },
+              "id": "d16a1c54-a171-4965-975d-c909206ee011"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ff03f057-a9f0-4f82-ba73-6439f618477b",
+      "name": "Caption Generated?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -832,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1",
+              "name": "item_id",
+              "value": "={{ $json.item_id }}",
+              "type": "string"
+            },
+            {
+              "id": "c2",
+              "name": "caption",
+              "value": "={{ $json.caption }}",
+              "type": "string"
+            },
+            {
+              "id": "c3",
+              "name": "hashtags",
+              "value": "={{ $json.hashtags }}",
+              "type": "array"
+            },
+            {
+              "id": "c4",
+              "name": "image_prompt",
+              "value": "={{ $json.image_prompt }}",
+              "type": "string"
+            },
+            {
+              "id": "c5",
+              "name": "client_id",
+              "value": "={{ $json.client_id }}",
+              "type": "string"
+            },
+            {
+              "id": "c6",
+              "name": "platform",
+              "value": "={{ $json.platform }}",
+              "type": "string"
+            },
+            {
+              "id": "c7",
+              "name": "content_type",
+              "value": "={{ $json.content_type }}",
+              "type": "string"
+            },
+            {
+              "id": "c8",
+              "name": "model_used",
+              "value": "={{ $json.model_used }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1424328-3e0b-4204-a131-a417508c6539",
+      "name": "Return Caption Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -608,
+        144
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "\"Error en la generación del caption\""
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        -624,
+        352
+      ],
+      "id": "d694ee4f-36c3-4346-b00a-07372b4837f7",
+      "name": "Stop and Error"
+    }
+  ],
+  "pinData": {
+    "Sub-workflow Input": [
+      {
+        "json": {
+          "item_id": "30619b38-9d2d-415d-9626-e87f181a22e1",
+          "client_id": "466b3276-2ae3-47cd-9240-a24f3176ae37",
+          "platform": "instagram",
+          "content_type": "post",
+          "pillar": "Nuevas hamburguesas especiales y lanzamientos de temporada",
+          "direction": "Lanzamiento de la burger de primavera: la Kevin Bacon con doble smash patty, queso gouda ahumado, bacon crujiente, cebolla caramelizada y salsa especial. La más jugosa del año."
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Sub-workflow Input": {
+      "main": [
+        [
+          {
+            "node": "Call Caption API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Caption API": {
+      "main": [
+        [
+          {
+            "node": "Caption Generated?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Caption Generated?": {
+      "main": [
+        [
+          {
+            "node": "Return Caption Result",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop and Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Europe/Madrid",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  },
+  "versionId": "48f23c92-7d86-4d59-a687-dc83f62f86df",
+  "meta": {
+    "instanceId": "4ae4a8234edb719c28ef97d2746129ce5766dc65ed4268b64dea82ab1b7d8647"
+  },
+  "id": "SUnMUrKZxxtsoPeB",
+  "tags": []
+}

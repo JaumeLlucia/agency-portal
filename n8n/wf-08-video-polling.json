@@ -4,39 +4,64 @@
     {
       "parameters": {
         "rule": {
-          "interval": [{ "field": "cronExpression", "expression": "*/2 * * * *" }]
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "*/2 * * * *"
+            }
+          ]
         }
       },
       "id": "wf08-n01",
       "name": "Every 2 Minutes",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [200, 300]
+      "position": [
+        200,
+        300
+      ]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.APP_URL }}/api/webhooks/process-video-clips",
+        "url": "=https://agency-portal-chi.vercel.app/api/webhooks/process-video-clips",
         "sendHeaders": true,
         "headerParameters": {
-          "parameters": [{ "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" }]
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            }
+          ]
         },
         "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={}",
-        "options": { "timeout": 120000 }
+        "options": {
+          "timeout": 120000
+        },
+        "contentType": "raw",
+        "body": "{}"
       },
       "id": "wf08-n02",
       "name": "Poll Assembling Items",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [420, 300]
+      "position": [
+        420,
+        300
+      ]
     },
     {
       "parameters": {
         "conditions": {
           "conditions": [
-            { "leftValue": "={{ $json.clips_ready ? $json.clips_ready.length : 0 }}", "rightValue": 0, "operator": { "type": "number", "operation": "gt" } }
+            {
+              "leftValue": "={{ $json.clips_ready ? $json.clips_ready.length : 0 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
           ],
           "combinator": "and"
         },
@@ -46,7 +71,10 @@
       "name": "Any Clips Ready?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [640, 300]
+      "position": [
+        640,
+        300
+      ]
     },
     {
       "parameters": {
@@ -57,55 +85,82 @@
       "name": "Split Ready Items",
       "type": "n8n-nodes-base.splitOut",
       "typeVersion": 1,
-      "position": [860, 200]
+      "position": [
+        860,
+        200
+      ]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.APP_URL }}/api/content/assemble-video",
+        "url": "=https://agency-portal-chi.vercel.app/api/content/assemble-video",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
-            { "name": "content-type", "value": "application/json" }
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
           ]
         },
         "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={ \"item_id\": \"{{ $json.item_id }}\" }",
-        "options": { "timeout": 300000 }
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ item_id: $json.item_id }) }}",
+        "options": {
+          "timeout": 300000
+        }
       },
       "id": "wf08-n05",
       "name": "Trigger Video Assembly",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1080, 200]
+      "position": [
+        1080,
+        200
+      ]
     },
     {
       "parameters": {
         "method": "PATCH",
-        "url": "={{ $env.APP_URL }}/api/content/items/{{ $json.item_id }}",
+        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $json.item_id }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
-            { "name": "content-type", "value": "application/json" }
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
           ]
         },
         "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={ \"status\": \"in_review\" }",
-        "options": {}
+        "options": {},
+        "contentType": "raw",
+        "body": "{\"status\":\"in_review\"}"
       },
       "id": "wf08-n06",
       "name": "Mark In Review",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1300, 200]
+      "position": [
+        1300,
+        200
+      ]
     },
     {
       "parameters": {
-        "workflowId": { "__rl": true, "value": "wf-09-review-notifier", "mode": "id" },
+        "workflowId": {
+          "__rl": true,
+          "value": "WF-09 — Content Review Notifier",
+          "mode": "name"
+        },
         "workflowInputs": {
           "mappingMode": "defineBelow",
           "value": {
@@ -121,24 +176,87 @@
       "name": "WF-09 Notify Operator",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 2,
-      "position": [1520, 200]
+      "position": [
+        1520,
+        200
+      ]
     }
   ],
   "connections": {
-    "Every 2 Minutes": { "main": [[{ "node": "Poll Assembling Items", "type": "main", "index": 0 }]] },
-    "Poll Assembling Items": { "main": [[{ "node": "Any Clips Ready?", "type": "main", "index": 0 }]] },
+    "Every 2 Minutes": {
+      "main": [
+        [
+          {
+            "node": "Poll Assembling Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Poll Assembling Items": {
+      "main": [
+        [
+          {
+            "node": "Any Clips Ready?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Any Clips Ready?": {
       "main": [
-        [{ "node": "Split Ready Items", "type": "main", "index": 0 }],
+        [
+          {
+            "node": "Split Ready Items",
+            "type": "main",
+            "index": 0
+          }
+        ],
         []
       ]
     },
-    "Split Ready Items": { "main": [[{ "node": "Trigger Video Assembly", "type": "main", "index": 0 }]] },
-    "Trigger Video Assembly": { "main": [[{ "node": "Mark In Review", "type": "main", "index": 0 }]] },
-    "Mark In Review": { "main": [[{ "node": "WF-09 Notify Operator", "type": "main", "index": 0 }]] }
+    "Split Ready Items": {
+      "main": [
+        [
+          {
+            "node": "Trigger Video Assembly",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger Video Assembly": {
+      "main": [
+        [
+          {
+            "node": "Mark In Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark In Review": {
+      "main": [
+        [
+          {
+            "node": "WF-09 Notify Operator",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
   "active": false,
-  "settings": { "executionOrder": "v1" },
+  "settings": {
+    "executionOrder": "v1"
+  },
   "id": "wf-08-video-polling",
-  "meta": { "instanceId": "agency-portal" }
+  "meta": {
+    "instanceId": "agency-portal"
+  }
 }

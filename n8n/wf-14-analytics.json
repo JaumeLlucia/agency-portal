@@ -4,42 +4,66 @@
     {
       "parameters": {
         "rule": {
-          "interval": [{ "field": "cronExpression", "expression": "0 10 * * *" }]
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 10 * * *"
+            }
+          ]
         }
       },
       "id": "wf14-n01",
       "name": "Daily 10:00",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [200, 300]
+      "position": [
+        200,
+        300
+      ]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.APP_URL }}/api/webhooks/recently-published",
+        "url": "=https://agency-portal-chi.vercel.app/api/webhooks/recently-published",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
-            { "name": "content-type", "value": "application/json" }
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
           ]
         },
         "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={ \"hours_ago\": 48 }",
-        "options": {}
+        "options": {},
+        "contentType": "raw",
+        "body": "{\"hours_ago\":48}"
       },
       "id": "wf14-n02",
       "name": "Get Recently Published",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [420, 300]
+      "position": [
+        420,
+        300
+      ]
     },
     {
       "parameters": {
         "conditions": {
           "conditions": [
-            { "leftValue": "={{ Array.isArray($json) ? $json.length : 0 }}", "rightValue": 0, "operator": { "type": "number", "operation": "gt" } }
+            {
+              "leftValue": "={{ $json.items ? $json.items.length : 0 }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
           ],
           "combinator": "and"
         },
@@ -49,26 +73,77 @@
       "name": "Has Published Items?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [640, 300]
+      "position": [
+        640,
+        300
+      ]
     },
     {
       "parameters": {
-        "fieldToSplitOut": "",
+        "fieldToSplitOut": "items",
         "options": {}
       },
       "id": "wf14-n03",
       "name": "Split Items",
       "type": "n8n-nodes-base.splitOut",
       "typeVersion": 1,
-      "position": [860, 200]
+      "position": [
+        860,
+        200
+      ]
     },
     {
       "parameters": {
         "rules": {
-          "rules": [
-            { "outputKey": "instagram", "conditions": { "conditions": [{ "leftValue": "={{ $json.platform }}", "rightValue": "instagram", "operator": { "type": "string", "operation": "equals" } }] }, "renameOutput": false },
-            { "outputKey": "tiktok", "conditions": { "conditions": [{ "leftValue": "={{ $json.platform }}", "rightValue": "tiktok", "operator": { "type": "string", "operation": "equals" } }] }, "renameOutput": false },
-            { "outputKey": "other", "conditions": { "conditions": [{ "leftValue": "={{ $json.platform }}", "rightValue": "instagram", "operator": { "type": "string", "operation": "notEquals" } }] }, "renameOutput": false }
+          "values": [
+            {
+              "outputKey": "instagram",
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.platform }}",
+                    "rightValue": "instagram",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": false
+            },
+            {
+              "outputKey": "tiktok",
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.platform }}",
+                    "rightValue": "tiktok",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": false
+            },
+            {
+              "outputKey": "other",
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.platform }}",
+                    "rightValue": "instagram",
+                    "operator": {
+                      "type": "string",
+                      "operation": "notEquals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": false
+            }
           ]
         },
         "options": {}
@@ -77,7 +152,10 @@
       "name": "Route by Platform",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3,
-      "position": [1080, 200]
+      "position": [
+        1080,
+        200
+      ]
     },
     {
       "parameters": {
@@ -86,17 +164,32 @@
         "sendQueryParameters": true,
         "queryParameters": {
           "parameters": [
-            { "name": "metric", "value": "reach,impressions,total_interactions" },
-            { "name": "access_token", "value": "={{ $env.INSTAGRAM_ACCESS_TOKEN }}" }
+            {
+              "name": "metric",
+              "value": "reach,impressions,total_interactions"
+            },
+            {
+              "name": "access_token",
+              "value": "={{ $env.INSTAGRAM_ACCESS_TOKEN }}"
+            }
           ]
         },
-        "options": { "response": { "response": { "neverError": true } } }
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
       },
       "id": "wf14-n05a",
       "name": "Fetch Instagram Metrics",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1300, 100]
+      "position": [
+        1300,
+        100
+      ]
     },
     {
       "parameters": {
@@ -106,17 +199,26 @@
       "name": "Parse IG Metrics",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1520, 100]
+      "position": [
+        1520,
+        100
+      ]
     },
     {
       "parameters": {
         "method": "PATCH",
-        "url": "={{ $env.APP_URL }}/api/content/items/{{ $json.item_id }}",
+        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $json.item_id }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
-            { "name": "content-type", "value": "application/json" }
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
           ]
         },
         "sendBody": true,
@@ -128,13 +230,23 @@
       "name": "Save Metrics to DB",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1740, 200]
+      "position": [
+        1740,
+        200
+      ]
     },
     {
       "parameters": {
         "conditions": {
           "conditions": [
-            { "leftValue": "={{ $json.engagement_rate }}", "rightValue": 0.05, "operator": { "type": "number", "operation": "gte" } }
+            {
+              "leftValue": "={{ $json.engagement_rate }}",
+              "rightValue": 0.05,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
           ],
           "combinator": "and"
         },
@@ -144,60 +256,160 @@
       "name": "Viral Threshold?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [1960, 200]
+      "position": [
+        1960,
+        200
+      ]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.APP_URL }}/api/brand/extract-learnings",
+        "url": "=https://agency-portal-chi.vercel.app/api/brand/extract-learnings",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
-            { "name": "content-type", "value": "application/json" }
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
           ]
         },
         "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={ \"client_id\": \"{{ $('Split Items').item.json.client_id }}\", \"force\": true }",
-        "options": { "response": { "response": { "neverError": true } } }
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $('Split Items').item.json.client_id, force: true }) }}"
       },
       "id": "wf14-n08",
       "name": "Trigger Brand Learning (Viral)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [2180, 100]
+      "position": [
+        2180,
+        100
+      ]
     }
   ],
   "connections": {
-    "Daily 10:00": { "main": [[{ "node": "Get Recently Published", "type": "main", "index": 0 }]] },
-    "Get Recently Published": { "main": [[{ "node": "Has Published Items?", "type": "main", "index": 0 }]] },
+    "Daily 10:00": {
+      "main": [
+        [
+          {
+            "node": "Get Recently Published",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Recently Published": {
+      "main": [
+        [
+          {
+            "node": "Has Published Items?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Has Published Items?": {
       "main": [
-        [{ "node": "Split Items", "type": "main", "index": 0 }],
+        [
+          {
+            "node": "Split Items",
+            "type": "main",
+            "index": 0
+          }
+        ],
         []
       ]
     },
-    "Split Items": { "main": [[{ "node": "Route by Platform", "type": "main", "index": 0 }]] },
+    "Split Items": {
+      "main": [
+        [
+          {
+            "node": "Route by Platform",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Route by Platform": {
       "main": [
-        [{ "node": "Fetch Instagram Metrics", "type": "main", "index": 0 }],
+        [
+          {
+            "node": "Fetch Instagram Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ],
         [],
         []
       ]
     },
-    "Fetch Instagram Metrics": { "main": [[{ "node": "Parse IG Metrics", "type": "main", "index": 0 }]] },
-    "Parse IG Metrics": { "main": [[{ "node": "Save Metrics to DB", "type": "main", "index": 0 }]] },
-    "Save Metrics to DB": { "main": [[{ "node": "Viral Threshold?", "type": "main", "index": 0 }]] },
+    "Fetch Instagram Metrics": {
+      "main": [
+        [
+          {
+            "node": "Parse IG Metrics",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse IG Metrics": {
+      "main": [
+        [
+          {
+            "node": "Save Metrics to DB",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Metrics to DB": {
+      "main": [
+        [
+          {
+            "node": "Viral Threshold?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Viral Threshold?": {
       "main": [
-        [{ "node": "Trigger Brand Learning (Viral)", "type": "main", "index": 0 }],
+        [
+          {
+            "node": "Trigger Brand Learning (Viral)",
+            "type": "main",
+            "index": 0
+          }
+        ],
         []
       ]
     }
   },
   "active": false,
-  "settings": { "executionOrder": "v1" },
+  "settings": {
+    "executionOrder": "v1"
+  },
   "id": "wf-14-analytics",
-  "meta": { "instanceId": "agency-portal" }
+  "meta": {
+    "instanceId": "agency-portal"
+  }
 }

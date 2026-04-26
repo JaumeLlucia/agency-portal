@@ -95,12 +95,15 @@ export async function POST(req: NextRequest) {
     return {
       id: crypto.randomUUID(),
       client_id,
+      calendar_id: calendarId,
       platform,
       content_type,
       pillar: String(item.pillar || '').trim().slice(0, 100),
+      title: String(item.title || '').trim().slice(0, 100),
       direction: String(item.direction || '').trim().slice(0, 2000),
+      rationale: String(item.rationale || '').trim().slice(0, 500),
       scheduled_at: item.scheduled_at || now,
-      status: 'scheduled',
+      status: 'draft',
       created_at: now,
       updated_at: now,
     }

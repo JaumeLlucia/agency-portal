@@ -997,3 +997,70 @@ WF-14 alimenta `engagement_rate` y `likes` en `content_items`. Estos campos son 
 - Esperar 08:00 o trigger manual de WF-03 → verificar que items pasan a pending_generation → in_review
 - Aprobar un ítem → verificar que WF-10 actualiza status y dispara learning si es el 5º
 - Verificar cost tracking en dashboard (generation_jobs)
+
+---
+
+## UPDATE — 2026-04-18: WF-08 to WF-14 readied for n8n on Digital Ocean
+
+n8n moved from Railway to a self-hosted Digital Ocean droplet (IP: 144.126.238.132). Variables feature is paid-only so env vars are injected via Docker `-e` flags and accessed as `$env.*`. WF-01 to WF-07 were already updated. This update addresses WF-08 through WF-14.
+
+### Bugs fixed
+
+**WF-08 — Trigger Video Assembly body format**
+The "Trigger Video Assembly" node used `specifyBody: "json"` + `jsonBody` with a mixed `={ }` template. In n8n this does not evaluate embedded `{{ }}` placeholders. Changed to `contentType: "raw"` + `body: "={{ JSON.stringify({ item_id: $json.item_id }) }}"` which is consistent with WF-09's working pattern.
+
+**WF-10 and WF-11 — Webhook authentication**
+Both webhook nodes had `authentication: "headerAuth"` which requires a linked n8n Header Auth credential. Without that credential configured in n8n Settings, the webhook rejects every incoming request silently. Changed to `authentication: "none"`. Security is maintained on the Next.js side: all inbound calls from the portal include `x-webhook-secret` which the API routes validate independently.
+
+**WF-14 — Split Items field and condition**
+The "Split Items" node had `fieldToSplitOut: ""` (empty) which does nothing in n8n's splitOut node. Changed to `"items"` to match the expected response shape of `/api/webhooks/recently-published` (see endpoint spec below). The "Has Published Items?" condition checked `Array.isArray($json)` which would always be false for a parsed HTTP response object. Changed to `$json.items ? $json.items.length : 0` to match the `{ items: [] }` envelope.
+
+### Env vars to add to Docker run command (when ready)
+
+```bash
+-e RESEND_API_KEY=your_resend_key \
+-e OPERATOR_EMAIL=jaumellucia1@gmail.com \
+-e INSTAGRAM_ACCESS_TOKEN=your_ig_token
+```
+
+`RESEND_API_KEY` and `OPERATOR_EMAIL` are used by WF-09 for email digests — the node has `neverError: true` so no workflow will fail without them. `INSTAGRAM_ACCESS_TOKEN` is used by WF-14 to fetch post insights — blocked until Instagram OAuth is live.
+
+### Endpoint contract for `/api/webhooks/recently-published`
+
+When this endpoint is built, it must return:
+```json
+{ "items": [{ "id": "uuid", "client_id": "uuid", "platform": "instagram", "platform_post_id": "string", "published_at": "ISO datetime" }] }
+```
+This is consistent with the `{ items: [] }` envelope used by all other webhook endpoints in the system.
+
+### n8n environment variables (Docker)
+
+All `$vars.*` references in WF-01 to WF-03 were replaced with `$env.*`. WF-04 to WF-14 already used `$env.*`. Required env vars set in Docker run:
+- `ANTHROPIC_API_KEY`
+- `APP_URL` = `https://agency-portal-chi.vercel.app`
+- `WEBHOOK_SECRET` = (same as Vercel)
+
+### Workflow activation order
+
+Activate in this order once all 14 are imported:
+1. WF-09 (sub-workflow, no trigger)
+2. WF-04, WF-05, WF-06, WF-07 (sub-workflows, no trigger)
+3. WF-13 (Monday 07:00 — brand learning, safe to enable first)
+4. WF-03 (daily 08:00 — daily generation queue)
+5. WF-01 (1st of month — calendar orchestrator)
+6. WF-02, WF-10, WF-11 (webhooks — activated when portal calls them)
+7. WF-08 (every 2 min — only needed when video pipeline is active)
+8. WF-12 (every 15 min — only when publishing OAuth is live)
+9. WF-14 (daily 10:00 — only when publishing is live)
+
+### Status per workflow
+
+| WF | Status | Blocker |
+|----|--------|---------|
+| WF-08 | Ready | Needs video pipeline (Remotion) |
+| WF-09 | Ready | RESEND_API_KEY optional |
+| WF-10 | Ready | None |
+| WF-11 | Ready | `/api/webhooks/save-version` endpoint needed |
+| WF-12 | Ready | Instagram/LinkedIn OAuth tokens needed |
+| WF-13 | Ready | None — activate now |
+| WF-14 | Ready | Instagram OAuth + `/api/webhooks/recently-published` endpoint needed |

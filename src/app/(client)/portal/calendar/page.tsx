@@ -286,6 +286,17 @@ export default function ClientCalendarPage() {
                           {item.direction}
                         </div>
                       )}
+
+                      {/* Rationale — why this piece in the month plan */}
+                      {item.rationale && (
+                        <div style={{
+                          fontSize: '12px', color: '#444', lineHeight: '1.6',
+                          fontStyle: 'italic', marginTop: '10px', paddingTop: '10px',
+                          borderTop: '1px solid #1e1e1e',
+                        }}>
+                          {item.rationale}
+                        </div>
+                      )}
                     </div>
 
                     {/* Approve / reject */}
@@ -370,7 +381,7 @@ export default function ClientCalendarPage() {
                             border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`,
                             overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis',
                           }} title={item.title || item.caption || item.content_type}>
-                            {CONTENT_TYPE_ICONS[item.content_type] || ''} {item.title || item.content_type}
+                            {CONTENT_TYPE_ICONS[item.content_type] || ''} {item.title || item.pillar || item.content_type}
                             {item.status === 'published' && ' ✓'}
                           </div>
                         ))}

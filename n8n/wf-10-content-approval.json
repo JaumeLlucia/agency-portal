@@ -5,7 +5,7 @@
       "parameters": {
         "httpMethod": "POST",
         "path": "content-approval",
-        "authentication": "headerAuth",
+        "authentication": "none",
         "responseMode": "responseNode",
         "options": {}
       },
@@ -13,16 +13,64 @@
       "name": "Webhook Receiver",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [200, 300],
+      "position": [
+        200,
+        300
+      ],
       "webhookId": "wf10-content-approval"
     },
     {
       "parameters": {
         "rules": {
-          "rules": [
-            { "outputKey": "approve", "conditions": { "conditions": [{ "leftValue": "={{ $json.body.action }}", "rightValue": "approve", "operator": { "type": "string", "operation": "equals" } }] }, "renameOutput": false },
-            { "outputKey": "send_to_client", "conditions": { "conditions": [{ "leftValue": "={{ $json.body.action }}", "rightValue": "send_to_client", "operator": { "type": "string", "operation": "equals" } }] }, "renameOutput": false },
-            { "outputKey": "client_approve", "conditions": { "conditions": [{ "leftValue": "={{ $json.body.action }}", "rightValue": "client_approve", "operator": { "type": "string", "operation": "equals" } }] }, "renameOutput": false }
+          "values": [
+            {
+              "outputKey": "approve",
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.action }}",
+                    "rightValue": "approve",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": false
+            },
+            {
+              "outputKey": "send_to_client",
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.action }}",
+                    "rightValue": "send_to_client",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": false
+            },
+            {
+              "outputKey": "client_approve",
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.body.action }}",
+                    "rightValue": "client_approve",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": false
+            }
           ]
         },
         "options": {}
@@ -31,146 +79,281 @@
       "name": "Route by Action",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3,
-      "position": [420, 300]
+      "position": [
+        420,
+        300
+      ]
     },
     {
       "parameters": {
         "method": "PATCH",
-        "url": "={{ $env.APP_URL }}/api/content/items/{{ $('Webhook Receiver').item.json.body.item_id }}",
+        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $('Webhook Receiver').item.json.body.item_id }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
-            { "name": "content-type", "value": "application/json" }
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
           ]
         },
         "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={ \"status\": \"approved\", \"approval_notes\": \"{{ $('Webhook Receiver').item.json.body.notes }}\" }",
-        "options": {}
+        "options": {},
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ status: 'approved', approval_notes: $('Webhook Receiver').item.json.body.notes }) }}"
       },
       "id": "wf10-n03a",
       "name": "Update Status Approved",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [640, 100]
+      "position": [
+        640,
+        100
+      ]
     },
     {
       "parameters": {
         "method": "PATCH",
-        "url": "={{ $env.APP_URL }}/api/content/items/{{ $('Webhook Receiver').item.json.body.item_id }}",
+        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $('Webhook Receiver').item.json.body.item_id }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
-            { "name": "content-type", "value": "application/json" }
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
           ]
         },
         "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={ \"status\": \"client_review\" }",
-        "options": {}
+        "options": {},
+        "contentType": "raw",
+        "body": "{\"status\":\"client_review\"}"
       },
       "id": "wf10-n03b",
       "name": "Update Status Client Review",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [640, 300]
+      "position": [
+        640,
+        300
+      ]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.APP_URL }}/api/clients/invite",
+        "url": "=https://agency-portal-chi.vercel.app/api/clients/invite",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
-            { "name": "content-type", "value": "application/json" }
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
           ]
         },
         "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={ \"client_id\": \"{{ $('Webhook Receiver').item.json.body.client_id }}\", \"reason\": \"content_review\", \"item_id\": \"{{ $('Webhook Receiver').item.json.body.item_id }}\" }",
-        "options": { "response": { "response": { "neverError": true } } }
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $('Webhook Receiver').item.json.body.client_id, reason: 'content_review', item_id: $('Webhook Receiver').item.json.body.item_id }) }}"
       },
       "id": "wf10-n04b",
       "name": "Notify Client",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [860, 300]
+      "position": [
+        860,
+        300
+      ]
     },
     {
       "parameters": {
         "method": "PATCH",
-        "url": "={{ $env.APP_URL }}/api/content/items/{{ $('Webhook Receiver').item.json.body.item_id }}",
+        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $('Webhook Receiver').item.json.body.item_id }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
-            { "name": "content-type", "value": "application/json" }
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
           ]
         },
         "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={ \"status\": \"approved\", \"approval_notes\": \"Approved by client\" }",
-        "options": {}
+        "options": {},
+        "contentType": "raw",
+        "body": "{\"status\":\"approved\",\"approval_notes\":\"Approved by client\"}"
       },
       "id": "wf10-n03c",
       "name": "Update Status Client Approved",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [640, 500]
+      "position": [
+        640,
+        500
+      ]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.APP_URL }}/api/brand/extract-learnings",
+        "url": "=https://agency-portal-chi.vercel.app/api/brand/extract-learnings",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
-            { "name": "content-type", "value": "application/json" }
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
           ]
         },
         "sendBody": true,
-        "specifyBody": "json",
-        "jsonBody": "={ \"client_id\": \"{{ $('Webhook Receiver').item.json.body.client_id }}\" }",
-        "options": { "response": { "response": { "neverError": true } } }
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $('Webhook Receiver').item.json.body.client_id }) }}"
       },
       "id": "wf10-n05",
       "name": "Trigger Brand Learning",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1080, 200]
+      "position": [
+        1080,
+        200
+      ]
     },
     {
       "parameters": {
         "respondWith": "json",
-        "responseBody": "={ \"success\": true, \"action\": \"{{ $('Webhook Receiver').item.json.body.action }}\" }"
+        "responseBody": "={{ JSON.stringify({ success: true, action: $('Webhook Receiver').item.json.body.action }) }}"
       },
       "id": "wf10-n99",
       "name": "Respond OK",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1.1,
-      "position": [1300, 200]
+      "position": [
+        1300,
+        200
+      ]
     }
   ],
   "connections": {
-    "Webhook Receiver": { "main": [[{ "node": "Route by Action", "type": "main", "index": 0 }]] },
-    "Route by Action": {
+    "Webhook Receiver": {
       "main": [
-        [{ "node": "Update Status Approved", "type": "main", "index": 0 }],
-        [{ "node": "Update Status Client Review", "type": "main", "index": 0 }],
-        [{ "node": "Update Status Client Approved", "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Route by Action",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
-    "Update Status Approved": { "main": [[{ "node": "Trigger Brand Learning", "type": "main", "index": 0 }]] },
-    "Update Status Client Review": { "main": [[{ "node": "Notify Client", "type": "main", "index": 0 }]] },
-    "Update Status Client Approved": { "main": [[{ "node": "Trigger Brand Learning", "type": "main", "index": 0 }]] },
-    "Trigger Brand Learning": { "main": [[{ "node": "Respond OK", "type": "main", "index": 0 }]] }
+    "Route by Action": {
+      "main": [
+        [
+          {
+            "node": "Update Status Approved",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Status Client Review",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Status Client Approved",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Status Approved": {
+      "main": [
+        [
+          {
+            "node": "Trigger Brand Learning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Status Client Review": {
+      "main": [
+        [
+          {
+            "node": "Notify Client",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Status Client Approved": {
+      "main": [
+        [
+          {
+            "node": "Trigger Brand Learning",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Trigger Brand Learning": {
+      "main": [
+        [
+          {
+            "node": "Respond OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
   },
   "active": false,
-  "settings": { "executionOrder": "v1" },
+  "settings": {
+    "executionOrder": "v1"
+  },
   "id": "wf-10-content-approval",
-  "meta": { "instanceId": "agency-portal" }
+  "meta": {
+    "instanceId": "agency-portal"
+  }
 }

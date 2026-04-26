@@ -1,0 +1,416 @@
+{
+  "name": "WF-01 — Monthly Calendar Orchestrator",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 8 1 * *"
+            }
+          ]
+        }
+      },
+      "id": "8b2523db-574e-45b9-81e7-b83350787ad6",
+      "name": "1st of Month 08:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        1856,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://agency-portal-chi.vercel.app/api/clients/active",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "0590c5da-bc04-4ec6-b06d-c63dd47114a9",
+      "name": "Get Active Clients",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2080,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "clients",
+        "options": {}
+      },
+      "id": "e289f390-6c39-425d-9fe3-e5b3742722f6",
+      "name": "Split Into Clients",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        2304,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://agency-portal-chi.vercel.app/api/clients/{{ $json.id }}/brand",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "44dfb77e-beb9-4cb3-9c2a-52df16a702ff",
+      "name": "Get Brand Profile",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2528,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "url": "=https://agency-portal-chi.vercel.app/api/webhooks/client-brief?client_id={{ $('Split Into Clients').item.json.id }}&month={{ $now.format('YYYY-MM') }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "c7a3f012-9e1d-4b5a-8c23-d6f8e9a0b1c4",
+      "name": "Get Campaign Direction",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2736,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "client_id",
+              "value": "={{ $('Split Into Clients').item.json.id }}",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "client_name",
+              "value": "={{ $('Split Into Clients').item.json.name }}",
+              "type": "string"
+            },
+            {
+              "id": "a3",
+              "name": "tier",
+              "value": "={{ $('Split Into Clients').item.json.tier }}",
+              "type": "string"
+            },
+            {
+              "id": "a4",
+              "name": "month",
+              "value": "={{ $now.format('YYYY-MM') }}",
+              "type": "string"
+            },
+            {
+              "id": "a5",
+              "name": "posts_quota",
+              "value": "={{ $('Split Into Clients').item.json.tier === 'pro' ? 40 : $('Split Into Clients').item.json.tier === 'growth' ? 20 : 8 }}",
+              "type": "number"
+            },
+            {
+              "id": "a6",
+              "name": "brand_profile",
+              "value": "={{ JSON.stringify($('Get Brand Profile').item.json.brand || $('Get Brand Profile').item.json) }}",
+              "type": "string"
+            },
+            {
+              "id": "a7",
+              "name": "campaign_direction",
+              "value": "={{ $('Get Campaign Direction').item.json.campaign_direction || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a8",
+              "name": "monthly_brief",
+              "value": "={{ $('Get Campaign Direction').item.json.monthly_brief || '' }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "50cc2917-1752-4db3-8360-417433f4d823",
+      "name": "Merge Client + Brand Data",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2960,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.anthropic.com/v1/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-api-key",
+              "value": "={{ $env.ANTHROPIC_API_KEY }}"
+            },
+            {
+              "name": "anthropic-version",
+              "value": "2023-06-01"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={\n  \"model\": \"claude-sonnet-4-6\",\n  \"max_tokens\": 8192,\n  \"system\": \"You are a senior content strategist. Generate a monthly content calendar as valid JSON. Include no text outside the JSON object.\",\n  \"messages\": [{\n    \"role\": \"user\",\n    \"content\": \"Generate {{ $json.posts_quota }} content pieces for {{ $json.month }} for {{ $json.client_name }}.\\n\\nBRAND PROFILE:\\n{{ $json.brand_profile }}\\n\\n{{ $json.campaign_direction ? 'CLIENT CAMPAIGN DIRECTION FOR THIS MONTH:\\n' + $json.campaign_direction + '\\n\\n' : '' }}{{ $json.monthly_brief ? 'ADDITIONAL MONTHLY STRATEGY NOTES:\\n' + $json.monthly_brief + '\\n\\n' : '' }}INSTRUCTIONS:\\n- Create a COHESIVE monthly strategy where pieces build a narrative arc across the month\\n- Distribute pillars evenly — no pillar should exceed 40% of pieces\\n- Vary formats (posts, carousels, reels) — do not repeat the same format more than 3 consecutive days\\n- Each piece must feel like part of a series that communicates a unified brand story, not standalone noise\\n- Write the direction as a creative brief (tone, visual angle, what to convey) in 60-100 words\\n- If a campaign direction was provided, weave it throughout without making every piece explicitly about it\\n- Spread scheduled_at dates evenly across the month\\n\\nReturn JSON: { \\\"themes\\\": [string, 2-4 overarching monthly themes], \\\"items\\\": [{ \\\"platform\\\": \\\"instagram|tiktok|linkedin\\\", \\\"content_type\\\": \\\"post|reel|story|carousel\\\", \\\"pillar\\\": string, \\\"title\\\": string (5-10 word topic title), \\\"direction\\\": string (60-100 word creative brief), \\\"scheduled_at\\\": \\\"ISO datetime in {{ $json.month }}\\\", \\\"rationale\\\": string (1-2 sentences: why this piece now, how it fits the month arc) }] }\"\n  }]\n}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "21544714-8581-41c1-a816-215e63302730",
+      "name": "Generate Calendar with Claude",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3184,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const text = $input.first().json.content[0].text;\nlet clean = text.replace(/```json\\s*/gi, '').replace(/```\\s*/g, '').trim();\ntry { return [{ json: JSON.parse(clean) }]; } catch {}\nconst start = clean.indexOf('{');\nconst end = clean.lastIndexOf('}');\nif (start !== -1 && end > start) {\n  try { return [{ json: JSON.parse(clean.slice(start, end + 1)) }]; } catch {}\n}\nthrow new Error('No valid JSON in Claude response');"
+      },
+      "id": "58e09c7f-7905-4886-a529-cbd6720becac",
+      "name": "Extract Calendar JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3408,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://agency-portal-chi.vercel.app/api/webhooks/save-calendar",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $('Merge Client + Brand Data').item.json.client_id, month: $('Merge Client + Brand Data').item.json.month, themes: $json.themes, items: $json.items, status: 'draft' }) }}",
+        "options": {}
+      },
+      "id": "ffcd2e76-a78a-47e7-b7a1-14371ae22455",
+      "name": "Save Calendar to Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3632,
+        256
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://agency-portal-chi.vercel.app/api/log-cost",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            }
+          ]
+        },
+        "sendBody": true,
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        },
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $('Merge Client + Brand Data').item.json.client_id, job_type: 'calendar_generation', model: 'claude-sonnet-4-6', triggered_by: 'n8n' }) }}"
+      },
+      "id": "2f88d65c-afc3-483e-bef6-3de93178bced",
+      "name": "Log Generation Cost",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3856,
+        256
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "1st of Month 08:00": {
+      "main": [
+        [
+          {
+            "node": "Get Active Clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Active Clients": {
+      "main": [
+        [
+          {
+            "node": "Split Into Clients",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Into Clients": {
+      "main": [
+        [
+          {
+            "node": "Get Brand Profile",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Brand Profile": {
+      "main": [
+        [
+          {
+            "node": "Get Campaign Direction",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Campaign Direction": {
+      "main": [
+        [
+          {
+            "node": "Merge Client + Brand Data",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Client + Brand Data": {
+      "main": [
+        [
+          {
+            "node": "Generate Calendar with Claude",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Calendar with Claude": {
+      "main": [
+        [
+          {
+            "node": "Extract Calendar JSON",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Calendar JSON": {
+      "main": [
+        [
+          {
+            "node": "Save Calendar to Supabase",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Calendar to Supabase": {
+      "main": [
+        [
+          {
+            "node": "Log Generation Cost",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Europe/Madrid",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  },
+  "versionId": "448ea65f-b868-4cdf-8435-eeb125273d0a",
+  "meta": {
+    "instanceId": "4ae4a8234edb719c28ef97d2746129ce5766dc65ed4268b64dea82ab1b7d8647"
+  },
+  "id": "AOmeKDHSckq5ci4g",
+  "tags": []
+}

@@ -5,10 +5,22 @@
       "parameters": {
         "workflowInputsDefinition": {
           "values": [
-            { "name": "item_id", "type": "string" },
-            { "name": "client_id", "type": "string" },
-            { "name": "content_type", "type": "string" },
-            { "name": "platform", "type": "string" }
+            {
+              "name": "item_id",
+              "type": "string"
+            },
+            {
+              "name": "client_id",
+              "type": "string"
+            },
+            {
+              "name": "content_type",
+              "type": "string"
+            },
+            {
+              "name": "platform",
+              "type": "string"
+            }
           ]
         }
       },
@@ -16,37 +28,54 @@
       "name": "Sub-workflow Input",
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
-      "position": [200, 300]
+      "position": [
+        200,
+        300
+      ]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $env.APP_URL }}/api/webhooks/notify",
+        "url": "=https://agency-portal-chi.vercel.app/api/webhooks/notify",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" },
-            { "name": "content-type", "value": "application/json" }
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
           ]
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify({ type: 'content_ready_for_review', item_id: $json.item_id, client_id: $json.client_id, message: 'New ' + $json.content_type + ' for ' + $json.platform + ' is ready for review.', link: $env.APP_URL + '/dashboard' }) }}",
+        "body": "={{ JSON.stringify({ type: 'content_ready_for_review', item_id: $json.item_id, client_id: $json.client_id, message: 'New ' + $json.content_type + ' for ' + $json.platform + ' is ready for review.', link: 'https://agency-portal-chi.vercel.app' + '/dashboard' }) }}",
         "options": {}
       },
       "id": "wf09-n02",
       "name": "Create Notification",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [420, 300]
+      "position": [
+        420,
+        300
+      ]
     },
     {
       "parameters": {
         "method": "GET",
-        "url": "={{ $env.APP_URL }}/api/webhooks/pending-review-count",
+        "url": "=https://agency-portal-chi.vercel.app/api/webhooks/pending-review-count",
         "sendHeaders": true,
         "headerParameters": {
-          "parameters": [{ "name": "x-webhook-secret", "value": "={{ $env.WEBHOOK_SECRET }}" }]
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            }
+          ]
         },
         "options": {}
       },
@@ -54,13 +83,23 @@
       "name": "Get Pending Count",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [640, 300]
+      "position": [
+        640,
+        300
+      ]
     },
     {
       "parameters": {
         "conditions": {
           "conditions": [
-            { "leftValue": "={{ $json.count }}", "rightValue": 5, "operator": { "type": "number", "operation": "gte" } }
+            {
+              "leftValue": "={{ $json.count }}",
+              "rightValue": 5,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
           ],
           "combinator": "and"
         },
@@ -70,7 +109,10 @@
       "name": "5+ Items Pending?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [860, 300]
+      "position": [
+        860,
+        300
+      ]
     },
     {
       "parameters": {
@@ -79,35 +121,90 @@
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "Authorization", "value": "=Bearer {{ $env.RESEND_API_KEY }}" },
-            { "name": "content-type", "value": "application/json" }
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.RESEND_API_KEY }}"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
           ]
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={\n  \"from\": \"Agency Portal <noreply@agency-portal-chi.vercel.app>\",\n  \"to\": [\"{{ $env.OPERATOR_EMAIL }}\"],\n  \"subject\": \"{{ $json.count }} items waiting for review\",\n  \"html\": \"<p>You have <strong>{{ $json.count }}</strong> content items waiting for your review in the <a href=\\\"{{ $env.APP_URL }}/dashboard\\\">Agency Portal</a>.</p>\"\n}",
-        "options": { "response": { "response": { "neverError": true } } }
+        "body": "={\n  \"from\": \"Agency Portal <noreply@agency-portal-chi.vercel.app>\",\n  \"to\": [\"jaumellucia1@gmail.com\"],\n  \"subject\": \"{{ $json.count }} items waiting for review\",\n  \"html\": \"<p>You have <strong>{{ $json.count }}</strong> content items waiting for your review in the <a href=\\\"{{ 'https://agency-portal-chi.vercel.app' }}/dashboard\\\">Agency Portal</a>.</p>\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
       },
       "id": "wf09-n05",
       "name": "Send Email Digest",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1080, 200]
+      "position": [
+        1080,
+        200
+      ]
     }
   ],
   "connections": {
-    "Sub-workflow Input": { "main": [[{ "node": "Create Notification", "type": "main", "index": 0 }]] },
-    "Create Notification": { "main": [[{ "node": "Get Pending Count", "type": "main", "index": 0 }]] },
-    "Get Pending Count": { "main": [[{ "node": "5+ Items Pending?", "type": "main", "index": 0 }]] },
+    "Sub-workflow Input": {
+      "main": [
+        [
+          {
+            "node": "Create Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Notification": {
+      "main": [
+        [
+          {
+            "node": "Get Pending Count",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Pending Count": {
+      "main": [
+        [
+          {
+            "node": "5+ Items Pending?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "5+ Items Pending?": {
       "main": [
-        [{ "node": "Send Email Digest", "type": "main", "index": 0 }],
+        [
+          {
+            "node": "Send Email Digest",
+            "type": "main",
+            "index": 0
+          }
+        ],
         []
       ]
     }
   },
   "active": false,
-  "settings": { "executionOrder": "v1" },
+  "settings": {
+    "executionOrder": "v1"
+  },
   "id": "wf-09-review-notifier",
-  "meta": { "instanceId": "agency-portal" }
+  "meta": {
+    "instanceId": "agency-portal"
+  }
 }

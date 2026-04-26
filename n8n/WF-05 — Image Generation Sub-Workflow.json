@@ -1,0 +1,215 @@
+{
+  "name": "WF-05 — Image Generation Sub-Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "item_id"
+            },
+            {
+              "name": "client_id"
+            },
+            {
+              "name": "image_prompt"
+            },
+            {
+              "name": "platform"
+            },
+            {
+              "name": "content_type"
+            },
+            {
+              "name": "quality"
+            }
+          ]
+        }
+      },
+      "id": "91fc9c15-a611-4d33-8832-1e4c68f38781",
+      "name": "Sub-workflow Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -384,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://agency-portal-chi.vercel.app/api/content/generate-image",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $json.client_id, item_id: $json.item_id, prompt: $json.image_prompt, platform: $json.platform, content_type: $json.content_type, quality: $json.quality || 'schnell', series_anchor: $json.series_anchor || undefined, slide_number: $json.slide_number || undefined }) }}",
+        "options": {
+          "timeout": 180000
+        }
+      },
+      "id": "e0af8e40-aea0-4b1f-822b-eaf8e41957aa",
+      "name": "Call Image API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -176,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.image_url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              },
+              "id": "36b13ac5-6447-45ea-9849-e9b124241ffd"
+            },
+            {
+              "id": "c4583091-4a79-44e2-87b7-6e1f90bc33cc",
+              "leftValue": "={{ $json.image_url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "a951e8d0-d447-490c-9d14-cf2fc33ccaf2",
+      "name": "Image URL Present?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        64,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "d1",
+              "name": "item_id",
+              "value": "={{ $json.item_id }}",
+              "type": "string"
+            },
+            {
+              "id": "d2",
+              "name": "image_url",
+              "value": "={{ $json.image_url }}",
+              "type": "string"
+            },
+            {
+              "id": "d3",
+              "name": "prompt_used",
+              "value": "={{ $json.prompt_used }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "e0f3dfc9-1eca-4c2a-b3f0-db01f5bde85c",
+      "name": "Return Image Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        288,
+        416
+      ]
+    }
+  ],
+  "pinData": {
+    "Sub-workflow Input": [
+      {
+        "json": {
+          "item_id": "30619b38-9d2d-415d-9626-e87f181a22e1",
+          "client_id": "466b3276-2ae3-47cd-9240-a24f3176ae37",
+          "image_prompt": "Extreme close-up hero shot of a double smash burger — the Kevin Bacon — at the precise moment of maximum 'chorreo': molten smoked gouda cheese cascading in thick slow ribbons down the sides of two deeply seared, lace-edged smash patties. Crispy bacon strips visible at the edges, glistening and caramelized. A crown of softly golden caramelized onions spills over the toasted sesame brioche bun. A glossy, amber-tinted special sauce pools and drips toward a matte black slate surface below. Lighting is dramatic and directional — a single tight spotlight from upper-left hitting the burger at a 45-degree angle, creating deep shadows and explosive highlights on the cheese pull and meat crust. Color story: deep matte black background, warm molten amber-gold cheese, mahogany-brown seared beef crust, lacquered caramel onions, creamy ivory sauce. Composition: slight low angle, burger filling 80% of frame, shallow depth of field with the background dissolving into darkness. Mood: indulgent, unapolo",
+          "platform": "instagram",
+          "content_type": "post",
+          "quality": "schnell"
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Sub-workflow Input": {
+      "main": [
+        [
+          {
+            "node": "Call Image API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Image API": {
+      "main": [
+        [
+          {
+            "node": "Image URL Present?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Image URL Present?": {
+      "main": [
+        [
+          {
+            "node": "Return Image Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "timezone": "Europe/Madrid",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  },
+  "versionId": "3341bb49-3aba-4ad0-ae19-6c34bf699eea",
+  "meta": {
+    "instanceId": "4ae4a8234edb719c28ef97d2746129ce5766dc65ed4268b64dea82ab1b7d8647"
+  },
+  "id": "uCxww7F9tiKgIGl0",
+  "tags": []
+}

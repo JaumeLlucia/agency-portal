@@ -1,0 +1,359 @@
+{
+  "name": "WF-07 — Reel/Video Generation Sub-Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "item_id"
+            },
+            {
+              "name": "client_id"
+            },
+            {
+              "name": "platform"
+            },
+            {
+              "name": "pillar"
+            },
+            {
+              "name": "direction"
+            }
+          ]
+        }
+      },
+      "id": "2655d4cc-653d-4966-9b15-a72bac0f7c86",
+      "name": "Sub-workflow Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        1136,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://agency-portal-chi.vercel.app/api/content/generate-script",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $json.client_id, item_id: $json.item_id, platform: $json.platform, pillar: $json.pillar, direction: $json.direction, triggered_by: 'n8n' }) }}",
+        "options": {
+          "timeout": 90000
+        }
+      },
+      "id": "3c257e0f-22c7-4236-a565-063507be5545",
+      "name": "Generate Script",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1360,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://agency-portal-chi.vercel.app/api/content/generate-voiceover",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $('Sub-workflow Input').item.json.client_id, item_id: $('Sub-workflow Input').item.json.item_id, voiceover: $json.voiceover }) }}",
+        "options": {
+          "timeout": 200000
+        }
+      },
+      "id": "dd838c5c-6b00-4430-8cd0-4e9de73c983f",
+      "name": "Generate Voiceover",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1584,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://agency-portal-chi.vercel.app/api/content/generate-video",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $('Sub-workflow Input').item.json.client_id, item_id: $('Sub-workflow Input').item.json.item_id, platform: $('Sub-workflow Input').item.json.platform, shots: $('Generate Script').item.json.shots }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "0202d3a4-89a5-4851-b154-b60b3c747681",
+      "name": "Submit Video Clips to Kling",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1808,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $('Sub-workflow Input').item.json.item_id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ status: 'assembling', voiceover_url: $('Generate Voiceover').item.json.voiceover_url }) }}",
+        "options": {}
+      },
+      "id": "5b4b688e-9711-49ab-8842-5b27a3a800d8",
+      "name": "Mark as Assembling",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2016,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "f1",
+              "name": "item_id",
+              "value": "={{ $('Sub-workflow Input').item.json.item_id }}",
+              "type": "string"
+            },
+            {
+              "id": "f2",
+              "name": "status",
+              "value": "assembling",
+              "type": "string"
+            },
+            {
+              "id": "f3",
+              "name": "message",
+              "value": "Clips submitted to Kling, WF-08 will poll and assemble",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a22724f9-fad9-4c60-919b-4b38b3603fcc",
+      "name": "Return Async Status",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        2240,
+        288
+      ]
+    }
+  ],
+  "pinData": {
+    "Sub-workflow Input": [
+      {
+        "json": {
+          "item_id": "95238c69-4f2b-499e-b2fd-21b7a473bbc9",
+          "client_id": "466b3276-2ae3-47cd-9240-a24f3176ae37",
+          "platform": "instagram",
+          "pillar": "Cultura del tardeo y momentos de disfrute cotidiano",
+          "direction": "El momento del chorreo y slow motion de la primera mordida a la Kevin Bacon. El queso funde, la salsa cae, el bacon cruje. Ese momento de rendición total a la burger perfecta. Pura ASMR food porn, energía contagiosa."
+        }
+      }
+    ],
+    "Generate Script": [
+      {
+        "json": {
+          "voiceover": "Hay burgers. Y luego está la KEVIN BACON. El queso funde. La salsa cae. El bacon cruje. No puedes mirar para otro lado. Y cuando muerdes... se acabó. CHORREO MODO ON. Únete al chorreo.",
+          "shots": [
+            {
+              "order": 1,
+              "duration_seconds": 3,
+              "visual_prompt": "Extreme macro close-up of a KEVIN BACON burger mid-drip — molten cheddar cascading down the side of a toasted sesame bun in slow motion, a single amber cheese strand stretching and falling; shot on pure matte black background with a single dramatic spotlight from above-front; color story: deep black, molten amber-gold, warm caramel brown; composition: dead center, cheese drip bisecting the frame vertically; mood: hypnotic, inevitable, almost violent in its beauty; cinematic food porn style — no props, no distractions; technical reference: 120fps slow motion macro, shallow depth of field f/2.0, warm color grade +15 saturation, high contrast",
+              "text_overlay": "Hay burgers."
+            },
+            {
+              "order": 2,
+              "duration_seconds": 2,
+              "visual_prompt": "Tight overhead shot of the KEVIN BACON burger resting on a dark slate surface, steam rising gently from a freshly melted cheese pull being stretched by two hands entering frame from opposite sides — cheese strand caught mid-stretch, luminous and elastic; lighting: single warm overhead spot creating a dramatic circle of light around the burger, deep shadows beyond; color story: black, golden-amber, creamy yellow, mahogany brown; composition: symmetrical overhead, hands framing the burger like a ritual; mood: reverent, tense, about to break; cinematic style: 120fps overhead slow motion, shallow focus on the cheese strand; technical reference: Canon R5, 85mm macro, warm amber grade",
+              "text_overlay": "Y luego está ESTO. 🍔"
+            },
+            {
+              "order": 3,
+              "duration_seconds": 4,
+              "visual_prompt": "Extreme close-up slow-motion shot of crispy streaky bacon layered inside the burger — the camera pushes in on the bacon's texture, oil glistening, edges perfectly caramelized and crackling under dramatic side-lighting that rakes across the surface revealing every crisp grain and amber fold; background pure matte black; color story: deep mahogany, burnt amber, glossy caramel, flecks of charred dark brown; composition: horizontal landscape of bacon filling the frame edge to edge, slight upward angle; mood: raw, indulgent, unapologetic; cinematic food photography style; technical reference: 120fps slow motion, macro lens 100mm, directional key light from camera left, near-black fill, high contrast warm grade",
+              "text_overlay": "El bacon cruje. 🔥"
+            },
+            {
+              "order": 4,
+              "duration_seconds": 5,
+              "visual_prompt": "Slow-motion medium close-up of the KEVIN BACON burger being lifted by a hand from below frame, sauce — rich golden-amber dripping from the base of the burger in thick ribbons that catch the spotlight mid-fall against the black background; the bun glistens, sesame seeds sharp in focus, burger layers visible in cross-section; color story: black void background, warm amber-gold sauce, ivory sesame bun, vivid crimson edge of tomato, deep mahogany patty; composition: vertical 9:16, burger centered at upper third, sauce drips creating diagonal motion lines toward bottom; mood: messy, gorgeous, surrendered; cinematic slow-motion food film style; technical reference: 120fps, 50mm f/1.8, spotlight key from above, zero fill, rich warm grade +20 contrast",
+              "text_overlay": "La salsa cae."
+            },
+            {
+              "order": 5,
+              "duration_seconds": 6,
+              "visual_prompt": "Hero slow-motion shot of a first bite being taken from the KEVIN BACON burger — camera at exact side profile eye-level with the burger, a mouth closes down on it in extreme slow motion, cheese and sauce erupting sideways in a slow golden explosion, bacon visible snapping, bun compressing; background: warmly lit GOIKO restaurant interior blurred to bokeh — amber Edison bulbs, dark wood, indistinct energy; color story: warm amber-gold chorreo, deep brown bun, vivid molten cheese, dark blurred background; composition: subject fills 70% of frame horizontally, bite at dead center; mood: the moment of total surrender, euphoric, ASMR peak; cinematic style: 240fps ultra slow motion, 85mm f/1.4 razor-thin DOF; technical reference: RED camera, warm +25 color grade, slow ramp from real-time to slow-mo at moment of bite",
+              "text_overlay": "No puedes parar. 🍔🔥"
+            },
+            {
+              "order": 6,
+              "duration_seconds": 5,
+              "visual_prompt": "Wide beauty shot of the fully assembled KEVIN BACON burger on a dark slate board, front-facing at slight low angle, lit by a single dramatic spotlight from above that illuminates the top bun perfectly while shadows fall deep around it — every layer visible: glossy bun, molten cheese overflowing the edges, thick patty, crispy bacon strips visible from the sides, sauce pooling on the board; background: deep matte black; color story: pure black, warm amber, molten gold, caramel, deep red; composition: burger at lower third, negative black space above creating gravitas; mood: definitive, monumental, legendary; photographic style: high-end dark luxury food editorial; technical reference: medium format aesthetic, 80mm, f/4, tack sharp throughout, extreme warm grade, black crush -30",
+              "text_overlay": "CHORREO MODO ON"
+            },
+            {
+              "order": 7,
+              "duration_seconds": 5,
+              "visual_prompt": "Dynamic pull-back shot starting in extreme macro on the GOIKO logo burned into the dark slate board beside the burger, then slowly revealing the full scene — KEVIN BACON burger centered, surrounded by wisps of steam, hands resting on the dark table either side in anticipation; GOIKO restaurant interior softly visible in background bokeh — warm amber glow, red chairs blurred, dark wood walls; color story: black, warm amber, crimson red accent chairs in bokeh, ivory logo; composition: logo reveal at macro then expand to full product portrait in 9:16 vertical; mood: brand pride, earned arrival, total confidence; cinematic style: slow reveal tracking shot; technical reference: 24mm wide starting on macro, smooth motorized pull-back, warm grade, GOIKO wordmark sharp at start",
+              "text_overlay": "Únete al chorreo 👇"
+            }
+          ],
+          "caption": "Hay burgers. Y luego está la KEVIN BACON. 🍔\n\nEl queso funde.\nLa salsa cae.\nEl bacon no perdona.\n\nEsto no es una burger normal.\nEsto es CHORREO TOTAL — y no pide perdón.\n\nÚnete al chorreo. 🔥",
+          "hashtags": [
+            "#Goiko",
+            "#ChorreoModoOn",
+            "#KevinBacon",
+            "#BurgerLovers",
+            "#SmashBurger",
+            "#HamburguesasGourmet",
+            "#GoikoLovers",
+            "#Tardeo"
+          ],
+          "cost_eur": 0.04380502000000001
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ],
+    "Generate Voiceover": [
+      {
+        "json": {
+          "voiceover_url": "https://wfkfeekblyihgwzhjhrg.supabase.co/storage/v1/object/public/content-videos/466b3276-2ae3-47cd-9240-a24f3176ae37/95238c69-4f2b-499e-b2fd-21b7a473bbc9-voiceover.mp3",
+          "language_detected": "es"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Sub-workflow Input": {
+      "main": [
+        [
+          {
+            "node": "Generate Script",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Script": {
+      "main": [
+        [
+          {
+            "node": "Generate Voiceover",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Voiceover": {
+      "main": [
+        [
+          {
+            "node": "Submit Video Clips to Kling",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit Video Clips to Kling": {
+      "main": [
+        [
+          {
+            "node": "Mark as Assembling",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mark as Assembling": {
+      "main": [
+        [
+          {
+            "node": "Return Async Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "89d40dda-0139-4022-aee5-67ec2329315d",
+  "meta": {
+    "instanceId": "4ae4a8234edb719c28ef97d2746129ce5766dc65ed4268b64dea82ab1b7d8647"
+  },
+  "id": "JnVEfx5mns4btcjx",
+  "tags": []
+}

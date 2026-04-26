@@ -1,0 +1,501 @@
+{
+  "name": "WF-06 — Carousel Generation Sub-Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "item_id"
+            },
+            {
+              "name": "client_id"
+            },
+            {
+              "name": "platform"
+            },
+            {
+              "name": "pillar"
+            },
+            {
+              "name": "direction"
+            }
+          ]
+        }
+      },
+      "id": "8211b6c0-e025-44bb-9012-460f1c0a922b",
+      "name": "Sub-workflow Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -1376,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://agency-portal-chi.vercel.app/api/content/generate-carousel",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-webhook-secret",
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $json.client_id, item_id: $json.item_id, platform: $json.platform, pillar: $json.pillar, direction: $json.direction, triggered_by: 'n8n' }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      },
+      "id": "97c7a711-aa93-42fe-88e4-f6e11d5c0c29",
+      "name": "Call Carousel API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -1168,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "be1eaa5d-8134-41a4-93b2-612008657676",
+              "leftValue": "={{ Object.keys($json.slides).length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "70d441b9-fb89-45b6-a652-fdc1f4705d41",
+      "name": "Slides Generated?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -944,
+        64
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "e1",
+              "name": "item_id",
+              "value": "={{ $json.item_id }}",
+              "type": "string"
+            },
+            {
+              "id": "e2",
+              "name": "client_id",
+              "value": "={{ $json.client_id }}",
+              "type": "string"
+            },
+            {
+              "id": "e3",
+              "name": "slides",
+              "value": "={{ $json.slides }}",
+              "type": "array"
+            },
+            {
+              "id": "e4",
+              "name": "visual_series_anchor",
+              "value": "={{ $json.visual_series_anchor }}",
+              "type": "string"
+            },
+            {
+              "id": "e5",
+              "name": "caption",
+              "value": "={{ $json.caption }}",
+              "type": "string"
+            },
+            {
+              "id": "e6",
+              "name": "hashtags",
+              "value": "={{ $json.hashtags }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "63ea66a4-ee6e-40d5-934e-317d0cc3caa8",
+      "name": "Return Carousel Result",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -80,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "errorMessage": "\"Carousel API returned no slides. Client may have invalid brand profile or generation failed.\" "
+      },
+      "type": "n8n-nodes-base.stopAndError",
+      "typeVersion": 1,
+      "position": [
+        -736,
+        160
+      ],
+      "id": "4626476b-e97c-4990-906d-2fdd030b6888",
+      "name": "Stop and Error"
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "uCxww7F9tiKgIGl0",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/uCxww7F9tiKgIGl0",
+          "cachedResultName": "WF-05 — Image Generation Sub-Workflow"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "item_id": "={{ $('Sub-workflow Input').item.json.item_id }}",
+            "client_id": "={{ $('Sub-workflow Input').item.json.client_id }}",
+            "platform": "={{ $('Sub-workflow Input').item.json.platform }}",
+            "image_prompt": "={{ $('Split Out').item.json.image_prompt }}",
+            "content_type": "\"carousel\"",
+            "quality": "pro"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "item_id",
+              "displayName": "item_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "client_id",
+              "displayName": "client_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "image_prompt",
+              "displayName": "image_prompt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "platform",
+              "displayName": "platform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "content_type",
+              "displayName": "content_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "quality",
+              "displayName": "quality",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        -352,
+        -112
+      ],
+      "id": "47d6e300-c760-469e-b009-6da5a1012dfc",
+      "name": "Call 'WF-05 — Image Generation Sub-Workflow'",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "slides",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        -736,
+        -32
+      ],
+      "id": "df3b1de5-476b-480e-aea3-67ea99ea06ac",
+      "name": "Split Out"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "3882b52d-4f53-4a5d-8876-3b673cefa82d",
+              "leftValue": "={{ $json.image_url }}",
+              "rightValue": "",
+              "operator": {
+                "type": "string",
+                "operation": "empty",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -560,
+        -32
+      ],
+      "id": "d1d4110a-8bbe-49d5-8c60-33e0f89bb627",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -352,
+        64
+      ],
+      "id": "e26b4733-881b-484d-8bd6-70b3649d56b0",
+      "name": "Edit Fields"
+    }
+  ],
+  "pinData": {
+    "Sub-workflow Input": [
+      {
+        "json": {
+          "item_id": "30619b38-9d2d-415d-9626-e87f181a22e1",
+          "client_id": "466b3276-2ae3-47cd-9240-a24f3176ae37",
+          "platform": "instagram",
+          "pillar": "Nuevas hamburguesas especiales y lanzamientos de temporada",
+          "direction": "Lanzamiento de la burger de primavera: la Kevin Bacon con doble smash patty, queso gouda ahumado, bacon crujiente, cebolla caramelizada y salsa especial. La más jugosa del año."
+        }
+      }
+    ],
+    "Call Carousel API": [
+      {
+        "json": {
+          "title": "Lanzamiento Kevin Bacon — Burger de Primavera",
+          "visual_series_anchor": "All slides are photographed inside a GOIKO restaurant environment — dark-stained wood surfaces, brushed gunmetal props, matte black backgrounds, with dramatic single-source directional spotlight photography. Lighting is low-key and cinematic: one hard artificial spot from above-front, raking across burger textures to reveal every cheese strand, sauce drip, and bacon crisp with deep shadow fall-off. Color palette is deep matte black, rich amber-gold from toasted buns, molten crimson-red from the warm grade, and smoked mahogany from the double smash patties — shadows tinted deep crimson, highlights warm amber. Photographic style is dark luxury editorial food photography, referencing the work of Dan Bannino crossed with a high-contrast Camille Vivier color grade — medium format close-up, shot on Hasselblad X2D.",
+          "caption": "Hay burgers. Y luego está la KEVIN BACON. 🍔🔥 Doble smash patty, gouda ahumado, bacon crujiente. La primavera no había chorreado así nunca. Desliza.",
+          "hashtags": [
+            "Goiko",
+            "ChorreoModoON",
+            "KevinBacon",
+            "SmashBurger",
+            "BurgerLovers",
+            "HamburguesasGourmet",
+            "PlanesConFriends",
+            "Tardeo"
+          ],
+          "slides": [
+            {
+              "order": 1,
+              "headline": "La KEVIN BACON ha vuelto. Y nadie está listo.",
+              "body": null,
+              "image_prompt": "Extreme close-up of a towering double smash patty burger — the KEVIN BACON — split open at a dramatic angle to reveal two smashed beef patties with deeply caramelized crust, molten smoked gouda cheese cascading in thick strands over crispy streaky bacon and a glossy caramelized onion layer, special sauce pooling at the base of a sesame-seeded toasted bun. Shot against pure matte black. The single hard overhead-front spotlight catches every cheese strand mid-pull and sauce drip — CHORREO TOTAL. Deep crimson shadows, warm amber highlights on the bun crown. Medium format close-up, razor-sharp on the cheese pull, bun and background in rich bokeh. Mood: violent appetite. Commercial dark editorial, Hasselblad X2D, Dan Bannino style.",
+              "cta": null,
+              "image_url": "https://wfkfeekblyihgwzhjhrg.supabase.co/storage/v1/object/public/content-images/466b3276-2ae3-47cd-9240-a24f3176ae37/30619b38-9d2d-415d-9626-e87f181a22e1-slide-1-1776436637880.jpg"
+            },
+            {
+              "order": 2,
+              "headline": "Doble smash patty. No hay vuelta atrás.",
+              "body": "Dos patties smashadas a fuego directo. Costra por fuera, jugosidad total por dentro. El CHORREO empieza aquí.",
+              "image_prompt": "Tight overhead close-up of two raw smash beef patties being pressed hard onto a flat iron griddle surface inside a GOIKO kitchen — the edges are crisping and caramelizing dramatically, fat sizzling outward in a ring of amber bubbles. The griddle is matte cast iron, resting on a dark charcoal metal counter. Dramatic side-raking spotlight from the left creates deep shadows across the patty texture and catches the fat sizzle in bright amber highlights. Deep black background, warm amber and mahogany tones from the beef crust, crimson-tinted deep shadows. Overhead-to-3/4 composition, extreme close-up, shallow depth of field with focus on the crisping patty edge. Mood: primal, inevitable. Dark commercial food editorial, Hasselblad X2D, high contrast warm grade.",
+              "cta": null,
+              "image_url": "https://wfkfeekblyihgwzhjhrg.supabase.co/storage/v1/object/public/content-images/466b3276-2ae3-47cd-9240-a24f3176ae37/30619b38-9d2d-415d-9626-e87f181a22e1-slide-2-1776436637330.jpg"
+            },
+            {
+              "order": 3,
+              "headline": "Gouda ahumado + bacon crujiente. Punto final.",
+              "body": "Queso gouda que se funde sin pedir permiso. Bacon que cruje en cada mordida. Cebolla caramelizada que lo une todo. ÉPICA.",
+              "image_prompt": "Extreme close-up still life of the three hero toppings arranged on a matte black slate surface inside a dark restaurant setting: a thick slab of smoked gouda cheese melting under a spotlight with a dramatic cheese pull frozen mid-drip in warm golden amber, three strips of crispy streaky bacon with deep caramelized ridges catching the light in burnt sienna and mahogany tones, and a small mound of dark golden caramelized onions glistening under the spot. Single hard overhead spotlight, deep crimson shadow pools, everything else in darkness. Composition: tight 3/4 flat lay, medium format close-up, sharp on cheese pull and bacon texture, background in full black. Mood: lust, permission. Dark luxury product editorial, Hasselblad X2D, Camille Vivier warm grade.",
+              "cta": null,
+              "image_url": "https://wfkfeekblyihgwzhjhrg.supabase.co/storage/v1/object/public/content-images/466b3276-2ae3-47cd-9240-a24f3176ae37/30619b38-9d2d-415d-9626-e87f181a22e1-slide-3-1776436637466.jpg"
+            },
+            {
+              "order": 4,
+              "headline": "Salsa especial. CHORREO MODO ON.",
+              "body": "La salsa que lo remata todo cae sin frenos. Mancharse las manos no es un accidente — es el plan.",
+              "image_prompt": "Extreme close-up of the assembled KEVIN BACON burger being held in two hands with tattooed knuckles over a matte black metal tray with a GOIKO-branded black wax paper liner inside a dark restaurant environment. Special sauce drips in a thick slow cascade down the side of the bun in deep amber-red tones, catching the single hard spotlight dramatically. Crimson and amber sauce pools on the wax paper below. The burger is slightly compressed from the grip, ingredients visibly overflowing — gouda strand, bacon edge, caramelized onion peeking out. Lighting: single dramatic spot from upper-front right, deep black shadows with crimson tint. Close-up 3/4 angle, shallow depth of field, sharp on the sauce drip. Mood: surrender, mess as pleasure. Dark editorial food-lifestyle, Hasselblad X2D.",
+              "cta": null,
+              "image_url": "https://wfkfeekblyihgwzhjhrg.supabase.co/storage/v1/object/public/content-images/466b3276-2ae3-47cd-9240-a24f3176ae37/30619b38-9d2d-415d-9626-e87f181a22e1-slide-4-1776436637422.jpg"
+            },
+            {
+              "order": 5,
+              "headline": "Ya en carta. Ya sin excusas. 🍔",
+              "body": "La burger de primavera más irresistible del año te está esperando. Trae a tus friends.",
+              "image_prompt": "Wide-to-mid product shot of the complete assembled KEVIN BACON burger presented on a matte black slate serving board with a small ramekin of special sauce beside it, set on a dark-stained wood table inside a warmly lit GOIKO restaurant interior — brushed gunmetal cutlery to the side, blurred amber-gold wall lighting and dark wood paneling visible in the soft background bokeh. Single overhead directional spotlight isolates the burger as the sole hero, casting long warm amber tones across the sesame bun crown and deep crimson shadows across the base. GOIKO logo subtly visible on the wax paper liner. Composition: mid-shot, slightly elevated 3/4 angle, shallow depth of field with background in rich warm bokeh. Mood: arrival, invitation, earned pleasure. Dark luxury commercial food editorial, Hasselblad X2D, Dan Bannino reference.",
+              "cta": "¡Únete al chorreo!",
+              "image_url": "https://wfkfeekblyihgwzhjhrg.supabase.co/storage/v1/object/public/content-images/466b3276-2ae3-47cd-9240-a24f3176ae37/30619b38-9d2d-415d-9626-e87f181a22e1-slide-5-1776436637518.jpg"
+            }
+          ],
+          "total_slides": 5,
+          "failed_images": 0,
+          "cost_eur": 0.17072707
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "Sub-workflow Input": {
+      "main": [
+        [
+          {
+            "node": "Call Carousel API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Carousel API": {
+      "main": [
+        [
+          {
+            "node": "Slides Generated?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Slides Generated?": {
+      "main": [
+        [
+          {
+            "node": "Split Out",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Stop and Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'WF-05 — Image Generation Sub-Workflow'": {
+      "main": [
+        [
+          {
+            "node": "Return Carousel Result",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Out": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Call 'WF-05 — Image Generation Sub-Workflow'",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "5bdc7a80-a033-432e-bd96-01d1294f19bd",
+  "meta": {
+    "instanceId": "4ae4a8234edb719c28ef97d2746129ce5766dc65ed4268b64dea82ab1b7d8647"
+  },
+  "id": "iY1nIme2qvc9gS2q",
+  "tags": []
+}
