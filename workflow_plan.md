@@ -1064,3 +1064,111 @@ Activate in this order once all 14 are imported:
 | WF-12 | Ready | Instagram/LinkedIn OAuth tokens needed |
 | WF-13 | Ready | None — activate now |
 | WF-14 | Ready | Instagram OAuth + `/api/webhooks/recently-published` endpoint needed |
+
+
+---
+
+## UPDATE — 2026-04-26: Calendar dashboard + approval handler rework
+
+### Scope
+
+Complete rework of WF-01 and WF-02, new calendar UI, and several new API routes to close the gap between calendar generation and a usable review interface.
+
+### Bugs fixed
+
+**WF-02 — Webhook Receiver authentication**
+The webhook node had `authentication: "headerAuth"` — same silent-rejection bug previously fixed in WF-10 and WF-11. Changed to `authentication: "none"`. Security maintained on the Next.js side via `x-webhook-secret` header validation in every outbound call WF-02 makes. DO NOT confuse this with the `USE_HEADER_AUTH_CREDENTIAL` value used in HTTP request nodes — that remains unchanged.
+
+**save-calendar route — items created as scheduled instead of draft**
+Previously `save-calendar` inserted items with `status: 'scheduled'`, bypassing the entire review step and going straight into the generation queue. Items must be `status: 'draft'` when first saved so the operator and client can review and approve them. Fixed.
+
+**WF-02 approval branch — duplicate item creation**
+WF-02's approval branch called `bulk-create-items` to create content_items, but `save-calendar` (called by WF-01) already creates them. This caused duplication. Approval branch restructured: removes the Get Calendar Items + Create Content Items nodes, replaces them with a call to the new `/api/calendars/[id]/activate` endpoint which promotes existing draft items to `pending_generation`.
+
+### Architectural changes
+
+**WF-01 — Monthly Calendar Orchestrator**
+
+New node added: `Get Campaign Direction` (HTTP GET, positioned between Get Brand Profile and Merge Client + Brand Data)
+- URL: `GET /api/webhooks/client-brief?client_id=X&month=YYYY-MM`
+- Reads both `campaign_direction` (client's own brief from portal) and `monthly_brief` (operator strategy notes)
+- `neverError: true` — calendar generates even if no brief exists
+
+Merge Client + Brand Data Set node: two new fields added — `campaign_direction` and `monthly_brief`.
+
+Generate Calendar with Claude: prompt significantly upgraded:
+- Passes brand profile + campaign direction + monthly brief
+- Instructs Claude for a cohesive month strategy (narrative arc, pillar balance, format variety)
+- Now requests `title` (5-10 word topic) and `rationale` (why this piece, how it fits the arc) per item
+
+**WF-02 — Calendar Approval Handler**
+
+Approval branch (approved action):
+- Old: Get Calendar Items → Create Content Items → Update Calendar Approved
+- New: Update Calendar Approved → Activate Items and Trigger Generation
+- `Activate Items and Trigger Generation` calls `POST /api/calendars/[id]/activate` which updates draft items to `pending_generation` and fires process-queue immediately — content is generated the same day the calendar is approved, not at 8am the next day
+
+Rejection branch (rejected action):
+- Added: `Get Brand Profile for Regen` (GET /api/clients/[client_id]/brand) inserted before Claude call
+- Added: `Get Campaign Direction for Regen` (GET /api/webhooks/client-brief) inserted before Claude call
+- Updated: Claude regeneration prompt now includes brand profile + campaign direction — previously it had no brand context at all
+- Added: `Respond OK Rejected` node — the rejection path previously had no webhook response node
+
+### New API routes
+
+| Route | Method | Purpose |
+|-------|--------|--------|
+| `/api/webhooks/client-brief` | GET | Returns `campaign_direction` + `monthly_brief` for a client/month. Called by WF-01 and WF-02 before Claude generation. |
+| `/api/calendars/[id]/activate` | POST | Activates all draft items for a calendar (status: draft → pending_generation), marks calendar approved, fires first process-queue batch |
+| `/api/calendars/[id]/reject` | POST | Server-side proxy to WF-02 webhook. Takes `{ feedback }`, forwards to n8n for Claude regeneration. Requires `N8N_CALENDAR_WEBHOOK` env var. |
+
+### Updated API routes
+
+`/api/portal/campaign-direction` (POST + GET): now also accepts/returns `monthly_brief` field alongside `campaign_direction`. Single endpoint serves both the client's brief and the operator's strategy notes.
+
+### New database columns (SQL run 2026-04-26)
+
+```sql
+ALTER TABLE content_items ADD COLUMN IF NOT EXISTS calendar_id uuid;
+CREATE INDEX IF NOT EXISTS content_items_calendar_id_idx ON content_items(calendar_id);
+ALTER TABLE content_items ADD COLUMN IF NOT EXISTS title text;
+ALTER TABLE content_items ADD COLUMN IF NOT EXISTS rationale text;
+ALTER TABLE content_calendars ADD COLUMN IF NOT EXISTS monthly_brief text;
+ALTER TABLE content_calendars ADD COLUMN IF NOT EXISTS generation_triggered_at timestamptz;
+```
+
+### New environment variable
+
+`N8N_CALENDAR_WEBHOOK` (Vercel) = `http://144.126.238.132:5678/webhook/calendar-approval`
+Required for `/api/calendars/[id]/reject` to proxy to WF-02.
+
+### Calendar UI — operator view (`/clients/[id]/calendar`)
+
+Page converted from server component to client component (data fetched via Supabase browser client for reactivity).
+
+New sections and behaviours:
+- **Monthly strategy brief**: editable textarea saving to `content_calendars.monthly_brief`. Shows client's `campaign_direction` (read-only) alongside it. Saved via POST `/api/portal/campaign-direction` with `monthly_brief` field. Included in next WF-01 generation run.
+- **Calendar chips**: all items (including draft) are now clickable links to `/clients/[id]/content/[item_id]`. Draft items shown at reduced opacity. Chips show `title` field as primary text (falls back to pillar).
+- **Draft review cards**: show `title` as bold heading, `direction` as creative brief, `rationale` in italic below (why this piece fits the month). Per-item discard with optional reason note (stored as `revision_notes`, status → rejected).
+- **Approve & start generation button**: calls `POST /api/calendars/[id]/activate` → items go to pending_generation immediately → process-queue fires first batch
+- **Reject & regenerate**: feedback textarea → calls `POST /api/calendars/[id]/reject` → proxied to WF-02 → Claude regenerates with brand context
+- **Status badge**: shows calendar state (Draft / Approved / Generating…) next to month name
+- **Monthly themes**: displayed as pill tags above the grid when `content_calendars.themes` is populated
+
+### Calendar UI — client portal (`/portal/calendar`)
+
+Draft topic cards now show `title` as bold heading and `rationale` in italic below the direction text. Calendar view chips show `title || pillar` instead of just `content_type`.
+
+### Status per workflow (updated)
+
+| WF | Status | Notes |
+|----|--------|-------|
+| WF-01 | Ready — upgraded | New Get Campaign Direction node, improved Claude prompt |
+| WF-02 | Ready — upgraded | Auth bug fixed, approval/rejection branches reworked |
+| WF-08 | Ready | Needs video pipeline (Remotion) |
+| WF-09 | Ready | RESEND_API_KEY optional |
+| WF-10 | Ready | None |
+| WF-11 | Ready | `/api/webhooks/save-version` endpoint needed |
+| WF-12 | Ready | Instagram/LinkedIn OAuth tokens needed |
+| WF-13 | Ready | None — activate now |
+| WF-14 | Ready | Instagram OAuth + `/api/webhooks/recently-published` endpoint needed |

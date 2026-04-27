@@ -1,5 +1,5 @@
 # AI Content Agency Portal — Claude Code Context
-**Version:** 2.0 — March 2026
+**Version:** 2.1 — April 2026
 **Use:** Upload this file at the start of every Claude Code session.
 
 ---
@@ -86,7 +86,20 @@ src/
       calendar-ready/route.ts
       content-ready/route.ts
       daily-generate/route.ts
-    calendars/approve/route.ts
+    calendars/
+      approve/route.ts                          → per-item and bulk approve (draft → pending_generation)
+      reject/route.ts                           → discard item
+      [id]/route.ts                             → GET + PATCH calendar record
+      [id]/items/route.ts                       → GET items for a calendar
+      [id]/activate/route.ts                    → ⭐ NEW — approve calendar + activate items + trigger generation
+      [id]/reject/route.ts                      → ⭐ NEW — proxy rejection feedback to WF-02 webhook
+    webhooks/
+      ...
+      client-brief/route.ts                     → ⭐ NEW — returns campaign_direction + monthly_brief for WF-01/WF-02
+      save-calendar/route.ts                    → ⭐ UPDATED — items now created as status=draft (not scheduled)
+    portal/
+      campaign-direction/route.ts               → ⭐ UPDATED — also accepts/returns monthly_brief field
+      ...
     health/route.ts
   lib/
     brand-prompt.ts                             → ⭐ RECENTLY REBUILT — shared brand DNA + image art direction
@@ -96,9 +109,20 @@ supabase/
   schema-additions.sql
   schema-video.sql
 n8n/
-  workflow-1-monthly-calendar.json
-  workflow-3-video-assembly.json
-  workflow-4-brand-learning.json                → ⭐ NEW — weekly learning extraction for all clients
+  WF-01 — Monthly Calendar Orchestrator.json   → ⭐ UPGRADED — reads brief, improved prompt, title+rationale per item
+  WF-02 — Calendar Approval Handler.json       → ⭐ UPGRADED — auth bug fixed, new approval/rejection flow
+  WF-03 — Daily Generation Queue.json
+  WF-04 — Caption Generation Sub-Workflow.json
+  WF-05 — Image Generation Sub-Workflow.json
+  WF-06 — Carousel Generation Sub-Workflow.json
+  WF-07 — Reel_Video Generation Sub-Workflow.json
+  wf-08-video-polling.json
+  wf-09-review-notifier.json
+  wf-10-content-approval.json
+  wf-11-revision-handler.json
+  wf-12-publishing-queue.json
+  wf-13-brand-learning.json
+  wf-14-analytics.json
 ```
 
 ---
@@ -150,10 +174,13 @@ updated_at               timestamptz
 ```sql
 id                uuid PRIMARY KEY  -- set upfront via crypto.randomUUID()
 client_id         uuid REFERENCES clients(id)
+calendar_id       uuid  -- ⭐ NEW — links item to its source content_calendar
 platform          text   -- instagram / linkedin / tiktok / facebook
 content_type      text   -- post / story / reel / carousel
 pillar            text
+title             text   -- ⭐ NEW — short topic title from calendar generation (5-10 words)
 direction         text   -- operator brief, up to 2000 chars
+rationale         text   -- ⭐ NEW — why this piece in the month strategy (from calendar generation)
 caption           text
 hashtags          text[]
 image_prompt      text
@@ -162,7 +189,8 @@ video_url         text
 ai_model          text
 image_model       text
 metadata          jsonb  -- slides[] for carousels (includes visual_series_anchor), script{} for reels
-status            text   -- in_review / approved / published / revision_requested / failed
+status            text   -- draft / pending_generation / in_review / approved / published / revision_requested / failed / rejected
+                         -- draft = calendar item awaiting operator/client review (NEW initial state)
 revision_notes    text
 scheduled_at      timestamptz
 published_at      timestamptz
@@ -200,10 +228,29 @@ status        text   -- completed / failed
 triggered_by  text   -- operator / n8n / client
 ```
 
+### content_calendars (expanded)
+```sql
+id                        uuid PRIMARY KEY DEFAULT gen_random_uuid()
+client_id                 uuid REFERENCES clients(id)
+month                     text   -- YYYY-MM format
+status                    text   -- draft / approved / rejected
+themes                    text[] -- 2-4 overarching monthly themes from Claude
+item_count                integer
+campaign_direction        text   -- client's monthly brief (submitted from portal home)
+monthly_brief             text   -- ⭐ NEW — operator + client shared strategy notes (calendar page)
+feedback                  text   -- rejection feedback
+approved_at               timestamptz
+rejected_at               timestamptz
+generated_at              timestamptz
+generation_triggered_at   timestamptz  -- ⭐ NEW — when "Approve & start generation" was clicked
+updated_at                timestamptz
+created_at                timestamptz
+```
+
 ### Additional tables (from schema-additions.sql)
-- `content_calendars` — monthly calendar topics per client
 - `social_accounts` — OAuth tokens for Instagram/LinkedIn per client
 - `operator_notifications` — review queue alerts
+- `content_versions` — pre-revision snapshots (from schema-n8n-workflows.sql)
 
 ---
 
@@ -232,7 +279,7 @@ ALTER TABLE content_items ADD COLUMN IF NOT EXISTS published_at timestamptz;
 ALTER TABLE content_items ADD COLUMN IF NOT EXISTS video_url text;
 ALTER TABLE content_items ADD COLUMN IF NOT EXISTS assembly_manifest jsonb;
 
--- brand_profiles new columns (⭐ RUN THIS IF NOT YET DONE)
+-- brand_profiles new columns
 ALTER TABLE brand_profiles ADD COLUMN IF NOT EXISTS learned_preferences text;
 ALTER TABLE brand_profiles ADD COLUMN IF NOT EXISTS website_url text;
 ALTER TABLE brand_profiles ADD COLUMN IF NOT EXISTS approved_count integer DEFAULT 0;
@@ -249,6 +296,14 @@ ALTER TABLE clients DISABLE ROW LEVEL SECURITY;
 ALTER TABLE content_items DISABLE ROW LEVEL SECURITY;
 ALTER TABLE brand_profiles DISABLE ROW LEVEL SECURITY;
 ALTER TABLE generation_jobs DISABLE ROW LEVEL SECURITY;
+
+-- ⭐ Session 5 (2026-04-26) — calendar rework
+ALTER TABLE content_items ADD COLUMN IF NOT EXISTS calendar_id uuid;
+CREATE INDEX IF NOT EXISTS content_items_calendar_id_idx ON content_items(calendar_id);
+ALTER TABLE content_items ADD COLUMN IF NOT EXISTS title text;
+ALTER TABLE content_items ADD COLUMN IF NOT EXISTS rationale text;
+ALTER TABLE content_calendars ADD COLUMN IF NOT EXISTS monthly_brief text;
+ALTER TABLE content_calendars ADD COLUMN IF NOT EXISTS generation_triggered_at timestamptz;
 ```
 
 ---
@@ -267,6 +322,7 @@ ALTER TABLE generation_jobs DISABLE ROW LEVEL SECURITY;
 | WEBHOOK_SECRET | 🔲 Must set — use same value in Vercel + n8n |
 | N8N_VIDEO_ASSEMBLY_WEBHOOK | 🔲 Set to Railway n8n URL |
 | NEXT_PUBLIC_APP_URL | 🔲 Set to https://agency-portal-chi.vercel.app |
+| N8N_CALENDAR_WEBHOOK | 🔲 Set to http://144.126.238.132:5678/webhook/calendar-approval (needed for rejection path) |
 
 ---
 
@@ -390,30 +446,49 @@ Returns a negative prompt for fal.ai blocking: stock photo look, artificial ligh
 
 ## 10. N8N WORKFLOWS
 
-All workflows on Railway. n8n URL: n8n-production-689b.up.railway.app
+n8n is self-hosted on Digital Ocean droplet: **144.126.238.132** (port 5678).
+Env vars are injected via Docker `-e` flags and accessed as `$env.*` (Variables feature is paid-only).
 
-| Workflow | File | Status |
-|---|---|---|
-| Monthly calendar generation | workflow-1-monthly-calendar.json | Not yet tested |
-| Daily content generation trigger | (in-repo) | Not yet tested |
-| Publishing queue | (in-repo) | Confirmed correct |
-| Video assembly | workflow-3-video-assembly.json | Not yet tested |
-| Weekly brand learning extraction | workflow-4-brand-learning.json | ⭐ New, ready to import |
+All 14 workflows are in `n8n/` directory as JSON files. WF-01 through WF-14.
 
-**Critical env vars needed in n8n (Settings → Variables):**
+**Required Docker env vars:**
+- `ANTHROPIC_API_KEY`
 - `APP_URL` = `https://agency-portal-chi.vercel.app`
-- `WEBHOOK_SECRET` = same value as Vercel WEBHOOK_SECRET
+- `WEBHOOK_SECRET` = (same as Vercel)
+- `RESEND_API_KEY` (optional — WF-09 email digest, neverError: true)
+- `OPERATOR_EMAIL` = `jaumellucia1@gmail.com`
+- `INSTAGRAM_ACCESS_TOKEN` (optional — WF-14 analytics, blocked until OAuth live)
 
-**Weekly brand learning workflow logic:**
-1. Trigger: every Monday 07:00
-2. GET /api/clients/active → list all active clients
-3. For each client: POST /api/brand/extract-learnings
-4. Logs success/skip per client
+**Authentication pattern — CRITICAL:**
+- Outgoing HTTP request nodes use `x-webhook-secret: USE_HEADER_AUTH_CREDENTIAL` — this resolves from the n8n Header Auth credential at runtime. Never change this value.
+- Webhook receiver nodes (WF-02, WF-10, WF-11) use `authentication: "none"` — security is enforced on the Next.js side. Do NOT set these to "headerAuth" (silently rejects everything without a linked credential).
 
-**Known issues with existing workflows:**
-- Monthly calendar: JSON formatting error + missing Claude generation step
-- WEBHOOK_SECRET: must be aligned between Vercel env vars and n8n headers before any workflow activates
-- Daily generate: needs simplification to single POST /api/webhooks/daily-generate
+| WF | File | Status | Notes |
+|---|---|---|---|
+| WF-01 | `WF-01 — Monthly Calendar Orchestrator.json` | Ready | Upgraded: reads campaign brief, improved Claude prompt |
+| WF-02 | `WF-02 — Calendar Approval Handler.json` | Ready | Upgraded: auth bug fixed, approval/rejection reworked |
+| WF-03 | `WF-03 — Daily Generation Queue.json` | Ready | Unchanged |
+| WF-04 | `WF-04 — Caption Generation Sub-Workflow.json` | Ready | Sub-workflow |
+| WF-05 | `WF-05 — Image Generation Sub-Workflow.json` | Ready | Sub-workflow |
+| WF-06 | `WF-06 — Carousel Generation Sub-Workflow.json` | Ready | Sub-workflow |
+| WF-07 | `WF-07 — Reel_Video Generation Sub-Workflow.json` | Ready | Sub-workflow |
+| WF-08 | `wf-08-video-polling.json` | Ready | Needs Remotion deployed |
+| WF-09 | `wf-09-review-notifier.json` | Ready | Sub-workflow |
+| WF-10 | `wf-10-content-approval.json` | Ready | |
+| WF-11 | `wf-11-revision-handler.json` | Ready | Needs `/api/webhooks/save-version` |
+| WF-12 | `wf-12-publishing-queue.json` | Ready | Needs OAuth tokens |
+| WF-13 | `wf-13-brand-learning.json` | Ready | Activate now |
+| WF-14 | `wf-14-analytics.json` | Ready | Needs Instagram OAuth |
+
+**Activation order:**
+1. WF-09, WF-04, WF-05, WF-06, WF-07 (sub-workflows, no trigger)
+2. WF-13 (Monday 07:00 — safe to enable first)
+3. WF-03 (daily 08:00)
+4. WF-01 (1st of month)
+5. WF-02, WF-10, WF-11 (webhooks — activate when portal calls them)
+6. WF-08 (every 2 min — only when video pipeline active)
+7. WF-12 (every 15 min — only when publishing OAuth live)
+8. WF-14 (daily 10:00 — only when publishing live)
 
 ---
 
@@ -443,21 +518,24 @@ Instagram and LinkedIn publishing are built but blocked on OAuth tokens.
 | Dashboard loads | ✅ Working | |
 | Create client | ✅ Working | |
 | Save brand profile | ✅ Working | Rebuilt with new fields |
-| Brand website enrichment | ✅ Built | New — needs testing |
-| Brand learning extraction | ✅ Built | New — needs testing |
+| Brand website enrichment | ✅ Built | Needs testing |
+| Brand learning extraction | ✅ Built | Auto-triggered every 5 approvals |
 | Generate post caption | ✅ Working | Rebuilt with Brand DNA Card |
 | Generate image (fal.ai) | ✅ Working | Rebuilt with art direction + negative prompts |
-| Generate carousel (5 slides) | ✅ Working | Now outputs visual_series_anchor |
-| Per-slide carousel images | ✅ Rebuilt | Now uses visual series for cohesion |
+| Generate carousel (5 slides) | ✅ Working | Outputs visual_series_anchor |
+| Per-slide carousel images | ✅ Rebuilt | Uses visual series for cohesion |
 | Review & approve | ✅ Working | Approval triggers learning loop |
+| Calendar generation (WF-01) | ✅ Upgraded | Reads campaign brief + monthly notes; title+rationale per item |
+| Calendar approval (WF-02) | ✅ Upgraded | Auth bug fixed; immediate generation on approval; brand context on regen |
+| Calendar UI (operator) | ✅ Upgraded | Monthly brief, title+rationale cards, Approve & start generation button |
+| Calendar UI (client portal) | ✅ Upgraded | Title + rationale shown in draft cards |
 | Generate reel script | 🔲 Not tested | |
 | Publish to Instagram | 🔲 Blocked | Needs OAuth tokens |
 | Publish to LinkedIn | 🔲 Blocked | Needs OAuth tokens |
-| n8n: publishing queue | 🔲 Not tested | Workflow JSON ready |
-| n8n: calendar generation | 🔲 Not tested | Has known JSON error |
-| n8n: weekly brand learning | 🔲 Not imported | workflow-4-brand-learning.json ready |
-| Client portal | ✅ Built | Not fully tested |
-| Video pipeline | 🔲 Parked | Async rewrite incomplete |
+| n8n: publishing queue (WF-12) | 🔲 Not tested | Blocked on OAuth |
+| n8n: weekly brand learning (WF-13) | 🔲 Ready to activate | Import and enable |
+| Client portal | ✅ Built | Working |
+| Video pipeline | 🔲 Parked | Needs Remotion deployed |
 | Stripe subscriptions | 🔲 Not started | |
 | Sentry error tracking | 🔲 Not started | |
 
@@ -540,19 +618,19 @@ The correct field is `brand_voice` (text[]), not `voice_adjectives`. Use `brand-
 ## 16. PRIORITY BACKLOG (in order)
 
 ### Immediate
-1. **Run the SQL block** from section 5 for new brand_profiles columns if not yet done
-2. **Test brand website enrichment** — Grosso Napoletano test client is set up at https://grossonapoletano.com
-3. **Test carousel visual series** — generate carousel for Grosso, verify all 5 slide images share visual world
-4. **Set NEXT_PUBLIC_APP_URL and WEBHOOK_SECRET** in Vercel env vars
+1. **Run the SQL block** from section 5 — specifically the Session 5 block (calendar_id, title, rationale, monthly_brief, generation_triggered_at)
+2. **Set N8N_CALENDAR_WEBHOOK** in Vercel env vars = `http://144.126.238.132:5678/webhook/calendar-approval`
+3. **Re-import WF-01 and WF-02** into n8n from the updated JSON files
+4. **Test the full calendar flow** — trigger WF-01 manually for Grosso → verify items arrive as `status=draft` with title/rationale → open `/clients/[id]/calendar` → click "Approve & start generation"
 
 ### Next
-5. **Activate n8n weekly brand learning** — import workflow-4-brand-learning.json, set APP_URL + WEBHOOK_SECRET in n8n
-6. **Fix n8n monthly calendar workflow** — JSON formatting error + add Claude generation step
-7. **Instagram OAuth** — demo account → Graph API → store token in social_accounts → test full publish flow
-8. **Test reel script generation**
+5. **Activate WF-13** (weekly brand learning) — import wf-13-brand-learning.json and enable
+6. **Instagram OAuth** — demo account → Graph API → store token in social_accounts → test WF-12 publish flow
+7. **Test reel script generation**
+8. **Test brand website enrichment** — Grosso Napoletano at https://grossonapoletano.com
 
 ### Later
-9. Complete video pipeline async rewrite (Kling via fal.queue)
+9. Complete video pipeline async rewrite (Kling via fal.queue) + deploy Remotion
 10. Stripe subscriptions
 11. Sentry error tracking
 12. Re-enable auth middleware and RLS once multi-client auth needed

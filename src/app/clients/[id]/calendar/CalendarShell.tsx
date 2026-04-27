@@ -1,0 +1,955 @@
+'use client'
+
+import { useState } from 'react'
+import Link from 'next/link'
+import { useRouter } from 'next/navigation'
+
+const PLATFORM_COLORS: Record<string, string> = {
+  instagram: '#C4956A',
+  tiktok:    '#8AA8D4',
+  linkedin:  '#8DB4A0',
+  facebook:  '#7B9CC2',
+}
+
+const PLATFORM_BG: Record<string, string> = {
+  instagram: '#2a1a0e',
+  tiktok:    '#0e1a2a',
+  linkedin:  '#0e1e18',
+  facebook:  '#0e1624',
+}
+
+const TYPE_ICONS: Record<string, string> = {
+  post:     '▪',
+  carousel: '⊞',
+  reel:     '▶',
+  story:    '◎',
+  video:    '▶',
+  article:  '≡',
+}
+
+const STATUS_COLORS: Record<string, string> = {
+  draft:              '#3a3a3a',
+  pending_generation: '#6B8A7A',
+  in_review:          '#C4956A',
+  client_review:      '#8AA8D4',
+  approved:           '#8DB4A0',
+  revision_requested: '#e87461',
+  published:          '#8DB4A0',
+  failed:             '#e87461',
+  rejected:           '#333',
+}
+
+function formatDate(iso: string) {
+  return new Date(iso).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
+}
+
+function formatShort(iso: string) {
+  return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
+
+type Item = {
+  id: string
+  platform: string
+  content_type: string
+  status: string
+  caption?: string
+  scheduled_at?: string
+  pillar?: string
+  title?: string
+  direction?: string
+  rationale?: string
+}
+
+type Calendar = {
+  id: string
+  status: string
+  item_count?: number
+  themes?: string[]
+  campaign_direction?: string
+  monthly_brief?: string
+  approved_at?: string
+  generation_triggered_at?: string
+}
+
+type Props = {
+  clientId: string
+  client: { id: string; name: string; tier: string } | null
+  items: Item[]
+  calendar: Calendar | null
+  year: number
+  month: number
+  monthKey: string
+}
+
+export default function CalendarShell({ clientId, client, items, calendar, year, month, monthKey }: Props) {
+  const router = useRouter()
+  const [selectedDay, setSelectedDay] = useState<number | null>(null)
+  const [selectedItem, setSelectedItem] = useState<Item | null>(null)
+
+  // Monthly brief state
+  const [monthlyBrief, setMonthlyBrief] = useState(calendar?.monthly_brief || '')
+  const [briefSaving, setBriefSaving] = useState(false)
+  const [briefSaved, setBriefSaved] = useState(false)
+  const [briefOpen, setBriefOpen] = useState(!!(calendar?.campaign_direction || calendar?.monthly_brief))
+
+  // Discard / reject state
+  const [discardFeedback, setDiscardFeedback] = useState<Record<string, string>>({})
+  const [discardOpen, setDiscardOpen] = useState<string | null>(null)
+  const [activating, setActivating] = useState(false)
+  const [activated, setActivated] = useState(false)
+  const [activateError, setActivateError] = useState<string | null>(null)
+  const [rejecting, setRejecting] = useState(false)
+  const [rejectFeedback, setRejectFeedback] = useState('')
+  const [showRejectForm, setShowRejectForm] = useState(false)
+
+  // Calendar grid setup
+  const today = new Date()
+  const firstDay = new Date(year, month, 1)
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
+  const startDow = firstDay.getDay()
+  const totalCells = Math.ceil((startDow + daysInMonth) / 7) * 7
+  const cells = Array.from({ length: totalCells }, (_, i) => {
+    const day = i - startDow + 1
+    return day >= 1 && day <= daysInMonth ? day : null
+  })
+
+  const itemsByDay: Record<number, Item[]> = {}
+  items.forEach(item => {
+    if (!item.scheduled_at) return
+    const day = new Date(item.scheduled_at).getDate()
+    if (!itemsByDay[day]) itemsByDay[day] = []
+    itemsByDay[day].push(item)
+  })
+
+  const draftItems = items.filter(i => i.status === 'draft')
+  const nonDraftItems = items.filter(i => i.status !== 'draft' && i.status !== 'rejected')
+  const calendarApproved = calendar?.status === 'approved'
+  const generationTriggered = !!calendar?.generation_triggered_at
+  const monthName = firstDay.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
+
+  const prevDate = new Date(year, month - 1, 1)
+  const nextDate = new Date(year, month + 1, 1)
+  const prevKey = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`
+  const nextKey = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`
+
+  // Distribution stats
+  const platformCounts: Record<string, number> = {}
+  const typeCounts: Record<string, number> = {}
+  const pillarCounts: Record<string, number> = {}
+  items.forEach(item => {
+    if (item.status === 'rejected') return
+    platformCounts[item.platform] = (platformCounts[item.platform] || 0) + 1
+    typeCounts[item.content_type] = (typeCounts[item.content_type] || 0) + 1
+    if (item.pillar) pillarCounts[item.pillar] = (pillarCounts[item.pillar] || 0) + 1
+  })
+  const totalItems = items.filter(i => i.status !== 'rejected').length
+
+  // Day detail: which items to show
+  const detailItems = selectedDay ? (itemsByDay[selectedDay] || []) : []
+  const panelItem = selectedItem
+
+  async function saveMonthlyBrief() {
+    if (!monthlyBrief.trim()) return
+    setBriefSaving(true)
+    try {
+      await fetch('/api/portal/campaign-direction', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ month: monthKey, direction: monthlyBrief, monthly_brief: monthlyBrief }),
+      })
+      setBriefSaved(true)
+      setTimeout(() => setBriefSaved(false), 2500)
+    } finally {
+      setBriefSaving(false)
+    }
+  }
+
+  async function discardItem(itemId: string) {
+    const feedback = discardFeedback[itemId] || ''
+    await fetch(`/api/content/items/${itemId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'rejected', revision_notes: feedback || 'Discarded from calendar' }),
+    })
+    // Remove from panel
+    if (selectedItem?.id === itemId) setSelectedItem(null)
+    setDiscardOpen(null)
+    // Reload — use router refresh or just navigate
+    router.refresh()
+  }
+
+  async function activateCalendar() {
+    if (!calendar?.id) return
+    setActivating(true)
+    setActivateError(null)
+    try {
+      const res = await fetch(`/api/calendars/${calendar.id}/activate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-webhook-secret': process.env.NEXT_PUBLIC_WEBHOOK_SECRET || '' },
+      })
+      const data = await res.json()
+      if (!res.ok) { setActivateError(data.error || 'Failed'); return }
+      setActivated(true)
+      setTimeout(() => router.refresh(), 1200)
+    } finally {
+      setActivating(false)
+    }
+  }
+
+  async function rejectCalendar() {
+    if (!calendar?.id || !rejectFeedback.trim()) return
+    setRejecting(true)
+    try {
+      await fetch(`/api/calendars/${calendar.id}/reject`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-webhook-secret': process.env.NEXT_PUBLIC_WEBHOOK_SECRET || '' },
+        body: JSON.stringify({ feedback: rejectFeedback }),
+      })
+      setShowRejectForm(false)
+      setRejectFeedback('')
+    } finally {
+      setRejecting(false)
+    }
+  }
+
+  const section: React.CSSProperties = {
+    background: '#141414', border: '1px solid #1e1e1e', borderRadius: '12px',
+    padding: '20px 24px', marginBottom: '16px',
+  }
+
+  return (
+    <div style={{ minHeight: '100vh', background: '#0f0f0f', color: '#f0ede6', fontFamily: 'system-ui, sans-serif' }}>
+
+      {/* Nav */}
+      <div style={{ borderBottom: '1px solid #1e1e1e', padding: '14px 32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+          <Link href="/dashboard" style={{ color: '#444', fontSize: '13px', textDecoration: 'none' }}>← Dashboard</Link>
+          <span style={{ color: '#2a2a2a' }}>|</span>
+          <Link href={`/clients/${clientId}`} style={{ color: '#444', fontSize: '13px', textDecoration: 'none' }}>{client?.name || '…'}</Link>
+          <span style={{ color: '#2a2a2a' }}>|</span>
+          <span style={{ fontSize: '13px', color: '#666' }}>Calendar</span>
+        </div>
+        <Link href={`/clients/${clientId}/content/new`} style={{
+          padding: '7px 14px', border: '1px solid #2a2a2a', borderRadius: '8px',
+          color: '#666', fontSize: '12px', textDecoration: 'none',
+        }}>
+          + Add post
+        </Link>
+      </div>
+
+      <div style={{ maxWidth: '1280px', margin: '0 auto', padding: '28px 24px' }}>
+
+        {/* Month nav + status */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
+            <Link href={`?month=${prevKey}`} style={{ color: '#555', fontSize: '18px', textDecoration: 'none', lineHeight: 1 }}>‹</Link>
+            <h1 style={{ fontSize: '20px', fontWeight: '400', margin: 0 }}>{monthName}</h1>
+            <Link href={`?month=${nextKey}`} style={{ color: '#555', fontSize: '18px', textDecoration: 'none', lineHeight: 1 }}>›</Link>
+            {calendar && (
+              <span style={{
+                fontSize: '11px', padding: '3px 10px', borderRadius: '5px',
+                background: generationTriggered ? '#1a2e20' : calendarApproved ? '#1a2a1a' : draftItems.length > 0 ? '#1a140e' : '#111',
+                color: generationTriggered ? '#8DB4A0' : calendarApproved ? '#8DB4A0' : draftItems.length > 0 ? '#C4956A' : '#555',
+                border: `1px solid ${generationTriggered ? '#8DB4A044' : calendarApproved ? '#8DB4A033' : draftItems.length > 0 ? '#C4956A33' : '#2a2a2a'}`,
+              }}>
+                {generationTriggered ? 'Generating content…' : calendarApproved ? 'Approved' : draftItems.length > 0 ? `${draftItems.length} pieces awaiting review` : 'No calendar yet'}
+              </span>
+            )}
+          </div>
+
+          {/* Approve / reject controls */}
+          {draftItems.length > 0 && !generationTriggered && calendar?.id && (
+            <div style={{ display: 'flex', gap: '10px' }}>
+              <button
+                onClick={() => setShowRejectForm(v => !v)}
+                style={{ padding: '7px 14px', background: 'transparent', border: '1px solid #3a3a3a', borderRadius: '8px', color: '#666', fontSize: '12px', cursor: 'pointer' }}
+              >
+                Reject & regenerate
+              </button>
+              <button
+                onClick={activateCalendar}
+                disabled={activating || activated}
+                style={{
+                  padding: '7px 18px',
+                  background: activated ? '#1a2e20' : '#1a2010',
+                  border: `1px solid ${activated ? '#8DB4A044' : '#8DB4A033'}`,
+                  borderRadius: '8px', color: '#8DB4A0',
+                  fontSize: '12px', cursor: 'pointer',
+                  opacity: activating ? 0.7 : 1,
+                }}
+              >
+                {activated ? 'Starting generation…' : activating ? 'Approving…' : 'Approve & start generation ✓'}
+              </button>
+            </div>
+          )}
+        </div>
+
+        {activateError && (
+          <div style={{ padding: '10px 16px', background: '#2a1414', border: '1px solid #e8746133', borderRadius: '8px', marginBottom: '12px', fontSize: '13px', color: '#e87461' }}>
+            {activateError}
+          </div>
+        )}
+
+        {/* Rejection form */}
+        {showRejectForm && (
+          <div style={{ ...section, borderColor: '#3a3a3a', marginBottom: '16px' }}>
+            <div style={{ fontSize: '13px', color: '#888', marginBottom: '10px' }}>Describe what should change in the new calendar:</div>
+            <textarea
+              value={rejectFeedback}
+              onChange={e => setRejectFeedback(e.target.value)}
+              placeholder="e.g. Too many promotional posts. Add more educational content. Include the product launch on the 20th."
+              style={{
+                width: '100%', minHeight: '72px', background: '#111',
+                border: '1px solid #2a2a2a', borderRadius: '8px',
+                color: '#e0ddd8', fontSize: '13px', padding: '10px 12px',
+                resize: 'vertical', lineHeight: '1.6', boxSizing: 'border-box',
+              }}
+            />
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '10px' }}>
+              <button onClick={() => setShowRejectForm(false)} style={{ padding: '7px 14px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#555', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
+              <button
+                onClick={rejectCalendar}
+                disabled={rejecting || !rejectFeedback.trim()}
+                style={{ padding: '7px 18px', background: '#2a1414', border: '1px solid #e8746144', borderRadius: '8px', color: '#e87461', fontSize: '12px', cursor: 'pointer', opacity: rejecting || !rejectFeedback.trim() ? 0.6 : 1 }}
+              >
+                {rejecting ? 'Sending…' : 'Send for regeneration'}
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Distribution overview */}
+        {totalItems > 0 && (
+          <div style={{ ...section, padding: '16px 20px', marginBottom: '16px' }}>
+            <div style={{ display: 'flex', gap: '32px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
+              {/* Platform */}
+              <div>
+                <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#444', marginBottom: '10px' }}>PLATFORM</div>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  {Object.entries(platformCounts).sort((a, b) => b[1] - a[1]).map(([p, n]) => (
+                    <div key={p} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                      <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: PLATFORM_COLORS[p] || '#555', flexShrink: 0 }} />
+                      <span style={{ fontSize: '12px', color: '#888', textTransform: 'capitalize' }}>{p}</span>
+                      <span style={{ fontSize: '12px', color: '#444' }}>{n}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              {/* Type */}
+              <div>
+                <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#444', marginBottom: '10px' }}>FORMAT</div>
+                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                  {Object.entries(typeCounts).sort((a, b) => b[1] - a[1]).map(([t, n]) => (
+                    <div key={t} style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                      <span style={{ fontSize: '11px', color: '#555' }}>{TYPE_ICONS[t] || '▪'}</span>
+                      <span style={{ fontSize: '12px', color: '#888', textTransform: 'capitalize' }}>{t}</span>
+                      <span style={{ fontSize: '12px', color: '#444' }}>{n}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              {/* Pillars */}
+              {Object.keys(pillarCounts).length > 0 && (
+                <div>
+                  <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#444', marginBottom: '10px' }}>PILLARS</div>
+                  <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
+                    {Object.entries(pillarCounts).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([p, n]) => (
+                      <div key={p} style={{
+                        fontSize: '11px', padding: '2px 8px', borderRadius: '4px',
+                        background: '#1a1a1a', border: '1px solid #2a2a2a', color: '#666',
+                        display: 'flex', alignItems: 'center', gap: '5px',
+                      }}>
+                        <span>{p}</span>
+                        <span style={{ color: '#3a3a3a' }}>{n}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {/* Total */}
+              <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
+                <div style={{ fontSize: '28px', fontWeight: '300', color: '#555', lineHeight: 1 }}>{totalItems}</div>
+                <div style={{ fontSize: '10px', color: '#333', letterSpacing: '1px', marginTop: '2px' }}>TOTAL PIECES</div>
+              </div>
+            </div>
+
+            {/* Themes */}
+            {calendar?.themes && calendar.themes.length > 0 && (
+              <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #1e1e1e', display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                <span style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#444' }}>THEMES:</span>
+                {calendar.themes.map((t: string) => (
+                  <span key={t} style={{ fontSize: '11px', padding: '2px 10px', borderRadius: '20px', background: '#1a1a1a', border: '1px solid #2a2a2a', color: '#666' }}>{t}</span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Monthly strategy brief */}
+        <div style={{ marginBottom: '16px' }}>
+          <button
+            onClick={() => setBriefOpen(v => !v)}
+            style={{
+              width: '100%', padding: '12px 20px', background: '#141414',
+              border: '1px solid #1e1e1e', borderRadius: briefOpen ? '12px 12px 0 0' : '12px',
+              color: '#666', fontSize: '12px', cursor: 'pointer', textAlign: 'left',
+              display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+            }}
+          >
+            <span style={{ letterSpacing: '1.5px', textTransform: 'uppercase', fontSize: '10px' }}>
+              Monthly strategy brief
+              {(calendar?.campaign_direction || monthlyBrief) && (
+                <span style={{ marginLeft: '8px', color: '#C4956A', fontWeight: '500' }}>●</span>
+              )}
+            </span>
+            <span style={{ fontSize: '11px', color: '#3a3a3a' }}>{briefOpen ? '▲' : '▼'}</span>
+          </button>
+          {briefOpen && (
+            <div style={{ padding: '16px 20px', background: '#141414', border: '1px solid #1e1e1e', borderTop: 'none', borderRadius: '0 0 12px 12px' }}>
+              {calendar?.campaign_direction && (
+                <div style={{ marginBottom: '12px', padding: '10px 14px', background: '#111', borderRadius: '8px', border: '1px solid #1e1e1e' }}>
+                  <div style={{ fontSize: '10px', color: '#444', letterSpacing: '1px', marginBottom: '4px' }}>CLIENT BRIEF</div>
+                  <div style={{ fontSize: '13px', color: '#666', lineHeight: '1.6' }}>{calendar.campaign_direction}</div>
+                </div>
+              )}
+              <div style={{ fontSize: '11px', color: '#444', marginBottom: '8px' }}>Operator strategy notes — shared with client, included in generation:</div>
+              <textarea
+                value={monthlyBrief}
+                onChange={e => setMonthlyBrief(e.target.value)}
+                placeholder="e.g. Summer launch month — emphasise outdoor dining, terrace reopening event on the 15th. Push the new tasting menu."
+                style={{
+                  width: '100%', minHeight: '72px', background: '#111',
+                  border: '1px solid #2a2a2a', borderRadius: '8px',
+                  color: '#e0ddd8', fontSize: '13px', padding: '10px 12px',
+                  resize: 'vertical', lineHeight: '1.6', boxSizing: 'border-box',
+                }}
+              />
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '8px' }}>
+                <button
+                  onClick={saveMonthlyBrief}
+                  disabled={briefSaving || !monthlyBrief.trim() || monthlyBrief === (calendar?.monthly_brief || '')}
+                  style={{
+                    padding: '6px 16px',
+                    background: briefSaved ? '#1a2e20' : '#1a1a1a',
+                    border: `1px solid ${briefSaved ? '#8DB4A044' : '#2a2a2a'}`,
+                    borderRadius: '8px', color: briefSaved ? '#8DB4A0' : '#888',
+                    fontSize: '12px', cursor: 'pointer',
+                    opacity: briefSaving || !monthlyBrief.trim() || monthlyBrief === (calendar?.monthly_brief || '') ? 0.5 : 1,
+                  }}
+                >
+                  {briefSaving ? 'Saving…' : briefSaved ? 'Saved ✓' : 'Save brief'}
+                </button>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Main calendar + detail panel layout */}
+        <div style={{ display: 'grid', gridTemplateColumns: panelItem || selectedDay ? '1fr 360px' : '1fr', gap: '16px', alignItems: 'start' }}>
+
+          {/* Calendar grid */}
+          <div>
+            {/* Day headers */}
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '3px', marginBottom: '3px' }}>
+              {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => (
+                <div key={d} style={{ fontSize: '10px', color: '#333', textAlign: 'center', padding: '6px 0', letterSpacing: '1px' }}>{d}</div>
+              ))}
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '3px' }}>
+              {cells.map((day, i) => {
+                const isToday = day === today.getDate() && month === today.getMonth() && year === today.getFullYear()
+                const isSelected = day === selectedDay
+                const dayItems = day ? (itemsByDay[day] || []) : []
+                const hasDrafts = dayItems.some(it => it.status === 'draft')
+
+                return (
+                  <div
+                    key={i}
+                    onClick={() => {
+                      if (!day) return
+                      if (selectedDay === day) { setSelectedDay(null); setSelectedItem(null) }
+                      else { setSelectedDay(day); setSelectedItem(null) }
+                    }}
+                    style={{
+                      minHeight: '130px',
+                      background: day ? (isSelected ? '#1a1a1a' : '#141414') : 'transparent',
+                      border: day ? `1px solid ${isSelected ? '#3a3a3a' : isToday ? '#2a2a2a' : '#1a1a1a'}` : 'none',
+                      borderRadius: '6px', padding: '6px',
+                      cursor: day ? 'pointer' : 'default',
+                      transition: 'background 0.1s',
+                    }}
+                  >
+                    {day && (
+                      <>
+                        <div style={{
+                          fontSize: '11px',
+                          color: isToday ? '#f0ede6' : '#3a3a3a',
+                          fontWeight: isToday ? '600' : '400',
+                          marginBottom: '5px',
+                          width: '20px', height: '20px', borderRadius: '50%',
+                          background: isToday ? '#2a2a2a' : 'transparent',
+                          display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        }}>
+                          {day}
+                        </div>
+
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                          {dayItems.map((item) => (
+                            <div
+                              key={item.id}
+                              onClick={e => { e.stopPropagation(); setSelectedItem(item); setSelectedDay(null) }}
+                              style={{
+                                padding: '4px 6px',
+                                borderRadius: '4px',
+                                borderLeft: `2px solid ${PLATFORM_COLORS[item.platform] || '#555'}`,
+                                background: item.status === 'draft'
+                                  ? `${PLATFORM_COLORS[item.platform] || '#555'}0d`
+                                  : `${PLATFORM_COLORS[item.platform] || '#555'}18`,
+                                opacity: item.status === 'draft' ? 0.7 : 1,
+                                cursor: 'pointer',
+                              }}
+                            >
+                              <div style={{ display: 'flex', alignItems: 'center', gap: '3px', marginBottom: '1px' }}>
+                                <span style={{ fontSize: '9px', color: PLATFORM_COLORS[item.platform] || '#555' }}>
+                                  {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
+                                </span>
+                                {item.status !== 'draft' && (
+                                  <span style={{
+                                    width: '4px', height: '4px', borderRadius: '50%',
+                                    background: STATUS_COLORS[item.status] || '#555',
+                                    display: 'inline-block', marginLeft: 'auto', flexShrink: 0,
+                                  }} />
+                                )}
+                              </div>
+                              {(item.title || item.pillar) && (
+                                <div style={{
+                                  fontSize: '9px', color: '#555',
+                                  overflow: 'hidden',
+                                  display: '-webkit-box',
+                                  WebkitLineClamp: 2,
+                                  WebkitBoxOrient: 'vertical' as const,
+                                  lineHeight: '1.3',
+                                }}>
+                                  {item.title || item.pillar}
+                                </div>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+
+                        {dayItems.length === 0 && (
+                          <div style={{ height: '80px' }} />
+                        )}
+                      </>
+                    )}
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+
+          {/* Detail panel — shows when a day or item is selected */}
+          {(panelItem || (selectedDay && detailItems.length > 0)) && (
+            <div style={{
+              position: 'sticky', top: '20px',
+              background: '#141414', border: '1px solid #1e1e1e',
+              borderRadius: '12px', overflow: 'hidden',
+              maxHeight: 'calc(100vh - 120px)', overflowY: 'auto',
+            }}>
+              {/* Panel header */}
+              <div style={{ padding: '14px 18px', borderBottom: '1px solid #1e1e1e', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '12px', color: '#555' }}>
+                  {panelItem
+                    ? (panelItem.scheduled_at ? formatDate(panelItem.scheduled_at) : 'Content brief')
+                    : `${firstDay.toLocaleDateString('en-US', { month: 'long' })} ${selectedDay}`
+                  }
+                </span>
+                <button
+                  onClick={() => { setSelectedItem(null); setSelectedDay(null) }}
+                  style={{ background: 'none', border: 'none', color: '#444', fontSize: '16px', cursor: 'pointer', lineHeight: 1 }}
+                >×</button>
+              </div>
+
+              {/* Single item detail */}
+              {panelItem && (
+                <ItemDetail
+                  item={panelItem}
+                  clientId={clientId}
+                  discardOpen={discardOpen}
+                  setDiscardOpen={setDiscardOpen}
+                  discardFeedback={discardFeedback}
+                  setDiscardFeedback={setDiscardFeedback}
+                  onDiscard={discardItem}
+                />
+              )}
+
+              {/* Day items list */}
+              {!panelItem && selectedDay && detailItems.length > 0 && (
+                <div style={{ padding: '4px 0' }}>
+                  {detailItems.map(item => (
+                    <div
+                      key={item.id}
+                      onClick={() => { setSelectedItem(item); setSelectedDay(null) }}
+                      style={{
+                        padding: '12px 18px',
+                        borderBottom: '1px solid #1a1a1a',
+                        cursor: 'pointer',
+                        transition: 'background 0.1s',
+                      }}
+                      onMouseEnter={e => (e.currentTarget.style.background = '#1a1a1a')}
+                      onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
+                    >
+                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '6px', flexWrap: 'wrap' }}>
+                        <span style={{
+                          fontSize: '10px', padding: '2px 7px', borderRadius: '4px',
+                          background: `${PLATFORM_COLORS[item.platform] || '#555'}22`,
+                          color: PLATFORM_COLORS[item.platform] || '#666',
+                          border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`,
+                          textTransform: 'capitalize',
+                        }}>
+                          {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
+                        </span>
+                        {item.pillar && (
+                          <span style={{ fontSize: '10px', color: '#444', padding: '2px 7px', background: '#1a1a1a', borderRadius: '4px', border: '1px solid #222' }}>
+                            {item.pillar}
+                          </span>
+                        )}
+                        <span style={{
+                          fontSize: '10px', marginLeft: 'auto',
+                          color: STATUS_COLORS[item.status] || '#444',
+                          padding: '2px 7px', borderRadius: '4px',
+                          background: `${STATUS_COLORS[item.status] || '#444'}15`,
+                        }}>
+                          {item.status.replace(/_/g, ' ')}
+                        </span>
+                      </div>
+                      {item.title && (
+                        <div style={{ fontSize: '13px', color: '#ccc', fontWeight: '500', marginBottom: '4px', lineHeight: '1.3' }}>
+                          {item.title}
+                        </div>
+                      )}
+                      {item.direction && (
+                        <div style={{
+                          fontSize: '12px', color: '#555', lineHeight: '1.5',
+                          overflow: 'hidden', display: '-webkit-box',
+                          WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' as const,
+                        }}>
+                          {item.direction}
+                        </div>
+                      )}
+                      <div style={{ fontSize: '11px', color: '#3a3a3a', marginTop: '6px' }}>Click to see full brief →</div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Draft review section */}
+        {draftItems.length > 0 && !generationTriggered && (
+          <div style={{ marginTop: '32px' }}>
+            <div style={{ fontSize: '11px', letterSpacing: '1.5px', color: '#444', marginBottom: '16px' }}>
+              ALL CONTENT PIECES — REVIEW & APPROVE
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
+              {draftItems.map(item => (
+                <FullDraftCard
+                  key={item.id}
+                  item={item}
+                  clientId={clientId}
+                  discardOpen={discardOpen}
+                  setDiscardOpen={setDiscardOpen}
+                  discardFeedback={discardFeedback}
+                  setDiscardFeedback={setDiscardFeedback}
+                  onDiscard={discardItem}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Empty state */}
+        {items.length === 0 && (
+          <div style={{ marginTop: '32px', textAlign: 'center', padding: '48px', background: '#141414', border: '1px solid #1e1e1e', borderRadius: '12px' }}>
+            <div style={{ fontSize: '14px', color: '#444', marginBottom: '8px' }}>No calendar generated yet for {monthName}</div>
+            <div style={{ fontSize: '12px', color: '#2a2a2a' }}>WF-01 runs on the 1st of each month. Trigger it manually from n8n to generate now.</div>
+          </div>
+        )}
+
+        {/* Generation in progress */}
+        {generationTriggered && items.filter(i => ['in_review', 'approved', 'published'].includes(i.status)).length === 0 && (
+          <div style={{ marginTop: '16px', padding: '20px 24px', background: '#0f1e16', border: '1px solid #8DB4A033', borderRadius: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div>
+              <div style={{ fontSize: '13px', color: '#8DB4A0', marginBottom: '4px' }}>Generation in progress</div>
+              <div style={{ fontSize: '12px', color: '#555' }}>Content is being created. Pieces will appear in the review queue as they finish.</div>
+            </div>
+            <Link href="/dashboard" style={{ padding: '7px 16px', background: '#1a2e20', border: '1px solid #8DB4A033', borderRadius: '8px', color: '#8DB4A0', fontSize: '12px', textDecoration: 'none', whiteSpace: 'nowrap' }}>
+              Go to review queue →
+            </Link>
+          </div>
+        )}
+
+      </div>
+    </div>
+  )
+}
+
+// ── Sub-components ────────────────────────────────────────────────────────────
+
+function ItemDetail({
+  item, clientId, discardOpen, setDiscardOpen, discardFeedback, setDiscardFeedback, onDiscard,
+}: {
+  item: Item
+  clientId: string
+  discardOpen: string | null
+  setDiscardOpen: (v: string | null) => void
+  discardFeedback: Record<string, string>
+  setDiscardFeedback: (v: Record<string, string>) => void
+  onDiscard: (id: string) => Promise<void>
+}) {
+  return (
+    <div style={{ padding: '16px 18px' }}>
+      {/* Platform + type */}
+      <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap' }}>
+        <span style={{
+          fontSize: '11px', padding: '3px 8px', borderRadius: '4px',
+          background: `${PLATFORM_COLORS[item.platform] || '#555'}22`,
+          color: PLATFORM_COLORS[item.platform] || '#666',
+          border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`,
+          textTransform: 'capitalize',
+        }}>
+          {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
+        </span>
+        {item.pillar && (
+          <span style={{ fontSize: '11px', color: '#444', padding: '3px 8px', background: '#1a1a1a', borderRadius: '4px', border: '1px solid #222' }}>
+            {item.pillar}
+          </span>
+        )}
+        <span style={{
+          fontSize: '11px', padding: '3px 8px', borderRadius: '4px', marginLeft: 'auto',
+          color: STATUS_COLORS[item.status] || '#444',
+          background: `${STATUS_COLORS[item.status] || '#444'}15`,
+        }}>
+          {item.status.replace(/_/g, ' ')}
+        </span>
+      </div>
+
+      {/* Date */}
+      {item.scheduled_at && (
+        <div style={{ fontSize: '11px', color: '#444', marginBottom: '12px' }}>{formatShort(item.scheduled_at)}</div>
+      )}
+
+      {/* Title */}
+      {item.title && (
+        <div style={{ fontSize: '16px', fontWeight: '500', color: '#e0ddd6', marginBottom: '12px', lineHeight: '1.4' }}>
+          {item.title}
+        </div>
+      )}
+
+      {/* Direction */}
+      {item.direction && (
+        <>
+          <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#3a3a3a', marginBottom: '6px' }}>CREATIVE BRIEF</div>
+          <div style={{ fontSize: '13px', color: '#777', lineHeight: '1.75', marginBottom: '14px' }}>
+            {item.direction}
+          </div>
+        </>
+      )}
+
+      {/* Rationale */}
+      {item.rationale && (
+        <div style={{
+          padding: '10px 12px',
+          background: '#111', borderRadius: '8px',
+          border: '1px solid #1e1e1e', marginBottom: '16px',
+        }}>
+          <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#3a3a3a', marginBottom: '4px' }}>WHY THIS PIECE</div>
+          <div style={{ fontSize: '12px', color: '#555', lineHeight: '1.65', fontStyle: 'italic' }}>
+            {item.rationale}
+          </div>
+        </div>
+      )}
+
+      {/* Caption preview */}
+      {item.caption && (
+        <div style={{ marginBottom: '16px' }}>
+          <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#3a3a3a', marginBottom: '6px' }}>CAPTION</div>
+          <div style={{
+            fontSize: '12px', color: '#666', lineHeight: '1.6',
+            overflow: 'hidden', display: '-webkit-box',
+            WebkitLineClamp: 4, WebkitBoxOrient: 'vertical' as const,
+          }}>
+            {item.caption}
+          </div>
+        </div>
+      )}
+
+      {/* Actions */}
+      <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+        <Link
+          href={`/clients/${clientId}/content/${item.id}`}
+          style={{
+            flex: 1, display: 'block', textAlign: 'center',
+            padding: '8px 12px', background: '#1a1a1a',
+            border: '1px solid #2a2a2a', borderRadius: '8px',
+            color: '#888', fontSize: '12px', textDecoration: 'none',
+          }}
+        >
+          Open full brief →
+        </Link>
+        {item.status === 'draft' && (
+          <button
+            onClick={() => setDiscardOpen(discardOpen === item.id ? null : item.id)}
+            style={{
+              padding: '8px 12px', background: 'transparent',
+              border: '1px solid #2a2a2a', borderRadius: '8px',
+              color: '#444', fontSize: '12px', cursor: 'pointer',
+            }}
+          >
+            Discard
+          </button>
+        )}
+      </div>
+
+      {/* Discard confirmation */}
+      {discardOpen === item.id && (
+        <div style={{ background: '#111', border: '1px solid #2a2a2a', borderRadius: '8px', padding: '12px' }}>
+          <div style={{ fontSize: '12px', color: '#555', marginBottom: '8px' }}>Add a note (optional):</div>
+          <input
+            type="text"
+            value={discardFeedback[item.id] || ''}
+            onChange={e => setDiscardFeedback({ ...discardFeedback, [item.id]: e.target.value })}
+            placeholder="Too promotional, wrong timing, etc."
+            style={{
+              width: '100%', background: '#0f0f0f', border: '1px solid #2a2a2a',
+              borderRadius: '6px', color: '#e0ddd8', fontSize: '12px', padding: '7px 10px',
+              boxSizing: 'border-box',
+            }}
+          />
+          <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+            <button onClick={() => setDiscardOpen(null)} style={{ flex: 1, padding: '7px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '6px', color: '#555', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
+            <button onClick={() => onDiscard(item.id)} style={{ flex: 1, padding: '7px', background: '#2a1414', border: '1px solid #e8746133', borderRadius: '6px', color: '#e87461', fontSize: '12px', cursor: 'pointer' }}>Confirm</button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function FullDraftCard({
+  item, clientId, discardOpen, setDiscardOpen, discardFeedback, setDiscardFeedback, onDiscard,
+}: {
+  item: Item
+  clientId: string
+  discardOpen: string | null
+  setDiscardOpen: (v: string | null) => void
+  discardFeedback: Record<string, string>
+  setDiscardFeedback: (v: Record<string, string>) => void
+  onDiscard: (id: string) => Promise<void>
+}) {
+  return (
+    <div style={{
+      background: '#111', border: '1px solid #1e1e1e', borderRadius: '10px', padding: '18px 20px',
+    }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px' }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
+          {/* Meta row */}
+          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap' }}>
+            <span style={{ fontSize: '10px', color: '#444', letterSpacing: '0.5px' }}>
+              {item.scheduled_at ? formatShort(item.scheduled_at) : '—'}
+            </span>
+            <span style={{
+              fontSize: '10px', padding: '2px 8px', borderRadius: '4px',
+              background: `${PLATFORM_COLORS[item.platform] || '#555'}22`,
+              color: PLATFORM_COLORS[item.platform] || '#666',
+              border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`,
+              textTransform: 'capitalize',
+            }}>
+              {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
+            </span>
+            {item.pillar && (
+              <span style={{ fontSize: '10px', color: '#444', padding: '2px 8px', background: '#1a1a1a', borderRadius: '4px', border: '1px solid #222' }}>
+                {item.pillar}
+              </span>
+            )}
+          </div>
+
+          {/* Title */}
+          {item.title && (
+            <div style={{ fontSize: '14px', fontWeight: '500', color: '#e0ddd6', marginBottom: '8px', lineHeight: '1.4' }}>
+              {item.title}
+            </div>
+          )}
+
+          {/* Direction */}
+          {item.direction && (
+            <div style={{ fontSize: '13px', color: '#666', lineHeight: '1.7', marginBottom: item.rationale ? '10px' : 0 }}>
+              {item.direction}
+            </div>
+          )}
+
+          {/* Rationale */}
+          {item.rationale && (
+            <div style={{
+              fontSize: '12px', color: '#3a3a3a', lineHeight: '1.6',
+              fontStyle: 'italic', paddingTop: '8px',
+              borderTop: '1px solid #1e1e1e', marginTop: '4px',
+            }}>
+              {item.rationale}
+            </div>
+          )}
+        </div>
+
+        {/* Actions */}
+        <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: '8px', minWidth: '90px' }}>
+          <Link
+            href={`/clients/${clientId}/content/${item.id}`}
+            style={{
+              display: 'block', textAlign: 'center',
+              padding: '7px 14px', background: '#1a1a1a',
+              border: '1px solid #2a2a2a', borderRadius: '7px',
+              color: '#888', fontSize: '12px', textDecoration: 'none',
+            }}
+          >
+            View brief
+          </Link>
+          <button
+            onClick={() => setDiscardOpen(discardOpen === item.id ? null : item.id)}
+            style={{
+              padding: '7px 14px', background: 'transparent',
+              border: '1px solid #2a2a2a', borderRadius: '7px',
+              color: '#444', fontSize: '12px', cursor: 'pointer',
+            }}
+          >
+            Discard
+          </button>
+        </div>
+      </div>
+
+      {/* Discard with note */}
+      {discardOpen === item.id && (
+        <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #1e1e1e' }}>
+          <div style={{ fontSize: '12px', color: '#555', marginBottom: '8px' }}>Optional note (for records):</div>
+          <div style={{ display: 'flex', gap: '8px' }}>
+            <input
+              type="text"
+              value={discardFeedback[item.id] || ''}
+              onChange={e => setDiscardFeedback({ ...discardFeedback, [item.id]: e.target.value })}
+              placeholder="Too promotional, wrong timing, etc."
+              style={{
+                flex: 1, background: '#111', border: '1px solid #2a2a2a',
+                borderRadius: '7px', color: '#e0ddd8', fontSize: '12px', padding: '8px 12px',
+              }}
+            />
+            <button onClick={() => setDiscardOpen(null)} style={{ padding: '7px 12px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '7px', color: '#555', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
+            <button onClick={() => onDiscard(item.id)} style={{ padding: '7px 14px', background: '#2a1414', border: '1px solid #e8746133', borderRadius: '7px', color: '#e87461', fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap' }}>
+              Confirm discard
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
