@@ -91,6 +91,28 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
     .order('scheduled_at', { ascending: true })
     .limit(50)
 
+  // Mini calendar: current month items by day
+  const now = new Date()
+  const calYear = now.getFullYear()
+  const calMonth = now.getMonth()
+  const firstOfMonth = new Date(calYear, calMonth, 1)
+  const lastOfMonth = new Date(calYear, calMonth + 1, 0, 23, 59, 59)
+  const { data: calendarItems } = await supabase
+    .from('content_items')
+    .select('scheduled_at, platform, status')
+    .eq('client_id', id)
+    .gte('scheduled_at', firstOfMonth.toISOString())
+    .lte('scheduled_at', lastOfMonth.toISOString())
+
+  // Build day → platforms map
+  const dayMap: Record<number, string[]> = {}
+  for (const item of calendarItems || []) {
+    if (!item.scheduled_at) continue
+    const d = new Date(item.scheduled_at).getDate()
+    if (!dayMap[d]) dayMap[d] = []
+    dayMap[d].push(item.platform || 'unknown')
+  }
+
   const { count: publishedCount } = await supabase
     .from('content_items')
     .select('*', { count: 'exact', head: true })
@@ -172,6 +194,12 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
             padding: '7px 14px', border: '1px solid #2a2a2a', borderRadius: '6px',
           }}>
             Connections
+          </Link>
+          <Link href={`/clients/${id}/calendar`} style={{
+            fontSize: '12px', color: '#666', textDecoration: 'none',
+            padding: '7px 14px', border: '1px solid #2a2a2a', borderRadius: '6px',
+          }}>
+            Calendar
           </Link>
           <Link href={`/clients/${id}/content/new`} style={{
             fontSize: '12px', color: '#0f0f0f', textDecoration: 'none',
@@ -308,6 +336,103 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                 </div>
               )}
             </div>
+
+            {/* Mini calendar */}
+            {(() => {
+              const PLATFORM_COLORS: Record<string, string> = {
+                instagram: '#C4956A',
+                tiktok: '#e87461',
+                linkedin: '#8AA8D4',
+              }
+              const daysInMonth = new Date(calYear, calMonth + 1, 0).getDate()
+              const startDow = new Date(calYear, calMonth, 1).getDay() // 0=Sun
+              // Convert to Mon-first (0=Mon … 6=Sun)
+              const startOffset = (startDow + 6) % 7
+              const totalCells = Math.ceil((daysInMonth + startOffset) / 7) * 7
+              const monthLabel = firstOfMonth.toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })
+              const totalItems = (calendarItems || []).length
+
+              return (
+                <Link href={`/clients/${id}/calendar`} style={{ textDecoration: 'none' }}>
+                  <div style={{
+                    ...card,
+                    cursor: 'pointer',
+                    transition: 'border-color 0.15s',
+                  }}
+                    onMouseEnter={undefined}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
+                      <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const }}>
+                        Calendar
+                      </div>
+                      <span style={{ fontSize: '11px', color: '#555' }}>
+                        {totalItems > 0 ? `${totalItems} pieces` : 'No calendar yet'}
+                      </span>
+                    </div>
+
+                    <div style={{ fontSize: '12px', color: '#777', marginBottom: '10px' }}>{monthLabel}</div>
+
+                    {/* Day headers */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '2px', marginBottom: '4px' }}>
+                      {['M','T','W','T','F','S','S'].map((d, i) => (
+                        <div key={i} style={{ fontSize: '9px', color: '#333', textAlign: 'center' as const, letterSpacing: '0.5px' }}>{d}</div>
+                      ))}
+                    </div>
+
+                    {/* Day cells */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '2px' }}>
+                      {Array.from({ length: totalCells }).map((_, i) => {
+                        const dayNum = i - startOffset + 1
+                        const isValid = dayNum >= 1 && dayNum <= daysInMonth
+                        const platforms = isValid ? (dayMap[dayNum] || []) : []
+                        const hasContent = platforms.length > 0
+                        const isToday = isValid && calYear === now.getFullYear() && calMonth === now.getMonth() && dayNum === now.getDate()
+                        return (
+                          <div key={i} style={{
+                            height: '28px',
+                            borderRadius: '4px',
+                            background: hasContent ? '#1a1a1a' : 'transparent',
+                            border: isToday ? '1px solid #444' : '1px solid transparent',
+                            display: 'flex',
+                            flexDirection: 'column' as const,
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                            gap: '2px',
+                            position: 'relative' as const,
+                          }}>
+                            {isValid && (
+                              <>
+                                <span style={{
+                                  fontSize: '8px',
+                                  color: hasContent ? '#999' : '#333',
+                                  lineHeight: 1,
+                                }}>
+                                  {dayNum}
+                                </span>
+                                {hasContent && (
+                                  <div style={{ display: 'flex', gap: '1px' }}>
+                                    {[...new Set(platforms)].slice(0, 3).map((p, pi) => (
+                                      <div key={pi} style={{
+                                        width: '4px', height: '4px', borderRadius: '50%',
+                                        background: PLATFORM_COLORS[p] || '#555',
+                                      }} />
+                                    ))}
+                                  </div>
+                                )}
+                              </>
+                            )}
+                          </div>
+                        )
+                      })}
+                    </div>
+
+                    <div style={{ marginTop: '12px', fontSize: '11px', color: '#444' }}>
+                      View full calendar →
+                    </div>
+                  </div>
+                </Link>
+              )
+            })()}
 
             {/* Client info */}
             <div style={card}>
