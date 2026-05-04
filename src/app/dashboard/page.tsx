@@ -12,9 +12,8 @@ async function getSupabase() {
     {
       cookies: {
         getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
+        // Service role key doesn't use session cookies — no-op for setAll
+        setAll: () => {},
       },
     }
   )
@@ -25,16 +24,9 @@ async function approveItem(formData: FormData) {
   const itemId = formData.get('item_id') as string
   if (!itemId) return
   const supabase = await getSupabase()
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
-  await fetch(`${appUrl}/api/content/items/${itemId}`, {
-    method: 'PATCH',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ status: 'approved' }),
-  }).catch(() => {
-    supabase.from('content_items')
-      .update({ status: 'approved', updated_at: new Date().toISOString() })
-      .eq('id', itemId)
-  })
+  await supabase.from('content_items')
+    .update({ status: 'approved', updated_at: new Date().toISOString() })
+    .eq('id', itemId)
   revalidatePath('/dashboard')
 }
 
@@ -67,7 +59,7 @@ export default async function DashboardPage() {
   ).toISOString()
 
   const [
-    { data: clients },
+    { data: clients, error: clientsError },
     { data: reviewQueue },
     { count: totalPublished },
     { count: totalPending },
@@ -82,7 +74,7 @@ export default async function DashboardPage() {
       .limit(20),
     supabase.from('content_items').select('*', { count: 'exact', head: true }).eq('status', 'published'),
     supabase.from('content_items').select('*', { count: 'exact', head: true }).eq('status', 'in_review'),
-    supabase.from('generation_jobs').select('job_type, cost_eur').gte('created_at', startOfMonth),
+    supabase.from('generation_jobs').select('job_type, cost_eur').gte('created_at', startOfMonth).limit(500),
     supabase.from('content_items')
       .select('client_id, status, created_at')
       .gte('created_at', startOfMonth)
@@ -319,7 +311,14 @@ export default async function DashboardPage() {
               </div>
             ) : (
               <div style={{ textAlign: 'center' as const, padding: '40px 0' }}>
-                <p style={{ color: '#333', fontSize: '13px', marginBottom: '16px' }}>No clients yet.</p>
+                {clientsError ? (
+                  <>
+                    <p style={{ color: '#e87461', fontSize: '12px', marginBottom: '8px' }}>Failed to load clients</p>
+                    <p style={{ color: '#444', fontSize: '11px', marginBottom: '16px', fontFamily: 'monospace' }}>{clientsError.message}</p>
+                  </>
+                ) : (
+                  <p style={{ color: '#333', fontSize: '13px', marginBottom: '16px' }}>No clients yet.</p>
+                )}
                 <Link href="/clients/new" style={{
                   fontSize: '13px', color: '#888', textDecoration: 'none',
                   padding: '10px 20px', border: '1px solid #2a2a2a', borderRadius: '8px',

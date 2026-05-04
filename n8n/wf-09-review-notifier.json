@@ -91,6 +91,12 @@
     {
       "parameters": {
         "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
           "conditions": [
             {
               "leftValue": "={{ $json.count }}",
@@ -108,7 +114,7 @@
       "id": "wf09-n04",
       "name": "5+ Items Pending?",
       "type": "n8n-nodes-base.if",
-      "typeVersion": 2,
+      "typeVersion": 2.3,
       "position": [
         860,
         300
@@ -133,7 +139,7 @@
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={\n  \"from\": \"Agency Portal <noreply@agency-portal-chi.vercel.app>\",\n  \"to\": [\"jaumellucia1@gmail.com\"],\n  \"subject\": \"{{ $json.count }} items waiting for review\",\n  \"html\": \"<p>You have <strong>{{ $json.count }}</strong> content items waiting for your review in the <a href=\\\"{{ 'https://agency-portal-chi.vercel.app' }}/dashboard\\\">Agency Portal</a>.</p>\"\n}",
+        "body": "={\n  \"from\": \"onboarding@resend.dev\",\n  \"to\": [\"jaumellucia1@gmail.com\"],\n  \"subject\": \"{{ $json.count }} items waiting for review\",\n  \"html\": \"<p>You have <strong>{{ $json.count }}</strong> content items waiting for your review in the <a href=\\\"{{ 'https://agency-portal-chi.vercel.app' }}/dashboard\\\">Agency Portal</a>.</p>\"\n}",
         "options": {
           "response": {
             "response": {

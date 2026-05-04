@@ -1,6 +1,6 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
@@ -9,13 +9,6 @@ const PLATFORM_COLORS: Record<string, string> = {
   tiktok:    '#8AA8D4',
   linkedin:  '#8DB4A0',
   facebook:  '#7B9CC2',
-}
-
-const PLATFORM_BG: Record<string, string> = {
-  instagram: '#2a1a0e',
-  tiktok:    '#0e1a2a',
-  linkedin:  '#0e1e18',
-  facebook:  '#0e1624',
 }
 
 const TYPE_ICONS: Record<string, string> = {
@@ -42,7 +35,6 @@ const STATUS_COLORS: Record<string, string> = {
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' })
 }
-
 function formatShort(iso: string) {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
 }
@@ -58,6 +50,7 @@ type Item = {
   title?: string
   direction?: string
   rationale?: string
+  calendar_id?: string
 }
 
 type Calendar = {
@@ -71,6 +64,8 @@ type Calendar = {
   generation_triggered_at?: string
 }
 
+type ItemAction = 'idle' | 'approving' | 'approved' | 'discarding' | 'discarded'
+
 type Props = {
   clientId: string
   client: { id: string; name: string; tier: string } | null
@@ -79,30 +74,42 @@ type Props = {
   year: number
   month: number
   monthKey: string
+  onActivateAll: () => Promise<{ success: boolean; error?: string; itemsActivated?: number }>
+  onApproveItem: (itemId: string) => Promise<{ success: boolean; error?: string; allDone?: boolean }>
+  onDiscardItem: (itemId: string, note: string) => Promise<{ success: boolean; error?: string }>
+  onRejectCalendar: (feedback: string) => Promise<{ success: boolean; error?: string }>
 }
 
-export default function CalendarShell({ clientId, client, items, calendar, year, month, monthKey }: Props) {
+export default function CalendarShell({
+  clientId, client, items, calendar, year, month, monthKey,
+  onActivateAll, onApproveItem, onDiscardItem, onRejectCalendar,
+}: Props) {
   const router = useRouter()
+
   const [selectedDay, setSelectedDay] = useState<number | null>(null)
   const [selectedItem, setSelectedItem] = useState<Item | null>(null)
 
-  // Monthly brief state
+  // Monthly brief
   const [monthlyBrief, setMonthlyBrief] = useState(calendar?.monthly_brief || '')
   const [briefSaving, setBriefSaving] = useState(false)
   const [briefSaved, setBriefSaved] = useState(false)
   const [briefOpen, setBriefOpen] = useState(!!(calendar?.campaign_direction || calendar?.monthly_brief))
 
-  // Discard / reject state
-  const [discardFeedback, setDiscardFeedback] = useState<Record<string, string>>({})
+  // Per-item action states
+  const [itemActions, setItemActions] = useState<Record<string, ItemAction>>({})
+  const [itemNotes, setItemNotes] = useState<Record<string, string>>({})
   const [discardOpen, setDiscardOpen] = useState<string | null>(null)
-  const [activating, setActivating] = useState(false)
-  const [activated, setActivated] = useState(false)
-  const [activateError, setActivateError] = useState<string | null>(null)
-  const [rejecting, setRejecting] = useState(false)
-  const [rejectFeedback, setRejectFeedback] = useState('')
-  const [showRejectForm, setShowRejectForm] = useState(false)
 
-  // Calendar grid setup
+  // Bulk activate
+  const [activatingAll, setActivatingAll] = useState(false)
+  const [activateError, setActivateError] = useState<string | null>(null)
+
+  // Reject calendar
+  const [showRejectForm, setShowRejectForm] = useState(false)
+  const [rejectFeedback, setRejectFeedback] = useState('')
+  const [rejecting, setRejecting] = useState(false)
+
+  // Calendar grid
   const today = new Date()
   const firstDay = new Date(year, month, 1)
   const daysInMonth = new Date(year, month + 1, 0).getDate()
@@ -122,7 +129,7 @@ export default function CalendarShell({ clientId, client, items, calendar, year,
   })
 
   const draftItems = items.filter(i => i.status === 'draft')
-  const nonDraftItems = items.filter(i => i.status !== 'draft' && i.status !== 'rejected')
+  const generatedItems = items.filter(i => ['in_review', 'approved', 'published'].includes(i.status))
   const calendarApproved = calendar?.status === 'approved'
   const generationTriggered = !!calendar?.generation_triggered_at
   const monthName = firstDay.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
@@ -132,7 +139,7 @@ export default function CalendarShell({ clientId, client, items, calendar, year,
   const prevKey = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, '0')}`
   const nextKey = `${nextDate.getFullYear()}-${String(nextDate.getMonth() + 1).padStart(2, '0')}`
 
-  // Distribution stats
+  // Stats
   const platformCounts: Record<string, number> = {}
   const typeCounts: Record<string, number> = {}
   const pillarCounts: Record<string, number> = {}
@@ -144,7 +151,20 @@ export default function CalendarShell({ clientId, client, items, calendar, year,
   })
   const totalItems = items.filter(i => i.status !== 'rejected').length
 
-  // Day detail: which items to show
+  // Count locally actioned draft items
+  const locallyActioned = draftItems.filter(i =>
+    itemActions[i.id] === 'approved' || itemActions[i.id] === 'discarded'
+  ).length
+  const allLocallyActioned = draftItems.length > 0 && locallyActioned === draftItems.length
+
+  // When all items are locally actioned, refresh to show the new server state
+  useEffect(() => {
+    if (allLocallyActioned) {
+      const t = setTimeout(() => router.refresh(), 600)
+      return () => clearTimeout(t)
+    }
+  }, [allLocallyActioned, router])
+
   const detailItems = selectedDay ? (itemsByDay[selectedDay] || []) : []
   const panelItem = selectedItem
 
@@ -164,52 +184,52 @@ export default function CalendarShell({ clientId, client, items, calendar, year,
     }
   }
 
-  async function discardItem(itemId: string) {
-    const feedback = discardFeedback[itemId] || ''
-    await fetch(`/api/content/items/${itemId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ status: 'rejected', revision_notes: feedback || 'Discarded from calendar' }),
-    })
-    // Remove from panel
-    if (selectedItem?.id === itemId) setSelectedItem(null)
-    setDiscardOpen(null)
-    // Reload — use router refresh or just navigate
-    router.refresh()
-  }
-
-  async function activateCalendar() {
-    if (!calendar?.id) return
-    setActivating(true)
-    setActivateError(null)
-    try {
-      const res = await fetch(`/api/calendars/${calendar.id}/activate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-webhook-secret': process.env.NEXT_PUBLIC_WEBHOOK_SECRET || '' },
-      })
-      const data = await res.json()
-      if (!res.ok) { setActivateError(data.error || 'Failed'); return }
-      setActivated(true)
-      setTimeout(() => router.refresh(), 1200)
-    } finally {
-      setActivating(false)
+  async function handleApproveItem(itemId: string) {
+    setItemActions(prev => ({ ...prev, [itemId]: 'approving' }))
+    const result = await onApproveItem(itemId)
+    if (result.success) {
+      setItemActions(prev => ({ ...prev, [itemId]: 'approved' }))
+      if (selectedItem?.id === itemId) setSelectedItem(null)
+    } else {
+      setItemActions(prev => ({ ...prev, [itemId]: 'idle' }))
     }
   }
 
-  async function rejectCalendar() {
-    if (!calendar?.id || !rejectFeedback.trim()) return
+  async function handleDiscardItem(itemId: string) {
+    const note = itemNotes[itemId] || ''
+    setItemActions(prev => ({ ...prev, [itemId]: 'discarding' }))
+    const result = await onDiscardItem(itemId, note)
+    if (result.success) {
+      setItemActions(prev => ({ ...prev, [itemId]: 'discarded' }))
+      setDiscardOpen(null)
+      if (selectedItem?.id === itemId) setSelectedItem(null)
+    } else {
+      setItemActions(prev => ({ ...prev, [itemId]: 'idle' }))
+    }
+  }
+
+  async function handleActivateAll() {
+    setActivatingAll(true)
+    setActivateError(null)
+    const result = await onActivateAll()
+    if (result.success) {
+      setTimeout(() => router.refresh(), 800)
+    } else {
+      setActivateError(result.error || 'Failed to start generation')
+      setActivatingAll(false)
+    }
+  }
+
+  async function handleRejectCalendar() {
+    if (!rejectFeedback.trim()) return
     setRejecting(true)
-    try {
-      await fetch(`/api/calendars/${calendar.id}/reject`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-webhook-secret': process.env.NEXT_PUBLIC_WEBHOOK_SECRET || '' },
-        body: JSON.stringify({ feedback: rejectFeedback }),
-      })
+    const result = await onRejectCalendar(rejectFeedback)
+    if (result.success) {
       setShowRejectForm(false)
       setRejectFeedback('')
-    } finally {
-      setRejecting(false)
+      router.refresh()
     }
+    setRejecting(false)
   }
 
   const section: React.CSSProperties = {
@@ -239,46 +259,53 @@ export default function CalendarShell({ clientId, client, items, calendar, year,
 
       <div style={{ maxWidth: '1280px', margin: '0 auto', padding: '28px 24px' }}>
 
-        {/* Month nav + status */}
+        {/* Month nav + status badge */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
             <Link href={`?month=${prevKey}`} style={{ color: '#555', fontSize: '18px', textDecoration: 'none', lineHeight: 1 }}>‹</Link>
             <h1 style={{ fontSize: '20px', fontWeight: '400', margin: 0 }}>{monthName}</h1>
             <Link href={`?month=${nextKey}`} style={{ color: '#555', fontSize: '18px', textDecoration: 'none', lineHeight: 1 }}>›</Link>
+
             {calendar && (
               <span style={{
                 fontSize: '11px', padding: '3px 10px', borderRadius: '5px',
-                background: generationTriggered ? '#1a2e20' : calendarApproved ? '#1a2a1a' : draftItems.length > 0 ? '#1a140e' : '#111',
-                color: generationTriggered ? '#8DB4A0' : calendarApproved ? '#8DB4A0' : draftItems.length > 0 ? '#C4956A' : '#555',
-                border: `1px solid ${generationTriggered ? '#8DB4A044' : calendarApproved ? '#8DB4A033' : draftItems.length > 0 ? '#C4956A33' : '#2a2a2a'}`,
+                background: generationTriggered ? '#1a2e20' : draftItems.length > 0 ? '#1a140e' : '#111',
+                color: generationTriggered ? '#8DB4A0' : draftItems.length > 0 ? '#C4956A' : '#555',
+                border: `1px solid ${generationTriggered ? '#8DB4A044' : draftItems.length > 0 ? '#C4956A33' : '#2a2a2a'}`,
               }}>
-                {generationTriggered ? 'Generating content…' : calendarApproved ? 'Approved' : draftItems.length > 0 ? `${draftItems.length} pieces awaiting review` : 'No calendar yet'}
+                {generationTriggered
+                  ? `Generating content…`
+                  : draftItems.length > 0
+                    ? `${draftItems.length} items awaiting approval`
+                    : 'No calendar yet'}
               </span>
             )}
           </div>
 
-          {/* Approve / reject controls */}
+          {/* Action buttons — shown when there are unapproved draft items */}
           {draftItems.length > 0 && !generationTriggered && calendar?.id && (
-            <div style={{ display: 'flex', gap: '10px' }}>
+            <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
+              {draftItems.length > 1 && locallyActioned < draftItems.length && (
+                <button
+                  onClick={() => setShowRejectForm(v => !v)}
+                  style={{ padding: '7px 14px', background: 'transparent', border: '1px solid #3a3a3a', borderRadius: '8px', color: '#555', fontSize: '12px', cursor: 'pointer' }}
+                >
+                  Reject & regenerate
+                </button>
+              )}
               <button
-                onClick={() => setShowRejectForm(v => !v)}
-                style={{ padding: '7px 14px', background: 'transparent', border: '1px solid #3a3a3a', borderRadius: '8px', color: '#666', fontSize: '12px', cursor: 'pointer' }}
-              >
-                Reject & regenerate
-              </button>
-              <button
-                onClick={activateCalendar}
-                disabled={activating || activated}
+                onClick={handleActivateAll}
+                disabled={activatingAll || allLocallyActioned}
                 style={{
                   padding: '7px 18px',
-                  background: activated ? '#1a2e20' : '#1a2010',
-                  border: `1px solid ${activated ? '#8DB4A044' : '#8DB4A033'}`,
+                  background: allLocallyActioned ? '#1a2e20' : '#1a2010',
+                  border: `1px solid ${allLocallyActioned ? '#8DB4A044' : '#8DB4A033'}`,
                   borderRadius: '8px', color: '#8DB4A0',
-                  fontSize: '12px', cursor: 'pointer',
-                  opacity: activating ? 0.7 : 1,
+                  fontSize: '12px', cursor: activatingAll ? 'not-allowed' : 'pointer',
+                  opacity: activatingAll ? 0.7 : 1,
                 }}
               >
-                {activated ? 'Starting generation…' : activating ? 'Approving…' : 'Approve & start generation ✓'}
+                {activatingAll ? 'Starting…' : allLocallyActioned ? 'All approved ✓' : 'Approve all & generate'}
               </button>
             </div>
           )}
@@ -290,10 +317,10 @@ export default function CalendarShell({ clientId, client, items, calendar, year,
           </div>
         )}
 
-        {/* Rejection form */}
+        {/* Reject form */}
         {showRejectForm && (
           <div style={{ ...section, borderColor: '#3a3a3a', marginBottom: '16px' }}>
-            <div style={{ fontSize: '13px', color: '#888', marginBottom: '10px' }}>Describe what should change in the new calendar:</div>
+            <div style={{ fontSize: '13px', color: '#888', marginBottom: '10px' }}>Describe what should change in the regenerated calendar:</div>
             <textarea
               value={rejectFeedback}
               onChange={e => setRejectFeedback(e.target.value)}
@@ -308,11 +335,11 @@ export default function CalendarShell({ clientId, client, items, calendar, year,
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '10px' }}>
               <button onClick={() => setShowRejectForm(false)} style={{ padding: '7px 14px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#555', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
               <button
-                onClick={rejectCalendar}
+                onClick={handleRejectCalendar}
                 disabled={rejecting || !rejectFeedback.trim()}
                 style={{ padding: '7px 18px', background: '#2a1414', border: '1px solid #e8746144', borderRadius: '8px', color: '#e87461', fontSize: '12px', cursor: 'pointer', opacity: rejecting || !rejectFeedback.trim() ? 0.6 : 1 }}
               >
-                {rejecting ? 'Sending…' : 'Send for regeneration'}
+                {rejecting ? 'Sending…' : 'Reject & flag for regeneration'}
               </button>
             </div>
           </div>
@@ -322,20 +349,18 @@ export default function CalendarShell({ clientId, client, items, calendar, year,
         {totalItems > 0 && (
           <div style={{ ...section, padding: '16px 20px', marginBottom: '16px' }}>
             <div style={{ display: 'flex', gap: '32px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
-              {/* Platform */}
               <div>
                 <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#444', marginBottom: '10px' }}>PLATFORM</div>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   {Object.entries(platformCounts).sort((a, b) => b[1] - a[1]).map(([p, n]) => (
                     <div key={p} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: PLATFORM_COLORS[p] || '#555', flexShrink: 0 }} />
+                      <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: PLATFORM_COLORS[p] || '#555' }} />
                       <span style={{ fontSize: '12px', color: '#888', textTransform: 'capitalize' }}>{p}</span>
                       <span style={{ fontSize: '12px', color: '#444' }}>{n}</span>
                     </div>
                   ))}
                 </div>
               </div>
-              {/* Type */}
               <div>
                 <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#444', marginBottom: '10px' }}>FORMAT</div>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
@@ -348,32 +373,23 @@ export default function CalendarShell({ clientId, client, items, calendar, year,
                   ))}
                 </div>
               </div>
-              {/* Pillars */}
               {Object.keys(pillarCounts).length > 0 && (
                 <div>
                   <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#444', marginBottom: '10px' }}>PILLARS</div>
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                     {Object.entries(pillarCounts).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([p, n]) => (
-                      <div key={p} style={{
-                        fontSize: '11px', padding: '2px 8px', borderRadius: '4px',
-                        background: '#1a1a1a', border: '1px solid #2a2a2a', color: '#666',
-                        display: 'flex', alignItems: 'center', gap: '5px',
-                      }}>
-                        <span>{p}</span>
-                        <span style={{ color: '#3a3a3a' }}>{n}</span>
+                      <div key={p} style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '4px', background: '#1a1a1a', border: '1px solid #2a2a2a', color: '#666', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                        <span>{p}</span><span style={{ color: '#3a3a3a' }}>{n}</span>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
-              {/* Total */}
               <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
                 <div style={{ fontSize: '28px', fontWeight: '300', color: '#555', lineHeight: 1 }}>{totalItems}</div>
                 <div style={{ fontSize: '10px', color: '#333', letterSpacing: '1px', marginTop: '2px' }}>TOTAL PIECES</div>
               </div>
             </div>
-
-            {/* Themes */}
             {calendar?.themes && calendar.themes.length > 0 && (
               <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #1e1e1e', display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
                 <span style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#444' }}>THEMES:</span>
@@ -412,11 +428,11 @@ export default function CalendarShell({ clientId, client, items, calendar, year,
                   <div style={{ fontSize: '13px', color: '#666', lineHeight: '1.6' }}>{calendar.campaign_direction}</div>
                 </div>
               )}
-              <div style={{ fontSize: '11px', color: '#444', marginBottom: '8px' }}>Operator strategy notes — shared with client, included in generation:</div>
+              <div style={{ fontSize: '11px', color: '#444', marginBottom: '8px' }}>Operator strategy notes — included in generation:</div>
               <textarea
                 value={monthlyBrief}
                 onChange={e => setMonthlyBrief(e.target.value)}
-                placeholder="e.g. Summer launch month — emphasise outdoor dining, terrace reopening event on the 15th. Push the new tasting menu."
+                placeholder="e.g. Summer launch month — emphasise outdoor dining, terrace reopening event on the 15th."
                 style={{
                   width: '100%', minHeight: '72px', background: '#111',
                   border: '1px solid #2a2a2a', borderRadius: '8px',
@@ -444,10 +460,9 @@ export default function CalendarShell({ clientId, client, items, calendar, year,
           )}
         </div>
 
-        {/* Main calendar + detail panel layout */}
-        <div style={{ display: 'grid', gridTemplateColumns: panelItem || selectedDay ? '1fr 360px' : '1fr', gap: '16px', alignItems: 'start' }}>
+        {/* Calendar grid + side panel */}
+        <div style={{ display: 'grid', gridTemplateColumns: panelItem || (selectedDay && detailItems.length > 0) ? '1fr 360px' : '1fr', gap: '16px', alignItems: 'start' }}>
 
-          {/* Calendar grid */}
           <div>
             {/* Day headers */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '3px', marginBottom: '3px' }}>
@@ -461,7 +476,6 @@ export default function CalendarShell({ clientId, client, items, calendar, year,
                 const isToday = day === today.getDate() && month === today.getMonth() && year === today.getFullYear()
                 const isSelected = day === selectedDay
                 const dayItems = day ? (itemsByDay[day] || []) : []
-                const hasDrafts = dayItems.some(it => it.status === 'draft')
 
                 return (
                   <div
@@ -472,75 +486,72 @@ export default function CalendarShell({ clientId, client, items, calendar, year,
                       else { setSelectedDay(day); setSelectedItem(null) }
                     }}
                     style={{
-                      minHeight: '130px',
+                      minHeight: '120px',
                       background: day ? (isSelected ? '#1a1a1a' : '#141414') : 'transparent',
                       border: day ? `1px solid ${isSelected ? '#3a3a3a' : isToday ? '#2a2a2a' : '#1a1a1a'}` : 'none',
                       borderRadius: '6px', padding: '6px',
                       cursor: day ? 'pointer' : 'default',
-                      transition: 'background 0.1s',
                     }}
                   >
                     {day && (
                       <>
                         <div style={{
-                          fontSize: '11px',
-                          color: isToday ? '#f0ede6' : '#3a3a3a',
-                          fontWeight: isToday ? '600' : '400',
-                          marginBottom: '5px',
+                          fontSize: '11px', color: isToday ? '#f0ede6' : '#3a3a3a',
+                          fontWeight: isToday ? '600' : '400', marginBottom: '5px',
                           width: '20px', height: '20px', borderRadius: '50%',
                           background: isToday ? '#2a2a2a' : 'transparent',
                           display: 'flex', alignItems: 'center', justifyContent: 'center',
                         }}>
                           {day}
                         </div>
-
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                          {dayItems.map((item) => (
-                            <div
-                              key={item.id}
-                              onClick={e => { e.stopPropagation(); setSelectedItem(item); setSelectedDay(null) }}
-                              style={{
-                                padding: '4px 6px',
-                                borderRadius: '4px',
-                                borderLeft: `2px solid ${PLATFORM_COLORS[item.platform] || '#555'}`,
-                                background: item.status === 'draft'
-                                  ? `${PLATFORM_COLORS[item.platform] || '#555'}0d`
-                                  : `${PLATFORM_COLORS[item.platform] || '#555'}18`,
-                                opacity: item.status === 'draft' ? 0.7 : 1,
-                                cursor: 'pointer',
-                              }}
-                            >
-                              <div style={{ display: 'flex', alignItems: 'center', gap: '3px', marginBottom: '1px' }}>
-                                <span style={{ fontSize: '9px', color: PLATFORM_COLORS[item.platform] || '#555' }}>
-                                  {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
-                                </span>
-                                {item.status !== 'draft' && (
-                                  <span style={{
-                                    width: '4px', height: '4px', borderRadius: '50%',
-                                    background: STATUS_COLORS[item.status] || '#555',
-                                    display: 'inline-block', marginLeft: 'auto', flexShrink: 0,
-                                  }} />
+                          {dayItems.map(item => {
+                            const localAct = itemActions[item.id]
+                            const isDoneLocally = localAct === 'approved' || localAct === 'discarded'
+                            return (
+                              <div
+                                key={item.id}
+                                onClick={e => { e.stopPropagation(); setSelectedItem(item); setSelectedDay(null) }}
+                                style={{
+                                  padding: '4px 6px', borderRadius: '4px',
+                                  borderLeft: `2px solid ${PLATFORM_COLORS[item.platform] || '#555'}`,
+                                  background: isDoneLocally
+                                    ? (localAct === 'approved' ? '#0a1a0a' : '#1a1a1a')
+                                    : item.status === 'draft'
+                                      ? `${PLATFORM_COLORS[item.platform] || '#555'}0d`
+                                      : `${PLATFORM_COLORS[item.platform] || '#555'}18`,
+                                  opacity: item.status === 'rejected' ? 0.3 : isDoneLocally ? 0.6 : 1,
+                                  cursor: 'pointer',
+                                }}
+                              >
+                                <div style={{ display: 'flex', alignItems: 'center', gap: '3px', marginBottom: '1px' }}>
+                                  <span style={{ fontSize: '9px', color: PLATFORM_COLORS[item.platform] || '#555' }}>
+                                    {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
+                                  </span>
+                                  {localAct === 'approved' && (
+                                    <span style={{ fontSize: '8px', color: '#8DB4A0', marginLeft: 'auto' }}>✓</span>
+                                  )}
+                                  {localAct === 'discarded' && (
+                                    <span style={{ fontSize: '8px', color: '#555', marginLeft: 'auto' }}>✕</span>
+                                  )}
+                                  {item.status !== 'draft' && !localAct && (
+                                    <span style={{ width: '4px', height: '4px', borderRadius: '50%', background: STATUS_COLORS[item.status] || '#555', display: 'inline-block', marginLeft: 'auto', flexShrink: 0 }} />
+                                  )}
+                                </div>
+                                {(item.title || item.pillar) && (
+                                  <div style={{
+                                    fontSize: '9px', color: '#555',
+                                    overflow: 'hidden', display: '-webkit-box',
+                                    WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as const,
+                                    lineHeight: '1.3',
+                                  }}>
+                                    {item.title || item.pillar}
+                                  </div>
                                 )}
                               </div>
-                              {(item.title || item.pillar) && (
-                                <div style={{
-                                  fontSize: '9px', color: '#555',
-                                  overflow: 'hidden',
-                                  display: '-webkit-box',
-                                  WebkitLineClamp: 2,
-                                  WebkitBoxOrient: 'vertical' as const,
-                                  lineHeight: '1.3',
-                                }}>
-                                  {item.title || item.pillar}
-                                </div>
-                              )}
-                            </div>
-                          ))}
+                            )
+                          })}
                         </div>
-
-                        {dayItems.length === 0 && (
-                          <div style={{ height: '80px' }} />
-                        )}
                       </>
                     )}
                   </div>
@@ -549,7 +560,7 @@ export default function CalendarShell({ clientId, client, items, calendar, year,
             </div>
           </div>
 
-          {/* Detail panel — shows when a day or item is selected */}
+          {/* Side detail panel */}
           {(panelItem || (selectedDay && detailItems.length > 0)) && (
             <div style={{
               position: 'sticky', top: '20px',
@@ -557,7 +568,6 @@ export default function CalendarShell({ clientId, client, items, calendar, year,
               borderRadius: '12px', overflow: 'hidden',
               maxHeight: 'calc(100vh - 120px)', overflowY: 'auto',
             }}>
-              {/* Panel header */}
               <div style={{ padding: '14px 18px', borderBottom: '1px solid #1e1e1e', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: '12px', color: '#555' }}>
                   {panelItem
@@ -571,74 +581,50 @@ export default function CalendarShell({ clientId, client, items, calendar, year,
                 >×</button>
               </div>
 
-              {/* Single item detail */}
               {panelItem && (
-                <ItemDetail
+                <ItemDetailPanel
                   item={panelItem}
                   clientId={clientId}
+                  localAction={itemActions[panelItem.id] || 'idle'}
+                  note={itemNotes[panelItem.id] || ''}
                   discardOpen={discardOpen}
                   setDiscardOpen={setDiscardOpen}
-                  discardFeedback={discardFeedback}
-                  setDiscardFeedback={setDiscardFeedback}
-                  onDiscard={discardItem}
+                  onNoteChange={v => setItemNotes(prev => ({ ...prev, [panelItem.id]: v }))}
+                  onApprove={() => handleApproveItem(panelItem.id)}
+                  onDiscard={() => handleDiscardItem(panelItem.id)}
                 />
               )}
 
-              {/* Day items list */}
               {!panelItem && selectedDay && detailItems.length > 0 && (
                 <div style={{ padding: '4px 0' }}>
                   {detailItems.map(item => (
                     <div
                       key={item.id}
                       onClick={() => { setSelectedItem(item); setSelectedDay(null) }}
-                      style={{
-                        padding: '12px 18px',
-                        borderBottom: '1px solid #1a1a1a',
-                        cursor: 'pointer',
-                        transition: 'background 0.1s',
-                      }}
+                      style={{ padding: '12px 18px', borderBottom: '1px solid #1a1a1a', cursor: 'pointer' }}
                       onMouseEnter={e => (e.currentTarget.style.background = '#1a1a1a')}
                       onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
                     >
                       <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '6px', flexWrap: 'wrap' }}>
-                        <span style={{
-                          fontSize: '10px', padding: '2px 7px', borderRadius: '4px',
-                          background: `${PLATFORM_COLORS[item.platform] || '#555'}22`,
-                          color: PLATFORM_COLORS[item.platform] || '#666',
-                          border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`,
-                          textTransform: 'capitalize',
-                        }}>
+                        <span style={{ fontSize: '10px', padding: '2px 7px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#555'}22`, color: PLATFORM_COLORS[item.platform] || '#666', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`, textTransform: 'capitalize' }}>
                           {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
                         </span>
                         {item.pillar && (
-                          <span style={{ fontSize: '10px', color: '#444', padding: '2px 7px', background: '#1a1a1a', borderRadius: '4px', border: '1px solid #222' }}>
-                            {item.pillar}
-                          </span>
+                          <span style={{ fontSize: '10px', color: '#444', padding: '2px 7px', background: '#1a1a1a', borderRadius: '4px', border: '1px solid #222' }}>{item.pillar}</span>
                         )}
-                        <span style={{
-                          fontSize: '10px', marginLeft: 'auto',
-                          color: STATUS_COLORS[item.status] || '#444',
-                          padding: '2px 7px', borderRadius: '4px',
-                          background: `${STATUS_COLORS[item.status] || '#444'}15`,
-                        }}>
-                          {item.status.replace(/_/g, ' ')}
+                        <span style={{ fontSize: '10px', marginLeft: 'auto', color: STATUS_COLORS[item.status] || '#444', padding: '2px 7px', borderRadius: '4px', background: `${STATUS_COLORS[item.status] || '#444'}15` }}>
+                          {(itemActions[item.id] === 'approved' ? 'approved brief' : itemActions[item.id] === 'discarded' ? 'discarded' : item.status).replace(/_/g, ' ')}
                         </span>
                       </div>
                       {item.title && (
-                        <div style={{ fontSize: '13px', color: '#ccc', fontWeight: '500', marginBottom: '4px', lineHeight: '1.3' }}>
-                          {item.title}
-                        </div>
+                        <div style={{ fontSize: '13px', color: '#ccc', fontWeight: '500', marginBottom: '4px', lineHeight: '1.3' }}>{item.title}</div>
                       )}
                       {item.direction && (
-                        <div style={{
-                          fontSize: '12px', color: '#555', lineHeight: '1.5',
-                          overflow: 'hidden', display: '-webkit-box',
-                          WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' as const,
-                        }}>
+                        <div style={{ fontSize: '12px', color: '#555', lineHeight: '1.5', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' as const }}>
                           {item.direction}
                         </div>
                       )}
-                      <div style={{ fontSize: '11px', color: '#3a3a3a', marginTop: '6px' }}>Click to see full brief →</div>
+                      <div style={{ fontSize: '11px', color: '#3a3a3a', marginTop: '6px' }}>Click for full brief →</div>
                     </div>
                   ))}
                 </div>
@@ -647,30 +633,107 @@ export default function CalendarShell({ clientId, client, items, calendar, year,
           )}
         </div>
 
-        {/* Draft review section */}
+        {/* ── Draft review list ─────────────────────────────────────────────── */}
         {draftItems.length > 0 && !generationTriggered && (
           <div style={{ marginTop: '32px' }}>
-            <div style={{ fontSize: '11px', letterSpacing: '1.5px', color: '#444', marginBottom: '16px' }}>
-              ALL CONTENT PIECES — REVIEW & APPROVE
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
+              <div style={{ fontSize: '11px', letterSpacing: '1.5px', color: '#444' }}>
+                CONTENT PIECES — REVIEW BRIEFS BEFORE GENERATING
+              </div>
+              {locallyActioned > 0 && (
+                <div style={{ fontSize: '12px', color: '#8DB4A0' }}>
+                  {locallyActioned} / {draftItems.length} approved
+                </div>
+              )}
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
               {draftItems.map(item => (
-                <FullDraftCard
+                <DraftCard
                   key={item.id}
                   item={item}
                   clientId={clientId}
+                  localAction={itemActions[item.id] || 'idle'}
+                  note={itemNotes[item.id] || ''}
                   discardOpen={discardOpen}
                   setDiscardOpen={setDiscardOpen}
-                  discardFeedback={discardFeedback}
-                  setDiscardFeedback={setDiscardFeedback}
-                  onDiscard={discardItem}
+                  onNoteChange={v => setItemNotes(prev => ({ ...prev, [item.id]: v }))}
+                  onApprove={() => handleApproveItem(item.id)}
+                  onDiscard={() => handleDiscardItem(item.id)}
                 />
+              ))}
+            </div>
+
+            {/* All approved message */}
+            {allLocallyActioned && (
+              <div style={{ marginTop: '20px', padding: '16px 20px', background: '#0f1e16', border: '1px solid #8DB4A033', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                <span style={{ fontSize: '16px' }}>✓</span>
+                <div>
+                  <div style={{ fontSize: '13px', color: '#8DB4A0', marginBottom: '2px' }}>All items reviewed — starting content generation</div>
+                  <div style={{ fontSize: '12px', color: '#555' }}>Items approved individually. n8n will pick them up shortly.</div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ── Generated content in review ──────────────────────────────────── */}
+        {generatedItems.length > 0 && (
+          <div style={{ marginTop: '32px' }}>
+            <div style={{ fontSize: '11px', letterSpacing: '1.5px', color: '#444', marginBottom: '16px' }}>
+              GENERATED CONTENT — IN REVIEW QUEUE
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {generatedItems.map(item => (
+                <Link key={item.id} href={`/clients/${clientId}/content/${item.id}`} style={{ textDecoration: 'none' }}>
+                  <div style={{
+                    display: 'grid', gridTemplateColumns: '1fr auto',
+                    gap: '12px', alignItems: 'center', padding: '14px 18px',
+                    background: '#111', border: '1px solid #1a1a1a', borderRadius: '10px',
+                  }}>
+                    <div>
+                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '6px', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '10px', padding: '2px 7px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#555'}22`, color: PLATFORM_COLORS[item.platform] || '#666', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`, textTransform: 'capitalize' }}>
+                          {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
+                        </span>
+                        {item.pillar && <span style={{ fontSize: '10px', color: '#444', padding: '2px 7px', background: '#1a1a1a', borderRadius: '4px', border: '1px solid #222' }}>{item.pillar}</span>}
+                        {item.scheduled_at && <span style={{ fontSize: '10px', color: '#3a3a3a' }}>{formatShort(item.scheduled_at)}</span>}
+                      </div>
+                      {item.title && <div style={{ fontSize: '13px', color: '#ccc', fontWeight: '500', marginBottom: '4px' }}>{item.title}</div>}
+                      {item.caption && (
+                        <div style={{ fontSize: '12px', color: '#555', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as const }}>
+                          {item.caption}
+                        </div>
+                      )}
+                    </div>
+                    <span style={{
+                      fontSize: '10px', padding: '3px 9px', borderRadius: '4px', whiteSpace: 'nowrap',
+                      background: `${STATUS_COLORS[item.status] || '#555'}22`,
+                      color: STATUS_COLORS[item.status] || '#555',
+                      border: `1px solid ${STATUS_COLORS[item.status] || '#555'}33`,
+                    }}>
+                      {item.status.replace(/_/g, ' ')} →
+                    </span>
+                  </div>
+                </Link>
               ))}
             </div>
           </div>
         )}
 
-        {/* Empty state */}
+        {/* ── Generating state ──────────────────────────────────────────────── */}
+        {generationTriggered && generatedItems.length === 0 && (
+          <div style={{ marginTop: '24px', padding: '20px 24px', background: '#0f1e16', border: '1px solid #8DB4A033', borderRadius: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div>
+              <div style={{ fontSize: '13px', color: '#8DB4A0', marginBottom: '4px' }}>Content generation in progress</div>
+              <div style={{ fontSize: '12px', color: '#555' }}>n8n is generating captions and images. Pieces will appear in the review queue as they finish (2 at a time, every 5 min).</div>
+            </div>
+            <Link href="/dashboard" style={{ padding: '7px 16px', background: '#1a2e20', border: '1px solid #8DB4A033', borderRadius: '8px', color: '#8DB4A0', fontSize: '12px', textDecoration: 'none', whiteSpace: 'nowrap' }}>
+              Review queue →
+            </Link>
+          </div>
+        )}
+
+        {/* ── Empty state ───────────────────────────────────────────────────── */}
         {items.length === 0 && (
           <div style={{ marginTop: '32px', textAlign: 'center', padding: '48px', background: '#141414', border: '1px solid #1e1e1e', borderRadius: '12px' }}>
             <div style={{ fontSize: '14px', color: '#444', marginBottom: '8px' }}>No calendar generated yet for {monthName}</div>
@@ -678,159 +741,116 @@ export default function CalendarShell({ clientId, client, items, calendar, year,
           </div>
         )}
 
-        {/* Generation in progress */}
-        {generationTriggered && items.filter(i => ['in_review', 'approved', 'published'].includes(i.status)).length === 0 && (
-          <div style={{ marginTop: '16px', padding: '20px 24px', background: '#0f1e16', border: '1px solid #8DB4A033', borderRadius: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <div>
-              <div style={{ fontSize: '13px', color: '#8DB4A0', marginBottom: '4px' }}>Generation in progress</div>
-              <div style={{ fontSize: '12px', color: '#555' }}>Content is being created. Pieces will appear in the review queue as they finish.</div>
-            </div>
-            <Link href="/dashboard" style={{ padding: '7px 16px', background: '#1a2e20', border: '1px solid #8DB4A033', borderRadius: '8px', color: '#8DB4A0', fontSize: '12px', textDecoration: 'none', whiteSpace: 'nowrap' }}>
-              Go to review queue →
-            </Link>
-          </div>
-        )}
-
       </div>
     </div>
   )
 }
 
-// ── Sub-components ────────────────────────────────────────────────────────────
+// ── Sub-components ─────────────────────────────────────────────────────────────
 
-function ItemDetail({
-  item, clientId, discardOpen, setDiscardOpen, discardFeedback, setDiscardFeedback, onDiscard,
+function ItemDetailPanel({
+  item, clientId, localAction, note,
+  discardOpen, setDiscardOpen,
+  onNoteChange, onApprove, onDiscard,
 }: {
   item: Item
   clientId: string
+  localAction: ItemAction
+  note: string
   discardOpen: string | null
   setDiscardOpen: (v: string | null) => void
-  discardFeedback: Record<string, string>
-  setDiscardFeedback: (v: Record<string, string>) => void
-  onDiscard: (id: string) => Promise<void>
+  onNoteChange: (v: string) => void
+  onApprove: () => Promise<void>
+  onDiscard: () => Promise<void>
 }) {
+  const isDone = localAction === 'approved' || localAction === 'discarded'
+
   return (
     <div style={{ padding: '16px 18px' }}>
-      {/* Platform + type */}
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap' }}>
-        <span style={{
-          fontSize: '11px', padding: '3px 8px', borderRadius: '4px',
-          background: `${PLATFORM_COLORS[item.platform] || '#555'}22`,
-          color: PLATFORM_COLORS[item.platform] || '#666',
-          border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`,
-          textTransform: 'capitalize',
-        }}>
+        <span style={{ fontSize: '11px', padding: '3px 8px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#555'}22`, color: PLATFORM_COLORS[item.platform] || '#666', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`, textTransform: 'capitalize' }}>
           {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
         </span>
         {item.pillar && (
-          <span style={{ fontSize: '11px', color: '#444', padding: '3px 8px', background: '#1a1a1a', borderRadius: '4px', border: '1px solid #222' }}>
-            {item.pillar}
-          </span>
+          <span style={{ fontSize: '11px', color: '#444', padding: '3px 8px', background: '#1a1a1a', borderRadius: '4px', border: '1px solid #222' }}>{item.pillar}</span>
         )}
-        <span style={{
-          fontSize: '11px', padding: '3px 8px', borderRadius: '4px', marginLeft: 'auto',
-          color: STATUS_COLORS[item.status] || '#444',
-          background: `${STATUS_COLORS[item.status] || '#444'}15`,
-        }}>
-          {item.status.replace(/_/g, ' ')}
+        <span style={{ fontSize: '11px', padding: '3px 8px', borderRadius: '4px', marginLeft: 'auto', color: localAction === 'approved' ? '#8DB4A0' : localAction === 'discarded' ? '#555' : STATUS_COLORS[item.status] || '#444', background: `${localAction === 'approved' ? '#8DB4A0' : localAction === 'discarded' ? '#555' : STATUS_COLORS[item.status] || '#444'}15` }}>
+          {localAction === 'approved' ? 'brief approved' : localAction === 'discarded' ? 'discarded' : item.status.replace(/_/g, ' ')}
         </span>
       </div>
 
-      {/* Date */}
       {item.scheduled_at && (
         <div style={{ fontSize: '11px', color: '#444', marginBottom: '12px' }}>{formatShort(item.scheduled_at)}</div>
       )}
 
-      {/* Title */}
       {item.title && (
         <div style={{ fontSize: '16px', fontWeight: '500', color: '#e0ddd6', marginBottom: '12px', lineHeight: '1.4' }}>
           {item.title}
         </div>
       )}
 
-      {/* Direction */}
       {item.direction && (
         <>
           <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#3a3a3a', marginBottom: '6px' }}>CREATIVE BRIEF</div>
-          <div style={{ fontSize: '13px', color: '#777', lineHeight: '1.75', marginBottom: '14px' }}>
-            {item.direction}
-          </div>
+          <div style={{ fontSize: '13px', color: '#777', lineHeight: '1.75', marginBottom: '14px' }}>{item.direction}</div>
         </>
       )}
 
-      {/* Rationale */}
       {item.rationale && (
-        <div style={{
-          padding: '10px 12px',
-          background: '#111', borderRadius: '8px',
-          border: '1px solid #1e1e1e', marginBottom: '16px',
-        }}>
+        <div style={{ padding: '10px 12px', background: '#111', borderRadius: '8px', border: '1px solid #1e1e1e', marginBottom: '16px' }}>
           <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#3a3a3a', marginBottom: '4px' }}>WHY THIS PIECE</div>
-          <div style={{ fontSize: '12px', color: '#555', lineHeight: '1.65', fontStyle: 'italic' }}>
-            {item.rationale}
-          </div>
+          <div style={{ fontSize: '12px', color: '#555', lineHeight: '1.65', fontStyle: 'italic' }}>{item.rationale}</div>
         </div>
       )}
 
-      {/* Caption preview */}
       {item.caption && (
         <div style={{ marginBottom: '16px' }}>
-          <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#3a3a3a', marginBottom: '6px' }}>CAPTION</div>
-          <div style={{
-            fontSize: '12px', color: '#666', lineHeight: '1.6',
-            overflow: 'hidden', display: '-webkit-box',
-            WebkitLineClamp: 4, WebkitBoxOrient: 'vertical' as const,
-          }}>
+          <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#3a3a3a', marginBottom: '6px' }}>CAPTION PREVIEW</div>
+          <div style={{ fontSize: '12px', color: '#666', lineHeight: '1.6', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical' as const }}>
             {item.caption}
           </div>
         </div>
       )}
 
-      {/* Actions */}
-      <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
-        <Link
-          href={`/clients/${clientId}/content/${item.id}`}
-          style={{
-            flex: 1, display: 'block', textAlign: 'center',
-            padding: '8px 12px', background: '#1a1a1a',
-            border: '1px solid #2a2a2a', borderRadius: '8px',
-            color: '#888', fontSize: '12px', textDecoration: 'none',
-          }}
-        >
-          Open full brief →
-        </Link>
-        {item.status === 'draft' && (
+      {!isDone && item.status === 'draft' && (
+        <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+          <button
+            onClick={onApprove}
+            disabled={localAction === 'approving'}
+            style={{ flex: 1, padding: '8px 12px', background: '#0a1a0a', border: '1px solid #8DB4A033', borderRadius: '8px', color: '#8DB4A0', fontSize: '12px', cursor: 'pointer', opacity: localAction === 'approving' ? 0.6 : 1 }}
+          >
+            {localAction === 'approving' ? 'Approving…' : 'Approve brief ✓'}
+          </button>
           <button
             onClick={() => setDiscardOpen(discardOpen === item.id ? null : item.id)}
-            style={{
-              padding: '8px 12px', background: 'transparent',
-              border: '1px solid #2a2a2a', borderRadius: '8px',
-              color: '#444', fontSize: '12px', cursor: 'pointer',
-            }}
+            style={{ padding: '8px 12px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#444', fontSize: '12px', cursor: 'pointer' }}
           >
             Discard
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
-      {/* Discard confirmation */}
-      {discardOpen === item.id && (
+      {!isDone && item.status !== 'draft' && (
+        <Link href={`/clients/${clientId}/content/${item.id}`} style={{ display: 'block', textAlign: 'center', padding: '8px 12px', background: '#1a1a1a', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#888', fontSize: '12px', textDecoration: 'none', marginBottom: '12px' }}>
+          Open full review →
+        </Link>
+      )}
+
+      {discardOpen === item.id && !isDone && (
         <div style={{ background: '#111', border: '1px solid #2a2a2a', borderRadius: '8px', padding: '12px' }}>
           <div style={{ fontSize: '12px', color: '#555', marginBottom: '8px' }}>Add a note (optional):</div>
           <input
             type="text"
-            value={discardFeedback[item.id] || ''}
-            onChange={e => setDiscardFeedback({ ...discardFeedback, [item.id]: e.target.value })}
+            value={note}
+            onChange={e => onNoteChange(e.target.value)}
             placeholder="Too promotional, wrong timing, etc."
-            style={{
-              width: '100%', background: '#0f0f0f', border: '1px solid #2a2a2a',
-              borderRadius: '6px', color: '#e0ddd8', fontSize: '12px', padding: '7px 10px',
-              boxSizing: 'border-box',
-            }}
+            style={{ width: '100%', background: '#0f0f0f', border: '1px solid #2a2a2a', borderRadius: '6px', color: '#e0ddd8', fontSize: '12px', padding: '7px 10px', boxSizing: 'border-box' }}
           />
           <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
             <button onClick={() => setDiscardOpen(null)} style={{ flex: 1, padding: '7px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '6px', color: '#555', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
-            <button onClick={() => onDiscard(item.id)} style={{ flex: 1, padding: '7px', background: '#2a1414', border: '1px solid #e8746133', borderRadius: '6px', color: '#e87461', fontSize: '12px', cursor: 'pointer' }}>Confirm</button>
+            <button onClick={onDiscard} disabled={localAction === 'discarding'} style={{ flex: 1, padding: '7px', background: '#2a1414', border: '1px solid #e8746133', borderRadius: '6px', color: '#e87461', fontSize: '12px', cursor: 'pointer' }}>
+              {localAction === 'discarding' ? 'Removing…' : 'Confirm discard'}
+            </button>
           </div>
         </div>
       )}
@@ -838,35 +858,40 @@ function ItemDetail({
   )
 }
 
-function FullDraftCard({
-  item, clientId, discardOpen, setDiscardOpen, discardFeedback, setDiscardFeedback, onDiscard,
+function DraftCard({
+  item, clientId, localAction, note,
+  discardOpen, setDiscardOpen,
+  onNoteChange, onApprove, onDiscard,
 }: {
   item: Item
   clientId: string
+  localAction: ItemAction
+  note: string
   discardOpen: string | null
   setDiscardOpen: (v: string | null) => void
-  discardFeedback: Record<string, string>
-  setDiscardFeedback: (v: Record<string, string>) => void
-  onDiscard: (id: string) => Promise<void>
+  onNoteChange: (v: string) => void
+  onApprove: () => Promise<void>
+  onDiscard: () => Promise<void>
 }) {
+  const isApproved = localAction === 'approved'
+  const isDiscarded = localAction === 'discarded'
+  const isDone = isApproved || isDiscarded
+
   return (
     <div style={{
-      background: '#111', border: '1px solid #1e1e1e', borderRadius: '10px', padding: '18px 20px',
+      background: isApproved ? '#0a150a' : isDiscarded ? '#111' : '#111',
+      border: `1px solid ${isApproved ? '#8DB4A033' : isDiscarded ? '#222' : '#1e1e1e'}`,
+      borderRadius: '10px', padding: '18px 20px',
+      opacity: isDone ? 0.65 : 1,
+      transition: 'opacity 0.2s, border-color 0.2s',
     }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px' }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          {/* Meta row */}
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '10px', color: '#444', letterSpacing: '0.5px' }}>
+            <span style={{ fontSize: '10px', color: '#444' }}>
               {item.scheduled_at ? formatShort(item.scheduled_at) : '—'}
             </span>
-            <span style={{
-              fontSize: '10px', padding: '2px 8px', borderRadius: '4px',
-              background: `${PLATFORM_COLORS[item.platform] || '#555'}22`,
-              color: PLATFORM_COLORS[item.platform] || '#666',
-              border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`,
-              textTransform: 'capitalize',
-            }}>
+            <span style={{ fontSize: '10px', padding: '2px 8px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#555'}22`, color: PLATFORM_COLORS[item.platform] || '#666', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`, textTransform: 'capitalize' }}>
               {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
             </span>
             {item.pillar && (
@@ -874,78 +899,73 @@ function FullDraftCard({
                 {item.pillar}
               </span>
             )}
+            {isDone && (
+              <span style={{ fontSize: '10px', marginLeft: 'auto', color: isApproved ? '#8DB4A0' : '#444', padding: '2px 8px', background: isApproved ? '#8DB4A015' : '#1a1a1a', borderRadius: '4px', border: `1px solid ${isApproved ? '#8DB4A033' : '#222'}` }}>
+                {isApproved ? '✓ Brief approved' : '✕ Discarded'}
+              </span>
+            )}
           </div>
 
-          {/* Title */}
           {item.title && (
-            <div style={{ fontSize: '14px', fontWeight: '500', color: '#e0ddd6', marginBottom: '8px', lineHeight: '1.4' }}>
+            <div style={{ fontSize: '14px', fontWeight: '500', color: isDone ? '#555' : '#e0ddd6', marginBottom: '8px', lineHeight: '1.4' }}>
               {item.title}
             </div>
           )}
 
-          {/* Direction */}
           {item.direction && (
-            <div style={{ fontSize: '13px', color: '#666', lineHeight: '1.7', marginBottom: item.rationale ? '10px' : 0 }}>
+            <div style={{ fontSize: '13px', color: isDone ? '#3a3a3a' : '#666', lineHeight: '1.7', marginBottom: item.rationale ? '10px' : 0 }}>
               {item.direction}
             </div>
           )}
 
-          {/* Rationale */}
           {item.rationale && (
-            <div style={{
-              fontSize: '12px', color: '#3a3a3a', lineHeight: '1.6',
-              fontStyle: 'italic', paddingTop: '8px',
-              borderTop: '1px solid #1e1e1e', marginTop: '4px',
-            }}>
+            <div style={{ fontSize: '12px', color: '#3a3a3a', lineHeight: '1.6', fontStyle: 'italic', paddingTop: '8px', borderTop: '1px solid #1e1e1e', marginTop: '4px' }}>
               {item.rationale}
             </div>
           )}
         </div>
 
-        {/* Actions */}
-        <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: '8px', minWidth: '90px' }}>
-          <Link
-            href={`/clients/${clientId}/content/${item.id}`}
-            style={{
-              display: 'block', textAlign: 'center',
-              padding: '7px 14px', background: '#1a1a1a',
-              border: '1px solid #2a2a2a', borderRadius: '7px',
-              color: '#888', fontSize: '12px', textDecoration: 'none',
-            }}
-          >
-            View brief
-          </Link>
-          <button
-            onClick={() => setDiscardOpen(discardOpen === item.id ? null : item.id)}
-            style={{
-              padding: '7px 14px', background: 'transparent',
-              border: '1px solid #2a2a2a', borderRadius: '7px',
-              color: '#444', fontSize: '12px', cursor: 'pointer',
-            }}
-          >
-            Discard
-          </button>
-        </div>
+        {/* Action column */}
+        {!isDone && (
+          <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: '8px', minWidth: '110px' }}>
+            <button
+              onClick={onApprove}
+              disabled={localAction === 'approving'}
+              style={{
+                padding: '8px 14px', background: '#0a1a0a',
+                border: '1px solid #8DB4A033', borderRadius: '7px',
+                color: '#8DB4A0', fontSize: '12px', cursor: 'pointer',
+                opacity: localAction === 'approving' ? 0.6 : 1,
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {localAction === 'approving' ? 'Approving…' : 'Approve ✓'}
+            </button>
+            <button
+              onClick={() => setDiscardOpen(discardOpen === item.id ? null : item.id)}
+              style={{ padding: '8px 14px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '7px', color: '#444', fontSize: '12px', cursor: 'pointer' }}
+            >
+              Discard
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* Discard with note */}
-      {discardOpen === item.id && (
+      {/* Discard note */}
+      {discardOpen === item.id && !isDone && (
         <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #1e1e1e' }}>
-          <div style={{ fontSize: '12px', color: '#555', marginBottom: '8px' }}>Optional note (for records):</div>
+          <div style={{ fontSize: '12px', color: '#555', marginBottom: '8px' }}>Optional note:</div>
           <div style={{ display: 'flex', gap: '8px' }}>
             <input
               type="text"
-              value={discardFeedback[item.id] || ''}
-              onChange={e => setDiscardFeedback({ ...discardFeedback, [item.id]: e.target.value })}
-              placeholder="Too promotional, wrong timing, etc."
-              style={{
-                flex: 1, background: '#111', border: '1px solid #2a2a2a',
-                borderRadius: '7px', color: '#e0ddd8', fontSize: '12px', padding: '8px 12px',
-              }}
+              value={note}
+              onChange={e => onNoteChange(e.target.value)}
+              placeholder="Wrong angle, too promotional, etc."
+              style={{ flex: 1, background: '#111', border: '1px solid #2a2a2a', borderRadius: '7px', color: '#e0ddd8', fontSize: '12px', padding: '8px 12px' }}
             />
             <button onClick={() => setDiscardOpen(null)} style={{ padding: '7px 12px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '7px', color: '#555', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
-            <button onClick={() => onDiscard(item.id)} style={{ padding: '7px 14px', background: '#2a1414', border: '1px solid #e8746133', borderRadius: '7px', color: '#e87461', fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap' }}>
-              Confirm discard
+            <button onClick={onDiscard} disabled={localAction === 'discarding'} style={{ padding: '7px 14px', background: '#2a1414', border: '1px solid #e8746133', borderRadius: '7px', color: '#e87461', fontSize: '12px', cursor: 'pointer' }}>
+              {localAction === 'discarding' ? 'Removing…' : 'Confirm'}
             </button>
           </div>
         </div>

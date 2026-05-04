@@ -87,6 +87,13 @@ export async function POST(req: NextRequest) {
 
   const calendarId = calendarData?.id
 
+  // Delete any existing draft items for this calendar so re-triggering is safe
+  await supabase
+    .from('content_items')
+    .delete()
+    .eq('calendar_id', calendarId)
+    .eq('status', 'draft')
+
   // Build content_items from the calendar topics
   const sanitizedItems = items.slice(0, 60).map((item: any) => {
     const platform = VALID_PLATFORMS.includes(item.platform) ? item.platform : 'instagram'
