@@ -62,20 +62,32 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
     {
       cookies: {
         getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
+        setAll: () => {},
       },
     }
   )
 
-  const { data: client } = await supabase
+  const { data: client, error: clientError } = await supabase
     .from('clients')
     .select('*')
     .eq('id', id)
     .single()
 
-  if (!client) notFound()
+  if (!client) {
+    return (
+      <div style={{ minHeight: '100vh', background: '#0f0f0f', color: '#f0ede6', fontFamily: 'system-ui, sans-serif', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ textAlign: 'center', maxWidth: '480px', padding: '40px' }}>
+          <div style={{ fontSize: '13px', color: '#e87461', marginBottom: '8px' }}>Client not found</div>
+          <div style={{ fontSize: '11px', color: '#444', marginBottom: '20px', fontFamily: 'monospace' }}>
+            {clientError?.message || 'No client with this ID'}
+          </div>
+          <a href="/dashboard" style={{ fontSize: '13px', color: '#666', textDecoration: 'none', padding: '10px 20px', border: '1px solid #2a2a2a', borderRadius: '8px' }}>
+            ← Back to dashboard
+          </a>
+        </div>
+      </div>
+    )
+  }
 
   const { data: brand } = await supabase
     .from('brand_profiles')
