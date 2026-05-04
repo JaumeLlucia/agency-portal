@@ -1,8 +1,9 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import Link from 'next/link'
 import { createBrowserClient } from '@supabase/ssr'
-
+  
 const supabase = createBrowserClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
@@ -374,16 +375,17 @@ export default function ClientCalendarPage() {
                       </div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
                         {dayItems.map((item: any) => (
-                          <div key={item.id} style={{
-                            fontSize: '10px', padding: '3px 6px', borderRadius: '3px',
+                          <Link key={item.id} href={`/portal/content/${item.id}`} style={{
+                            display: 'block', fontSize: '10px', padding: '3px 6px', borderRadius: '3px',
                             background: `${PLATFORM_COLORS[item.platform] || '#555'}22`,
                             color: PLATFORM_COLORS[item.platform] || '#555',
                             border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`,
                             overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis',
-                          }} title={item.title || item.caption || item.content_type}>
+                            textDecoration: 'none', cursor: 'pointer',
+                          }} title={item.title || item.content_type}>
                             {CONTENT_TYPE_ICONS[item.content_type] || ''} {item.title || item.pillar || item.content_type}
                             {item.status === 'published' && ' ✓'}
-                          </div>
+                          </Link>
                         ))}
                       </div>
                     </>
