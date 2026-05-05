@@ -1,254 +1,202 @@
-'use client'
+﻿'use client'
 
 import { useState, useEffect } from 'react'
-import { useParams } from 'next/navigation'
-import { PLATFORM_COLORS } from '@/lib/constants'
+import { useParams, useSearchParams } from 'next/navigation'
+import Link from 'next/link'
 
 type Account = {
-  id?: string
   platform: string
-  access_token: string
   platform_user_id: string
-  connected: boolean
+  token_expires_at: string | null
+  scopes: string[]
 }
 
-const PLATFORMS = [
-  { key: 'instagram', label: 'Instagram', note: 'Requires a Meta developer app with Instagram Graph API access. Paste the Page Access Token and Instagram User ID.' },
-  { key: 'linkedin', label: 'LinkedIn', note: 'Paste your LinkedIn access token and Person/Organization URN (e.g. urn:li:organization:12345).' },
-  { key: 'tiktok', label: 'TikTok', note: 'Requires a TikTok for Developers app with Content Posting API access. Paste the access token.' },
-]
+const PLATFORM_INFO: Record<string, { label: string; icon: string; color: string }> = {
+  instagram: { label: 'Instagram', icon: '◈', color: '#C4956A' },
+  linkedin:  { label: 'LinkedIn',  icon: '◆', color: '#8AA8D4' },
+  tiktok:    { label: 'TikTok',    icon: '◉', color: '#e87461' },
+}
 
 export default function ConnectionsPage() {
   const params = useParams()
+  const searchParams = useSearchParams()
   const clientId = params.id as string
 
-  const [client, setClient] = useState<any>(null)
   const [accounts, setAccounts] = useState<Account[]>([])
+  const [clientName, setClientName] = useState('')
   const [loading, setLoading] = useState(true)
-  const [saving, setSaving] = useState<string | null>(null)
-  const [success, setSuccess] = useState('')
-  const [error, setError] = useState('')
+  const [disconnecting, setDisconnecting] = useState<string | null>(null)
+  const [banner, setBanner] = useState<{ type: 'success' | 'error'; message: string } | null>(null)
 
-  // Form state per platform
-  const [tokens, setTokens] = useState<Record<string, { access_token: string; platform_user_id: string }>>({
-    instagram: { access_token: '', platform_user_id: '' },
-    linkedin: { access_token: '', platform_user_id: '' },
-    tiktok: { access_token: '', platform_user_id: '' },
-  })
+  useEffect(() => {
+    const connected = searchParams.get('connected')
+    const error = searchParams.get('error')
+    if (connected) setBanner({ type: 'success', message: `${PLATFORM_INFO[connected]?.label || connected} connected successfully.` })
+    if (error) setBanner({ type: 'error', message: decodeURIComponent(error) })
+  }, [searchParams])
 
   useEffect(() => {
     async function load() {
-      try {
-        const [clientRes, accountsRes] = await Promise.all([
-          fetch(`/api/clients/${clientId}`),
-          fetch(`/api/clients/${clientId}/connections`),
-        ])
-        if (clientRes.ok) {
-          const clientData = await clientRes.json()
-          setClient(clientData)
-        }
-        if (accountsRes.ok) {
-          const accountsData = await accountsRes.json()
-          const connected = accountsData.accounts || []
-          setAccounts(connected)
-          // Pre-fill tokens for connected accounts (mask the token)
-          const newTokens = { ...tokens }
-          connected.forEach((a: any) => {
-            if (newTokens[a.platform]) {
-              newTokens[a.platform] = {
-                access_token: a.access_token ? '••••••••' : '',
-                platform_user_id: a.platform_user_id || '',
-              }
-            }
-          })
-          setTokens(newTokens)
-        }
-      } catch {
-        setError('Failed to load')
-      } finally {
-        setLoading(false)
+      const [accRes, clientRes] = await Promise.all([
+        fetch(`/api/connections?client_id=${clientId}`),
+        fetch(`/api/clients/${clientId}`),
+      ])
+      if (accRes.ok) {
+        const data = await accRes.json()
+        setAccounts(data.accounts || [])
       }
+      if (clientRes.ok) {
+        const data = await clientRes.json()
+        setClientName(data.client?.name || '')
+      }
+      setLoading(false)
     }
     load()
   }, [clientId])
 
-  async function saveConnection(platform: string) {
-    const t = tokens[platform]
-    if (!t.access_token || t.access_token === '••••••••') {
-      setError('Please enter a valid access token')
-      return
-    }
-
-    setSaving(platform)
-    setError('')
-    setSuccess('')
-
-    try {
-      const res = await fetch(`/api/clients/${clientId}/connections`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          platform,
-          access_token: t.access_token,
-          platform_user_id: t.platform_user_id,
-        }),
-      })
-      const data = await res.json()
-
-      if (res.ok) {
-        setSuccess(`${platform} connected`)
-        setAccounts(prev => {
-          const exists = prev.find(a => a.platform === platform)
-          if (exists) return prev.map(a => a.platform === platform ? { ...a, connected: true, platform_user_id: t.platform_user_id } : a)
-          return [...prev, { platform, access_token: t.access_token, platform_user_id: t.platform_user_id, connected: true }]
-        })
-        setTokens(prev => ({
-          ...prev,
-          [platform]: { ...prev[platform], access_token: '••••••••' },
-        }))
-      } else {
-        setError(data.error || 'Failed to save connection')
-      }
-    } catch {
-      setError('Failed to save connection')
-    } finally {
-      setSaving(null)
-    }
-  }
-
   async function disconnect(platform: string) {
-    setSaving(platform)
-    setError('')
-    setSuccess('')
-
-    try {
-      const res = await fetch(`/api/clients/${clientId}/connections?platform=${platform}`, {
-        method: 'DELETE',
-      })
-      if (res.ok) {
-        setAccounts(prev => prev.filter(a => a.platform !== platform))
-        setTokens(prev => ({
-          ...prev,
-          [platform]: { access_token: '', platform_user_id: '' },
-        }))
-        setSuccess(`${platform} disconnected`)
-      }
-    } catch {
-      setError('Failed to disconnect')
-    } finally {
-      setSaving(null)
+    if (!confirm(`Disconnect ${PLATFORM_INFO[platform]?.label || platform}? You can reconnect at any time.`)) return
+    setDisconnecting(platform)
+    const res = await fetch(`/api/connections?client_id=${clientId}&platform=${platform}`, { method: 'DELETE' })
+    if (res.ok) {
+      setAccounts(prev => prev.filter(a => a.platform !== platform))
+      setBanner({ type: 'success', message: `${PLATFORM_INFO[platform]?.label || platform} disconnected.` })
+    } else {
+      setBanner({ type: 'error', message: 'Disconnect failed. Try again.' })
     }
+    setDisconnecting(null)
   }
 
-  const isConnected = (platform: string) => accounts.some(a => a.platform === platform)
-
-  const input: React.CSSProperties = {
-    width: '100%', padding: '10px 12px', background: '#111',
-    border: '1px solid #2a2a2a', borderRadius: '8px', color: '#f0ede6',
-    fontSize: '13px', boxSizing: 'border-box', outline: 'none',
-    fontFamily: 'monospace',
+  const card: React.CSSProperties = {
+    background: '#141414',
+    border: '1px solid #1e1e1e',
+    borderRadius: '12px',
+    padding: '24px',
   }
 
-  if (loading) return (
-    <div style={{ minHeight: '100vh', background: '#0f0f0f', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <span style={{ color: '#444' }}>Loading...</span>
-    </div>
-  )
+  const PLATFORMS = ['instagram', 'linkedin', 'tiktok']
 
   return (
     <div style={{ minHeight: '100vh', background: '#0f0f0f', color: '#f0ede6', fontFamily: 'system-ui, sans-serif' }}>
-      {/* Nav */}
+
       <div style={{ borderBottom: '1px solid #1e1e1e', padding: '16px 32px', display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <a href={`/clients/${clientId}`} style={{ color: '#444', fontSize: '13px', textDecoration: 'none' }}>
-          ← {client?.name || 'Client'}
-        </a>
+        <Link href={`/clients/${clientId}`} style={{ fontSize: '13px', color: '#555', textDecoration: 'none' }}>
+          {'←'} {clientName || 'Client'}
+        </Link>
         <span style={{ color: '#2a2a2a' }}>|</span>
-        <span style={{ fontSize: '13px' }}>Platform connections</span>
+        <span style={{ fontSize: '13px', color: '#888' }}>Social Connections</span>
       </div>
 
-      <div style={{ maxWidth: '700px', margin: '0 auto', padding: '40px 24px' }}>
-        <h1 style={{ fontSize: '20px', fontWeight: '400', marginBottom: '8px' }}>Platform connections</h1>
-        <p style={{ fontSize: '13px', color: '#555', marginBottom: '32px' }}>
-          Connect social media accounts to enable automatic publishing. Paste access tokens from your platform developer tools.
-        </p>
+      <div style={{ maxWidth: '640px', margin: '0 auto', padding: '40px 24px' }}>
 
-        {error && <div style={{ padding: '12px 16px', background: '#1a0a0a', border: '1px solid #e87461', borderRadius: '8px', color: '#e87461', fontSize: '13px', marginBottom: '20px' }}>{error}</div>}
-        {success && <div style={{ padding: '12px 16px', background: '#0a1a0f', border: '1px solid #8DB4A0', borderRadius: '8px', color: '#8DB4A0', fontSize: '13px', marginBottom: '20px' }}>{success}</div>}
+        {banner && (
+          <div style={{
+            marginBottom: '24px', padding: '12px 16px', borderRadius: '8px', fontSize: '13px',
+            background: banner.type === 'success' ? '#0a1a0a' : '#1a0a0a',
+            border: `1px solid ${banner.type === 'success' ? '#3a5a3a' : '#5a2a2a'}`,
+            color: banner.type === 'success' ? '#8DB4A0' : '#e87461',
+            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+          }}>
+            {banner.message}
+            <button onClick={() => setBanner(null)} style={{ background: 'transparent', border: 'none', color: 'inherit', cursor: 'pointer', fontSize: '16px', lineHeight: '1' }}>x</button>
+          </div>
+        )}
 
-        {PLATFORMS.map(({ key, label, note }) => {
-          const connected = isConnected(key)
-          const color = PLATFORM_COLORS[key] || '#666'
+        <div style={{ marginBottom: '32px' }}>
+          <div style={{ fontSize: '18px', fontWeight: 300, marginBottom: '6px' }}>Social accounts</div>
+          <p style={{ fontSize: '13px', color: '#555', margin: 0 }}>
+            Connect social accounts to enable publishing directly from the portal.
+            Tokens are long-lived (60 days) and auto-renew on reconnection.
+          </p>
+        </div>
 
-          return (
-            <div key={key} style={{
-              background: '#141414', border: '1px solid #1e1e1e', borderRadius: '12px',
-              padding: '24px', marginBottom: '16px',
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: connected ? '#8DB4A0' : '#3a3a3a' }} />
-                  <span style={{ fontSize: '15px', fontWeight: '500', color }}>{label}</span>
+        {loading ? (
+          <div style={{ fontSize: '13px', color: '#444' }}>Loading...</div>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            {PLATFORMS.map(platform => {
+              const info = PLATFORM_INFO[platform]
+              const account = accounts.find(a => a.platform === platform)
+              const isConnected = !!account
+              const expiresAt = account?.token_expires_at ? new Date(account.token_expires_at) : null
+              const isExpired = expiresAt ? expiresAt < new Date() : false
+              const daysLeft = expiresAt ? Math.ceil((expiresAt.getTime() - Date.now()) / 86400000) : null
+
+              return (
+                <div key={platform} style={{ ...card, display: 'flex', alignItems: 'center', gap: '16px' }}>
+                  <div style={{
+                    width: '40px', height: '40px', borderRadius: '10px', flexShrink: 0,
+                    background: `${info.color}18`, border: `1px solid ${info.color}33`,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontSize: '18px', color: info.color,
+                  }}>
+                    {info.icon}
+                  </div>
+
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontSize: '14px', fontWeight: 500, marginBottom: '3px' }}>{info.label}</div>
+                    {isConnected ? (
+                      <div style={{ fontSize: '12px', color: isExpired ? '#e87461' : daysLeft !== null && daysLeft <= 14 ? '#C4956A' : '#555' }}>
+                        {isExpired
+                          ? 'Token expired - reconnect to resume publishing'
+                          : daysLeft !== null && daysLeft <= 14
+                          ? `Expires in ${daysLeft} day${daysLeft !== 1 ? 's' : ''} - reconnect soon`
+                          : `Connected - account ${account.platform_user_id}`}
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: '12px', color: '#444' }}>Not connected</div>
+                    )}
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '8px', flexShrink: 0 }}>
+                    {isConnected && (
+                      <button
+                        onClick={() => disconnect(platform)}
+                        disabled={disconnecting === platform}
+                        style={{
+                          padding: '7px 14px', background: 'transparent', border: '1px solid #3a2a2a',
+                          borderRadius: '6px', color: '#884444', fontSize: '12px', cursor: 'pointer',
+                        }}
+                      >
+                        {disconnecting === platform ? 'Removing...' : 'Disconnect'}
+                      </button>
+                    )}
+                    {platform === 'instagram' ? (
+                      <a
+                        href={`/api/auth/instagram?client_id=${clientId}`}
+                        style={{
+                          padding: '7px 14px', borderRadius: '6px', fontSize: '12px', textDecoration: 'none',
+                          background: isConnected ? 'transparent' : '#1a2a1a',
+                          border: isConnected ? '1px solid #2a2a2a' : '1px solid #3a5a3a',
+                          color: isConnected ? '#666' : '#8DB4A0',
+                          display: 'inline-block',
+                        }}
+                      >
+                        {isConnected ? (isExpired ? 'Reconnect' : 'Refresh token') : 'Connect'}
+                      </a>
+                    ) : (
+                      <span style={{
+                        padding: '7px 14px', borderRadius: '6px', fontSize: '12px',
+                        border: '1px solid #2a2a2a', color: '#333',
+                      }}>
+                        Coming soon
+                      </span>
+                    )}
+                  </div>
                 </div>
-                {connected && (
-                  <span style={{ fontSize: '11px', color: '#8DB4A0', letterSpacing: '1px', textTransform: 'uppercase' }}>Connected</span>
-                )}
-              </div>
+              )
+            })}
+          </div>
+        )}
 
-              <p style={{ fontSize: '12px', color: '#555', marginBottom: '16px', lineHeight: '1.5' }}>{note}</p>
-
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                <div>
-                  <label style={{ fontSize: '11px', color: '#555', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '4px', display: 'block' }}>Access Token</label>
-                  <input
-                    type="password"
-                    value={tokens[key]?.access_token || ''}
-                    onChange={e => setTokens(prev => ({ ...prev, [key]: { ...prev[key], access_token: e.target.value } }))}
-                    onFocus={e => { if (e.target.value === '••••••••') setTokens(prev => ({ ...prev, [key]: { ...prev[key], access_token: '' } })) }}
-                    placeholder="Paste access token..."
-                    style={input}
-                  />
-                </div>
-                <div>
-                  <label style={{ fontSize: '11px', color: '#555', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '4px', display: 'block' }}>
-                    {key === 'linkedin' ? 'Person or Org URN' : 'Platform User ID'}
-                  </label>
-                  <input
-                    value={tokens[key]?.platform_user_id || ''}
-                    onChange={e => setTokens(prev => ({ ...prev, [key]: { ...prev[key], platform_user_id: e.target.value } }))}
-                    placeholder={key === 'linkedin' ? 'urn:li:organization:12345' : 'User ID'}
-                    style={input}
-                  />
-                </div>
-
-                <div style={{ display: 'flex', gap: '10px', marginTop: '8px' }}>
-                  <button
-                    onClick={() => saveConnection(key)}
-                    disabled={saving === key}
-                    style={{
-                      padding: '8px 20px', borderRadius: '6px', fontSize: '13px', cursor: 'pointer',
-                      border: 'none', background: color, color: '#0f0f0f', fontWeight: '500',
-                      opacity: saving === key ? 0.5 : 1,
-                    }}
-                  >
-                    {saving === key ? 'Saving...' : connected ? 'Update' : 'Connect'}
-                  </button>
-                  {connected && (
-                    <button
-                      onClick={() => disconnect(key)}
-                      disabled={saving === key}
-                      style={{
-                        padding: '8px 20px', borderRadius: '6px', fontSize: '13px', cursor: 'pointer',
-                        border: '1px solid #2a2a2a', background: 'transparent', color: '#e87461',
-                      }}
-                    >
-                      Disconnect
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          )
-        })}
+        <div style={{ marginTop: '32px', padding: '16px', background: '#0a0a0a', border: '1px solid #1a1a1a', borderRadius: '8px' }}>
+          <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#444', textTransform: 'uppercase' as const, marginBottom: '8px' }}>Requirements</div>
+          <ul style={{ fontSize: '12px', color: '#555', margin: 0, padding: '0 0 0 16px', lineHeight: '1.8' }}>
+            <li>Instagram must be a Professional account (Business or Creator)</li>
+            <li>Your account must be added as a Tester in the Meta App (while app is in development mode)</li>
+            <li>Uses Instagram Login API — no Facebook Page required</li>
+          </ul>
+        </div>
       </div>
     </div>
   )

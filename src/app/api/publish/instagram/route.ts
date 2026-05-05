@@ -94,18 +94,24 @@ export async function POST(req: NextRequest) {
     }
 
     const containerRes = await fetch(
-      `https://graph.facebook.com/v19.0/${igUserId}/media?${containerParams}`,
+      `https://graph.instagram.com/v21.0/${igUserId}/media?${containerParams}`,
       { method: 'POST' }
     )
     const container = await containerRes.json()
 
     if (container.error) {
-      return NextResponse.json({ error: container.error.message }, { status: 400 })
+      const igErr = container.error
+      const hint =
+        igErr.code === 190 ? ' — Token expired or invalid. Reconnect in the connections page.' :
+        igErr.code === 100 ? ' — Invalid parameter (image URL may not be publicly accessible).' :
+        igErr.code === 9007 ? ' — Account is not a Professional account (Business or Creator required).' :
+        ''
+      return NextResponse.json({ error: `Instagram error ${igErr.code}: ${igErr.message}${hint}` }, { status: 400 })
     }
 
     // Step 2 — Publish container
     const publishRes = await fetch(
-      `https://graph.facebook.com/v19.0/${igUserId}/media_publish`,
+      `https://graph.instagram.com/v21.0/${igUserId}/media_publish`,
       {
         method: 'POST',
         body: new URLSearchParams({
@@ -117,7 +123,8 @@ export async function POST(req: NextRequest) {
     const published = await publishRes.json()
 
     if (published.error) {
-      return NextResponse.json({ error: published.error.message }, { status: 400 })
+      const igErr = published.error
+      return NextResponse.json({ error: `Instagram publish error ${igErr.code}: ${igErr.message}` }, { status: 400 })
     }
 
     // Update content item status
@@ -127,6 +134,7 @@ export async function POST(req: NextRequest) {
         status: 'published',
         published_at: new Date().toISOString(),
         updated_at: new Date().toISOString(),
+        platform_post_id: String(published.id),
       })
       .eq('id', item_id)
 
