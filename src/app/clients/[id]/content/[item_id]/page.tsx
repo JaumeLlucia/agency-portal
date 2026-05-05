@@ -80,6 +80,7 @@ export default function ContentDetailPage() {
   const [assemblingVideo, setAssemblingVideo] = useState(false)
   const [clipQuality,     setClipQuality]     = useState<'fast' | 'pro'>('fast')
 
+
   useEffect(() => {
     async function load() {
       try {
@@ -615,6 +616,12 @@ export default function ContentDetailPage() {
               </button>
             </>
           )}
+          {(item.status === 'in_review' || item.status === 'revision_requested') && (
+            <button onClick={() => regenerate(true)} disabled={saving || !revisionNotes.trim()} style={{ padding: '8px 16px', background: '#1a1410', border: '1px solid #8DB4A044', borderRadius: '8px', color: '#8DB4A0', fontSize: '12px', cursor: 'pointer', opacity: !revisionNotes.trim() ? 0.5 : 1 }}
+              title={!revisionNotes.trim() ? 'Add revision notes below to regenerate' : 'Regenerate content with your feedback'}>
+              🔄 Regenerate with feedback
+            </button>
+          )}
           {item.status === 'client_review' && (
             <span style={{ fontSize: '13px', color: '#8AA8D4' }}>Sent to client ✓</span>
           )}
@@ -633,6 +640,20 @@ export default function ContentDetailPage() {
         <div style={{ maxWidth: '1100px', margin: '20px auto 0', padding: '0 24px' }}>
           <div style={{ background: '#2a1a1a', border: '1px solid #5a2a2a', borderRadius: '8px', padding: '12px 16px', fontSize: '14px', color: '#e87461' }}>
             {error}
+          </div>
+        </div>
+      )}
+
+      {item.status === 'draft' && (
+        <div style={{ maxWidth: '1100px', margin: '20px auto 0', padding: '0 24px' }}>
+          <div style={{ background: '#1a1410', border: '1px solid #8DB4A044', borderRadius: '8px', padding: '16px', fontSize: '14px', color: '#8DB4A0' }}>
+            <div style={{ fontWeight: '500', marginBottom: '8px' }}>This item hasn't been generated yet</div>
+            <p style={{ margin: '0 0 12px 0', fontSize: '13px', color: '#888', lineHeight: '1.6' }}>
+              To generate content (caption, image, hashtags), you need to approve this item from the calendar view. This keeps the topic planning review separate from content generation.
+            </p>
+            <a href={`/clients/${clientId}/calendar`} style={{ display: 'inline-block', padding: '8px 16px', background: '#8DB4A0', border: 'none', borderRadius: '6px', color: '#0f0f0f', fontSize: '13px', fontWeight: '500', textDecoration: 'none', cursor: 'pointer' }}>
+              Go to calendar →
+            </a>
           </div>
         </div>
       )}
