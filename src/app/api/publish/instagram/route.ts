@@ -73,12 +73,107 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    // Step 1 — Create media container
+    // Build caption with hashtags
     const caption = [
       item.caption,
       item.hashtags?.length > 0 ? '\n\n' + item.hashtags.map((h: string) => `#${h.replace(/^#/, '')}`).join(' ') : '',
     ].filter(Boolean).join('')
 
+    // Handle carousels: create individual media containers for each slide, then group them
+    if (item.content_type === 'carousel' && item.metadata?.slides?.length) {
+      const slides = item.metadata.slides
+      const mediaIds: string[] = []
+
+      // Step 1: Create media containers for each slide
+      for (const slide of slides) {
+        if (!slide.image_url) continue
+
+        const slideParams = new URLSearchParams({
+          access_token: accessToken,
+          image_url: slide.image_url,
+        })
+
+        const slideRes = await fetch(
+          `https://graph.instagram.com/v21.0/${igUserId}/media?${slideParams}`,
+          { method: 'POST' }
+        )
+        const slideContainer = await slideRes.json()
+
+        if (slideContainer.error) {
+          console.error(`Carousel slide ${slide.slide_number} failed:`, slideContainer.error)
+          return NextResponse.json(
+            { error: `Carousel slide creation failed: ${slideContainer.error.message}` },
+            { status: 400 }
+          )
+        }
+
+        mediaIds.push(slideContainer.id)
+      }
+
+      if (mediaIds.length === 0) {
+        return NextResponse.json({ error: 'No valid slides to publish' }, { status: 400 })
+      }
+
+      // Step 2: Create carousel container grouping all slides
+      const carouselParams = new URLSearchParams({
+        access_token: accessToken,
+        media_type: 'CAROUSEL',
+        caption: caption.slice(0, 2200),
+      })
+
+      mediaIds.forEach((id, i) => {
+        carouselParams.append('children', id)
+      })
+
+      const carouselRes = await fetch(
+        `https://graph.instagram.com/v21.0/${igUserId}/media?${carouselParams}`,
+        { method: 'POST' }
+      )
+      const carousel = await carouselRes.json()
+
+      if (carousel.error) {
+        const igErr = carousel.error
+        const hint =
+          igErr.code === 190 ? ' — Token expired or invalid.' :
+          igErr.code === 100 ? ' — Invalid parameter.' :
+          igErr.code === 9007 ? ' — Account is not a Professional account (Business or Creator required).' :
+          ''
+        return NextResponse.json({ error: `Instagram carousel error ${igErr.code}: ${igErr.message}${hint}` }, { status: 400 })
+      }
+
+      // Step 3: Publish carousel
+      const publishRes = await fetch(
+        `https://graph.instagram.com/v21.0/${igUserId}/media_publish`,
+        {
+          method: 'POST',
+          body: new URLSearchParams({
+            creation_id: carousel.id,
+            access_token: accessToken,
+          }),
+        }
+      )
+      const published = await publishRes.json()
+
+      if (published.error) {
+        const igErr = published.error
+        return NextResponse.json({ error: `Instagram publish error ${igErr.code}: ${igErr.message}` }, { status: 400 })
+      }
+
+      // Update content item status
+      await supabase
+        .from('content_items')
+        .update({
+          status: 'published',
+          published_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          platform_post_id: String(published.id),
+        })
+        .eq('id', item_id)
+
+      return NextResponse.json({ success: true, instagram_id: published.id, carousel_slides: mediaIds.length })
+    }
+
+    // ── Handle single posts and reels ──────────────────────────────────────
     const containerParams = new URLSearchParams({
       access_token: accessToken,
       caption: caption.slice(0, 2200),
