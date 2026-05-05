@@ -123,8 +123,9 @@ export async function GET(req: NextRequest) {
           platform: 'instagram',
           access_token: longToken,
           platform_user_id: igUserId,
+          ig_user_id: igUserId,
           token_expires_at: tokenExpiresAt,
-          created_at: new Date().toISOString(),
+          connected_at: new Date().toISOString(),
         })
     }
 

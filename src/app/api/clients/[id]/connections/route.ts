@@ -105,7 +105,7 @@ export async function POST(
       platform,
       access_token,
       platform_user_id: platform_user_id || null,
-      created_at: new Date().toISOString(),
+      connected_at: new Date().toISOString(),
     }
     if (platform === 'linkedin' && platform_user_id) {
       if (platform_user_id.includes('organization')) {

@@ -1,4 +1,5 @@
 {
+  "_authenticationNote": "Environment variables do not work on this n8n instance. All API calls use manual header authentication via x-webhook-secret. Placeholder values like 'USE_HEADER_AUTH_CREDENTIAL' are reminders to manually configure the actual header in n8n's HTTP Request nodes. When importing, ensure each HTTP call to our API has the x-webhook-secret header configured with the appropriate credential.",
   "name": "WF-04 — Caption Generation Sub-Workflow",
   "nodes": [
     {

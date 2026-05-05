@@ -81,8 +81,9 @@ export async function POST(req: NextRequest) {
       platform: 'instagram',
       access_token: accessToken,
       platform_user_id: igUserId,
+      ig_user_id: igUserId,
       token_expires_at: tokenExpiresAt,
-      created_at: new Date().toISOString(),
+      connected_at: new Date().toISOString(),
     })
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 })
