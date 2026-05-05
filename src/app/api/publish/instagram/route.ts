@@ -107,6 +107,14 @@ export async function POST(req: NextRequest) {
           )
         }
 
+        if (!slideContainer.id) {
+          console.error(`Carousel slide ${slide.slide_number} returned no ID:`, slideContainer)
+          return NextResponse.json(
+            { error: `Carousel slide creation returned no ID` },
+            { status: 400 }
+          )
+        }
+
         mediaIds.push(slideContainer.id)
       }
 
@@ -115,16 +123,16 @@ export async function POST(req: NextRequest) {
       }
 
       // Step 2: Create carousel container grouping all slides
-      // Build carousel params with proper children format
-      const carouselBody = new URLSearchParams({
-        access_token: accessToken,
-        media_type: 'CAROUSEL',
-        caption: caption.slice(0, 2200),
-      })
+      // Instagram Graph API v21.0 requires carousel media container creation with children as form data
+      // Using FormData instead of URLSearchParams for proper multipart handling of repeated parameters
+      const carouselForm = new FormData()
+      carouselForm.append('access_token', accessToken)
+      carouselForm.append('media_type', 'CAROUSEL')
+      carouselForm.append('caption', caption.slice(0, 2200))
 
-      // Append each media ID as a separate children parameter
+      // Append each media ID as a separate children parameter (form data handles repetition correctly)
       mediaIds.forEach(id => {
-        carouselBody.append('children', id)
+        carouselForm.append('children', id)
       })
 
       console.log(`Creating carousel with ${mediaIds.length} slides: ${mediaIds.join(', ')}`)
@@ -133,12 +141,12 @@ export async function POST(req: NextRequest) {
         `https://graph.instagram.com/v21.0/${igUserId}/media`,
         {
           method: 'POST',
-          body: carouselBody,
+          body: carouselForm,
         }
       )
       const carousel = await carouselRes.json()
 
-      console.log('Carousel response:', JSON.stringify(carousel).slice(0, 200))
+      console.log('Carousel response:', JSON.stringify(carousel).slice(0, 300))
 
       if (carousel.error) {
         // Fallback: If carousel fails, post first slide instead

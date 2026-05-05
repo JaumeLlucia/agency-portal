@@ -530,6 +530,41 @@ export function buildBrandedImagePrompt(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// BRANDED VIDEO PROMPT BUILDER
+// For video and motion graphics — applies brand visual identity to motion/animation
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function buildBrandedVideoPrompt(
+  basePrompt: string,
+  brand: Record<string, any>
+): string {
+  const parts: string[] = [basePrompt.trim()]
+
+  // Apply visual mood board to video motion
+  const moodBoard = buildVisualMoodBoard(brand)
+  if (moodBoard && !basePrompt.toLowerCase().includes('lighting')) {
+    parts.push(`Visual continuity: ${moodBoard}`)
+  }
+
+  // Color story
+  const colorNote = hexToPhotographicToning(brand.primary_color)
+  if (colorNote && !basePrompt.toLowerCase().includes('color') && !basePrompt.toLowerCase().includes('tone')) {
+    parts.push(`Color grade: ${colorNote}`)
+  }
+
+  // Industry-specific conventions
+  const industryRef = inferIndustryPhotographyConventions(
+    brand.target_audience, brand.tagline, brand.mission
+  )
+  if (industryRef && !basePrompt.toLowerCase().includes('photography')) {
+    parts.push(`Motion conventions: ${industryRef}`)
+  }
+
+  parts.push('authentic brand aesthetic, smooth natural motion, professional cinematography, no text overlays')
+  return parts.filter(Boolean).join('. ')
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // NEGATIVE PROMPT BUILDER
 // Tells fal.ai what to avoid — kills the generic AI look
 // ─────────────────────────────────────────────────────────────────────────────

@@ -23,6 +23,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import { fal } from '@fal-ai/client'
+import { buildBrandedVideoPrompt } from '@/lib/brand-prompt'
 
 // Give this route enough room on Vercel for parallel queue submissions.
 // fal.queue.submit() is fast (~1-3s each) but the total budget needs to
@@ -65,15 +66,6 @@ async function getSupabase() {
   )
 }
 
-// Build a motion prompt for image-to-video from brand context
-function buildMotionPrompt(direction: string, visualStyle: string): string {
-  const base = direction
-    ? `Bring this scene to life: ${direction.slice(0, 200)}.`
-    : 'Animate this scene with subtle natural movement.'
-  const style = visualStyle ? ` Visual style: ${visualStyle}.` : ''
-  return `${base}${style} Slow cinematic camera movement, warm natural light, authentic atmosphere. No text overlays. Social media quality.`
-}
-
 export async function POST(req: NextRequest) {
   const body      = await req.json()
   const client_id = String(body.client_id || '').trim().slice(0, 36)
@@ -90,6 +82,13 @@ export async function POST(req: NextRequest) {
 
   const supabase = await getSupabase()
 
+  // Fetch brand profile for visual consistency across all shots/videos
+  const { data: brand } = await supabase
+    .from('brand_profiles')
+    .select('*')
+    .eq('client_id', client_id)
+    .single()
+
   // ── Mode 1: Multi-shot text-to-video ─────────────────────────────────────
   if (shots && shots.length > 0) {
     const model = KLING_TEXT_TO_VIDEO[quality]
@@ -98,18 +97,24 @@ export async function POST(req: NextRequest) {
     // budget and were the original cause of "stuck when generating clips".
     // Kling text-to-video expects duration as a string ("5", "10", ...) and
     // aspect_ratio as "16:9" / "9:16" / "1:1".
+    // Enhance each shot's visual_prompt with brand context for visual consistency.
     const submissions = await Promise.allSettled(
-      shots.map(shot =>
-        fal.queue.submit(model as any, {
+      shots.map(shot => {
+        // Apply brand visual identity to each shot so all clips look cohesive
+        const enrichedPrompt = brand
+          ? buildBrandedVideoPrompt(shot.visual_prompt, brand)
+          : shot.visual_prompt
+
+        return fal.queue.submit(model as any, {
           input: {
-            prompt:         shot.visual_prompt,
+            prompt:         enrichedPrompt,
             duration:       String(Math.min(Math.max(shot.duration_seconds || 5, 3), 10)),
             aspect_ratio:   '9:16',
-            negative_prompt: 'blur, distort, low quality, watermark, text overlay',
+            negative_prompt: 'blur, distort, low quality, watermark, text overlay, generic stock footage',
             cfg_scale:      0.5,
           },
         }) as Promise<{ request_id: string }>
-      )
+      })
     )
 
     const clip_queue: Array<{ request_id: string; order: number; model: string; duration_seconds: number }> = []
@@ -189,13 +194,12 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  const { data: brand } = await supabase
-    .from('brand_profiles')
-    .select('visual_style')
-    .eq('client_id', client_id)
-    .single()
+  // Build motion prompt with full brand context for visual consistency
+  const baseMotionPrompt = motion_prompt || item.direction || 'Animate this scene with subtle natural movement.'
+  const prompt = brand
+    ? buildBrandedVideoPrompt(baseMotionPrompt, brand)
+    : `${baseMotionPrompt} Slow cinematic camera movement, warm natural light, authentic atmosphere. No text overlays. Social media quality.`
 
-  const prompt      = motion_prompt || buildMotionPrompt(item.direction || '', brand?.visual_style || '')
   const aspectRatio = item.platform === 'linkedin' ? '16:9' : '9:16'
   const model       = KLING_IMAGE_TO_VIDEO[quality]
 
