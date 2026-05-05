@@ -249,7 +249,7 @@ export async function POST(req: NextRequest) {
       let image_model: string | null = null
       if (item.content_type !== 'carousel' && image_prompt) {
         image_url = await generateAndStoreImage(image_prompt, brand, item, supabase)
-        if (image_url) image_model = 'fal-ai/flux/dev'
+        if (image_url) image_model = FAL_MODEL
       }
 
       // Write generated content back to the existing content_item
