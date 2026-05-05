@@ -110,32 +110,41 @@ export async function POST(req: NextRequest) {
         mediaIds.push(slideContainer.id)
       }
 
-      if (mediaIds.length === 0) {
-        return NextResponse.json({ error: 'No valid slides to publish' }, { status: 400 })
+      if (mediaIds.length < 2) {
+        return NextResponse.json({ error: 'Carousel requires at least 2 slides' }, { status: 400 })
       }
 
       // Step 2: Create carousel container grouping all slides
-      const carouselParams = new URLSearchParams({
+      // Build carousel params with proper children format
+      const carouselBody = new URLSearchParams({
         access_token: accessToken,
         media_type: 'CAROUSEL',
         caption: caption.slice(0, 2200),
       })
 
-      mediaIds.forEach((id, i) => {
-        carouselParams.append('children', id)
+      // Append each media ID as a separate children parameter
+      mediaIds.forEach(id => {
+        carouselBody.append('children', id)
       })
 
+      console.log(`Creating carousel with ${mediaIds.length} slides: ${mediaIds.join(', ')}`)
+
       const carouselRes = await fetch(
-        `https://graph.instagram.com/v21.0/${igUserId}/media?${carouselParams}`,
-        { method: 'POST' }
+        `https://graph.instagram.com/v21.0/${igUserId}/media`,
+        {
+          method: 'POST',
+          body: carouselBody,
+        }
       )
       const carousel = await carouselRes.json()
+
+      console.log('Carousel response:', JSON.stringify(carousel).slice(0, 200))
 
       if (carousel.error) {
         const igErr = carousel.error
         const hint =
           igErr.code === 190 ? ' — Token expired or invalid.' :
-          igErr.code === 100 ? ' — Invalid parameter.' :
+          igErr.code === 100 ? ' — Invalid parameter (carousel might need at least 2 unique slides).' :
           igErr.code === 9007 ? ' — Account is not a Professional account (Business or Creator required).' :
           ''
         return NextResponse.json({ error: `Instagram carousel error ${igErr.code}: ${igErr.message}${hint}` }, { status: 400 })
