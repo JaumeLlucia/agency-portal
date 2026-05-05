@@ -166,7 +166,10 @@ async function generateAndStoreImage(
     })
 
     const falUrl = result?.images?.[0]?.url
-    if (!falUrl) return null
+    if (!falUrl) {
+      console.error(`process-queue: fal.ai returned no image for item ${item.id}. Result:`, JSON.stringify(result))
+      return null
+    }
 
     // Persist to Supabase Storage so the URL doesn't expire
     try {
@@ -180,10 +183,13 @@ async function generateAndStoreImage(
         const { data: publicUrl } = supabase.storage.from('content-images').getPublicUrl(filename)
         return publicUrl.publicUrl
       }
-    } catch { /* keep fal.ai URL */ }
+    } catch (err: any) {
+      console.error(`process-queue: failed to upload image for item ${item.id}:`, err.message)
+    }
 
     return falUrl
-  } catch {
+  } catch (err: any) {
+    console.error(`process-queue: image generation failed for item ${item.id}:`, err.message)
     return null
   }
 }
