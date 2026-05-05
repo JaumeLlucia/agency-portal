@@ -126,7 +126,7 @@ export async function POST(req: NextRequest) {
       )
 
       try {
-        const falResult: any = await fal.run('fal-ai/flux/dev' as any, {
+        const falResult: any = await fal.run('fal-ai/flux-pro' as any, {
           input: {
             prompt: imagePrompt,
             negative_prompt: negativePrompt,
