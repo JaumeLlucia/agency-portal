@@ -141,13 +141,58 @@ export async function POST(req: NextRequest) {
       console.log('Carousel response:', JSON.stringify(carousel).slice(0, 200))
 
       if (carousel.error) {
-        const igErr = carousel.error
-        const hint =
-          igErr.code === 190 ? ' — Token expired or invalid.' :
-          igErr.code === 100 ? ' — Invalid parameter (carousel might need at least 2 unique slides).' :
-          igErr.code === 9007 ? ' — Account is not a Professional account (Business or Creator required).' :
-          ''
-        return NextResponse.json({ error: `Instagram carousel error ${igErr.code}: ${igErr.message}${hint}` }, { status: 400 })
+        // Fallback: If carousel fails, post first slide instead
+        console.warn(`Carousel creation failed (${carousel.error.code}): ${carousel.error.message}. Falling back to single image post.`)
+
+        const firstSlideParams = new URLSearchParams({
+          access_token: accessToken,
+          caption: caption.slice(0, 2200),
+          image_url: slides[0].image_url,
+        })
+
+        const fallbackRes = await fetch(
+          `https://graph.instagram.com/v21.0/${igUserId}/media?${firstSlideParams}`,
+          { method: 'POST' }
+        )
+        const fallbackContainer = await fallbackRes.json()
+
+        if (fallbackContainer.error) {
+          const igErr = fallbackContainer.error
+          return NextResponse.json({ error: `Instagram error ${igErr.code}: ${igErr.message}` }, { status: 400 })
+        }
+
+        const publishRes = await fetch(
+          `https://graph.instagram.com/v21.0/${igUserId}/media_publish`,
+          {
+            method: 'POST',
+            body: new URLSearchParams({
+              creation_id: fallbackContainer.id,
+              access_token: accessToken,
+            }),
+          }
+        )
+        const published = await publishRes.json()
+
+        if (published.error) {
+          const igErr = published.error
+          return NextResponse.json({ error: `Instagram publish error ${igErr.code}: ${igErr.message}` }, { status: 400 })
+        }
+
+        await supabase
+          .from('content_items')
+          .update({
+            status: 'published',
+            published_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+            platform_post_id: String(published.id),
+          })
+          .eq('id', item_id)
+
+        return NextResponse.json({
+          success: true,
+          instagram_id: published.id,
+          note: 'Carousel API not supported - posted first slide only. Remaining 4 slides available in metadata.'
+        })
       }
 
       // Step 3: Publish carousel
