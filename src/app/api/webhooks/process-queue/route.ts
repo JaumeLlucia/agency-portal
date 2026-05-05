@@ -44,6 +44,8 @@ const ASPECT_RATIOS: Record<string, string> = {
   default: 'square_hd',
 }
 
+const FAL_MODEL = 'fal-ai/flux/schnell' // Fast, efficient Flux model for batch generation
+
 function verifyWebhookSecret(req: NextRequest): boolean {
   const secret = process.env.WEBHOOK_SECRET
   if (!secret) return process.env.NODE_ENV === 'development'
@@ -153,15 +155,13 @@ async function generateAndStoreImage(
     const ratioKey = `${item.platform}_${item.content_type}`
     const imageSize = ASPECT_RATIOS[ratioKey] || ASPECT_RATIOS.default
 
-    const result: any = await fal.run('fal-ai/flux/dev' as any, {
+    const result: any = await fal.run(FAL_MODEL as any, {
       input: {
         prompt: enrichedPrompt,
         negative_prompt: negativePrompt,
         image_size: imageSize,
         num_images: 1,
         enable_safety_checker: true,
-        guidance_scale: 3.5,
-        num_inference_steps: 25,
       },
     })
 
