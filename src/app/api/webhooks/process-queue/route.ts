@@ -165,7 +165,8 @@ async function generateAndStoreImage(
       },
     })
 
-    const falUrl = result?.images?.[0]?.url
+    // Try both response formats from fal.ai SDK
+    const falUrl = result?.data?.images?.[0]?.url ?? result?.images?.[0]?.url
     if (!falUrl) {
       console.error(`process-queue: fal.ai returned no image for item ${item.id}. Result:`, JSON.stringify(result))
       return null
