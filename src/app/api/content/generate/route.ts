@@ -114,11 +114,6 @@ function extractJSON(text: string): any {
   throw new Error('No valid JSON found in response')
 }
 
-function isTransientError(err: any): boolean {
-  const status = err.status || err.response?.status
-  return [429, 500, 502, 503, 504, 529].includes(status)
-}
-
 /**
  * Fetches an image URL and returns it as a base64 block for Claude's vision API.
  * Returns null on any failure (non-fatal — generation continues without the image).
@@ -142,10 +137,9 @@ async function callClaude(
   systemPrompt: string,
   userPrompt: string,
   maxTokens = 1500,
-  imageUrls: string[] = [],
-  maxRetries = 3
+  imageUrls: string[] = []
 ) {
-  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
+  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY!, maxRetries: 4 })
 
   let userContent: Anthropic.MessageParam['content']
 
@@ -171,26 +165,14 @@ async function callClaude(
     userContent = userPrompt
   }
 
-  for (let attempt = 0; attempt < maxRetries; attempt++) {
-    try {
-      const response = await client.messages.create({
-        model: 'claude-sonnet-4-6',
-        max_tokens: maxTokens,
-        system: systemPrompt,
-        messages: [{ role: 'user', content: userContent }],
-      })
-      const text = response.content[0].type === 'text' ? response.content[0].text : ''
-      return { text, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens }
-    } catch (err: any) {
-      if (!isTransientError(err) || attempt === maxRetries - 1) {
-        throw err
-      }
-      // Exponential backoff: 1s, 2s, 4s
-      const delay = Math.pow(2, attempt) * 1000
-      await new Promise(resolve => setTimeout(resolve, delay))
-    }
-  }
-  throw new Error('Failed to get response after retries')
+  const response = await client.messages.create({
+    model: 'claude-sonnet-4-6',
+    max_tokens: maxTokens,
+    system: systemPrompt,
+    messages: [{ role: 'user', content: userContent }],
+  })
+  const text = response.content[0].type === 'text' ? response.content[0].text : ''
+  return { text, inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens }
 }
 
 async function callDeepseek(systemPrompt: string, userPrompt: string) {
@@ -320,24 +302,24 @@ export async function POST(req: NextRequest) {
     : 'claude'
   const maxTokens = content_type === 'carousel' ? 3000 : 1500
 
-  let rawText: string = ''
-  let inputTokens: number = 0
-  let outputTokens: number = 0
+  let rawText: string
+  let inputTokens: number
+  let outputTokens: number
 
   try {
-    let result: { text: string; inputTokens: number; outputTokens: number }
     if (useModel === 'deepseek') {
-      result = await callDeepseek(systemPrompt, userPrompt)
+      const result = await callDeepseek(systemPrompt, userPrompt)
+      rawText = result.text
+      inputTokens = result.inputTokens
+      outputTokens = result.outputTokens
     } else {
-      result = await callClaude(systemPrompt, userPrompt, maxTokens, allImageUrls)
+      const result = await callClaude(systemPrompt, userPrompt, maxTokens, allImageUrls)
+      rawText = result.text
+      inputTokens = result.inputTokens
+      outputTokens = result.outputTokens
     }
-    rawText = result.text
-    inputTokens = result.inputTokens
-    outputTokens = result.outputTokens
   } catch (err: any) {
-    const status = err.status || err.response?.status || 500
-    const message = err.error?.message || err.message || 'API call failed'
-    return NextResponse.json({ error: `AI call failed: ${message}` }, { status })
+    return NextResponse.json({ error: `AI call failed: ${err.message}` }, { status: 500 })
   }
 
   let parsed: any
