@@ -192,6 +192,26 @@ export default async function ClientCalendarPage({
     return { success: true }
   }
 
+  async function generateCalendar(brief: string): Promise<{ success: boolean; error?: string; items_created?: number }> {
+    'use server'
+    // Call the generate endpoint internally — server actions run server-side so we use internal URL
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app'
+    const secret = process.env.WEBHOOK_SECRET || ''
+    try {
+      const res = await fetch(`${appUrl}/api/calendars/generate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-webhook-secret': secret },
+        body: JSON.stringify({ client_id: clientId, month: monthKey, brief }),
+      })
+      const data = await res.json()
+      if (!res.ok) return { success: false, error: data.error || 'Generation failed' }
+      revalidatePath(`/clients/${clientId}/calendar`)
+      return { success: true, items_created: data.items_created }
+    } catch (e: any) {
+      return { success: false, error: e.message }
+    }
+  }
+
   return (
     <CalendarShell
       clientId={clientId}
@@ -205,6 +225,7 @@ export default async function ClientCalendarPage({
       onApproveItem={approveItem}
       onDiscardItem={discardItem}
       onRejectCalendar={rejectCalendar}
+      onGenerateCalendar={generateCalendar}
     />
   )
 }

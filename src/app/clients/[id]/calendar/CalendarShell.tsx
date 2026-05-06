@@ -78,11 +78,12 @@ type Props = {
   onApproveItem: (itemId: string) => Promise<{ success: boolean; error?: string; allDone?: boolean }>
   onDiscardItem: (itemId: string, note: string) => Promise<{ success: boolean; error?: string }>
   onRejectCalendar: (feedback: string) => Promise<{ success: boolean; error?: string }>
+  onGenerateCalendar: (brief: string) => Promise<{ success: boolean; error?: string; items_created?: number }>
 }
 
 export default function CalendarShell({
   clientId, client, items, calendar, year, month, monthKey,
-  onActivateAll, onApproveItem, onDiscardItem, onRejectCalendar,
+  onActivateAll, onApproveItem, onDiscardItem, onRejectCalendar, onGenerateCalendar,
 }: Props) {
   const router = useRouter()
 
@@ -108,6 +109,11 @@ export default function CalendarShell({
   const [showRejectForm, setShowRejectForm] = useState(false)
   const [rejectFeedback, setRejectFeedback] = useState('')
   const [rejecting, setRejecting] = useState(false)
+
+  // Generate calendar
+  const [generatingCalendar, setGeneratingCalendar] = useState(false)
+  const [generateError, setGenerateError] = useState<string | null>(null)
+  const [generateBrief, setGenerateBrief] = useState('')
 
   // Calendar grid
   const today = new Date()
@@ -217,6 +223,18 @@ export default function CalendarShell({
     } else {
       setActivateError(result.error || 'Failed to start generation')
       setActivatingAll(false)
+    }
+  }
+
+  async function handleGenerateCalendar() {
+    setGeneratingCalendar(true)
+    setGenerateError(null)
+    const result = await onGenerateCalendar(generateBrief)
+    if (result.success) {
+      setTimeout(() => router.refresh(), 500)
+    } else {
+      setGenerateError(result.error || 'Calendar generation failed')
+      setGeneratingCalendar(false)
     }
   }
 
@@ -734,10 +752,46 @@ export default function CalendarShell({
         )}
 
         {/* ── Empty state ───────────────────────────────────────────────────── */}
-        {items.length === 0 && (
-          <div style={{ marginTop: '32px', textAlign: 'center', padding: '48px', background: '#141414', border: '1px solid #1e1e1e', borderRadius: '12px' }}>
-            <div style={{ fontSize: '14px', color: '#444', marginBottom: '8px' }}>No calendar generated yet for {monthName}</div>
-            <div style={{ fontSize: '12px', color: '#2a2a2a' }}>WF-01 runs on the 1st of each month. Trigger it manually from n8n to generate now.</div>
+        {items.length === 0 && !generatingCalendar && (
+          <div style={{ marginTop: '32px', background: '#141414', border: '1px solid #1e1e1e', borderRadius: '12px', padding: '32px' }}>
+            <div style={{ fontSize: '14px', color: '#555', marginBottom: '6px' }}>No calendar generated yet for {monthName}</div>
+            <div style={{ fontSize: '12px', color: '#333', marginBottom: '24px' }}>Generate a full content plan with Claude — items arrive as drafts for you to review and approve.</div>
+            <div style={{ marginBottom: '16px' }}>
+              <div style={{ fontSize: '11px', letterSpacing: '1.5px', color: '#3a3a3a', marginBottom: '8px' }}>MONTHLY BRIEF (optional)</div>
+              <textarea
+                value={generateBrief}
+                onChange={e => setGenerateBrief(e.target.value)}
+                placeholder="e.g. Focus on summer menu launch, include the terrace opening event on the 15th, less promotional tone this month."
+                style={{
+                  width: '100%', minHeight: '72px', background: '#111',
+                  border: '1px solid #2a2a2a', borderRadius: '8px',
+                  color: '#e0ddd8', fontSize: '13px', padding: '10px 12px',
+                  resize: 'vertical', lineHeight: '1.6', boxSizing: 'border-box',
+                }}
+              />
+            </div>
+            {generateError && (
+              <div style={{ padding: '10px 14px', background: '#2a1414', border: '1px solid #e8746133', borderRadius: '8px', marginBottom: '12px', fontSize: '13px', color: '#e87461' }}>
+                {generateError}
+              </div>
+            )}
+            <button
+              onClick={handleGenerateCalendar}
+              style={{
+                padding: '10px 24px', background: '#f0ede6', color: '#0f0f0f',
+                border: 'none', borderRadius: '8px', fontSize: '13px',
+                fontWeight: '500', cursor: 'pointer',
+              }}
+            >
+              ✦ Generate {monthName} calendar
+            </button>
+          </div>
+        )}
+
+        {generatingCalendar && (
+          <div style={{ marginTop: '32px', padding: '32px', background: '#0f1e16', border: '1px solid #8DB4A033', borderRadius: '12px', textAlign: 'center' }}>
+            <div style={{ fontSize: '13px', color: '#8DB4A0', marginBottom: '6px' }}>Generating content calendar…</div>
+            <div style={{ fontSize: '12px', color: '#555' }}>Claude is planning {monthName} — this takes 20-40 seconds.</div>
           </div>
         )}
 

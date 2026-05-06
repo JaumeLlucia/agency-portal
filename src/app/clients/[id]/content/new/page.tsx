@@ -29,13 +29,13 @@ export default function NewContentPage() {
   const [pillar,      setPillar]      = useState('')
   const [direction,   setDirection]   = useState('')
   const [scheduledAt, setScheduledAt] = useState('')
-  const [quality,     setQuality]     = useState<'schnell' | 'pro'>('schnell')
 
   const [generating,      setGenerating]      = useState(false)
   const [generatingImage, setGeneratingImage] = useState<number | 'main' | null>(null)
   const [result,          setResult]          = useState<any>(null)
   const [itemId,          setItemId]          = useState<string | null>(null)
   const [error,           setError]           = useState('')
+  const [lastImageInfo,   setLastImageInfo]   = useState<{ model: string; mode: string } | null>(null)
 
   // Suggest directions state
   const [suggestions,        setSuggestions]        = useState<string[]>([])
@@ -145,7 +145,7 @@ export default function NewContentPage() {
           total_slides:  result.slides.length || 5,
           platform,
           content_type:  'carousel',
-          quality,
+          client_tier:   client?.tier || 'starter',
         }),
       })
       data = await res.json()
@@ -163,13 +163,14 @@ export default function NewContentPage() {
           prompt,
           platform,
           content_type: contentType,
-          quality,
+          client_tier:  client?.tier || 'starter',
         }),
       })
       data = await res.json()
     }
 
     if (res.ok && data.image_url) {
+      if (data.model_used) setLastImageInfo({ model: data.model_used, mode: data.mode_used || '' })
       if (slideIndex !== undefined) {
         setResult((prev: any) => {
           const slides = [...(prev.slides || [])]
@@ -451,22 +452,6 @@ export default function NewContentPage() {
             </div>
           )}
 
-          {/* Image quality — only for non-video types */}
-          {!isVideoType && (
-            <div style={{ marginBottom: '32px' }}>
-              <span style={label}>Image quality</span>
-              <div style={{ display: 'flex', gap: '8px' }}>
-                {(['schnell', 'pro'] as const).map(q => (
-                  <button key={q} onClick={() => setQuality(q)} style={quality === q ? chipActive : chipBase}>
-                    {q === 'schnell' ? 'Fast (Flux Schnell)' : 'Pro (Flux Pro)'}
-                  </button>
-                ))}
-              </div>
-              <p style={{ fontSize: '12px', color: '#444', marginTop: '8px' }}>
-                {quality === 'pro' ? '~€0.05 per image — higher quality' : '~€0.003 per image — great for testing'}
-              </p>
-            </div>
-          )}
 
           {/* VIDEO REDIRECT CARD */}
           {isVideoType ? (
@@ -523,7 +508,21 @@ export default function NewContentPage() {
         {/* Right — Result */}
         {result && (
           <div>
-            <h2 style={{ fontSize: '16px', fontWeight: '400', marginBottom: '24px', color: '#888' }}>Result</h2>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
+            <h2 style={{ fontSize: '16px', fontWeight: '400', margin: 0, color: '#888' }}>Result</h2>
+            <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+              {result.model_used && (
+                <span style={{ fontSize: '10px', color: '#555', padding: '2px 8px', border: '1px solid #1e1e1e', borderRadius: '4px' }}>
+                  ✦ {result.model_used.replace('claude-', '').replace('-4-', ' ')}
+                </span>
+              )}
+              {lastImageInfo && (
+                <span style={{ fontSize: '10px', color: '#555', padding: '2px 8px', border: '1px solid #1e1e1e', borderRadius: '4px' }}>
+                  img: {lastImageInfo.model.split('/').pop()} · {lastImageInfo.mode}
+                </span>
+              )}
+            </div>
+          </div>
 
             {/* Carousel slides */}
             {result.slides && result.slides.length > 0 ? (
