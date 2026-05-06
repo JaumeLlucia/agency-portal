@@ -84,9 +84,16 @@ export async function POST(req: NextRequest) {
       const slides = item.metadata.slides
       const mediaIds: string[] = []
 
+      console.log(`Processing carousel with ${slides.length} slides`)
+
       // Step 1: Create media containers for each slide
       for (const slide of slides) {
-        if (!slide.image_url) continue
+        if (!slide.image_url) {
+          console.warn(`Slide ${slide.slide_number} missing image_url, skipping`)
+          continue
+        }
+
+        console.log(`Creating media container for slide ${slide.slide_number}: ${slide.image_url.slice(0, 80)}...`)
 
         const slideParams = new URLSearchParams({
           access_token: accessToken,
@@ -98,6 +105,8 @@ export async function POST(req: NextRequest) {
           { method: 'POST' }
         )
         const slideContainer = await slideRes.json()
+
+        console.log(`Slide ${slide.slide_number} response:`, JSON.stringify(slideContainer, null, 2).slice(0, 300))
 
         if (slideContainer.error) {
           console.error(`Carousel slide ${slide.slide_number} failed:`, slideContainer.error)
@@ -116,6 +125,7 @@ export async function POST(req: NextRequest) {
         }
 
         mediaIds.push(slideContainer.id)
+        console.log(`Slide ${slide.slide_number} container created: ${slideContainer.id}`)
       }
 
       if (mediaIds.length < 2) {
@@ -136,6 +146,12 @@ export async function POST(req: NextRequest) {
       })
 
       console.log(`Creating carousel with ${mediaIds.length} slides: ${mediaIds.join(', ')}`)
+      console.log('FormData contents:', {
+        media_type: 'CAROUSEL',
+        caption_length: caption.slice(0, 2200).length,
+        children_count: mediaIds.length,
+        children: mediaIds
+      })
 
       const carouselRes = await fetch(
         `https://graph.instagram.com/v21.0/${igUserId}/media`,
@@ -146,11 +162,13 @@ export async function POST(req: NextRequest) {
       )
       const carousel = await carouselRes.json()
 
-      console.log('Carousel response:', JSON.stringify(carousel).slice(0, 300))
+      console.log('Carousel API response status:', carouselRes.status)
+      console.log('Carousel response:', JSON.stringify(carousel, null, 2).slice(0, 500))
 
       if (carousel.error) {
         // Fallback: If carousel fails, post first slide instead
-        console.warn(`Carousel creation failed (${carousel.error.code}): ${carousel.error.message}. Falling back to single image post.`)
+        console.warn(`Carousel creation failed (error code ${carousel.error.code}): ${carousel.error.message}. Falling back to single image post.`)
+        console.warn('Full error:', JSON.stringify(carousel.error, null, 2))
 
         const firstSlideParams = new URLSearchParams({
           access_token: accessToken,
@@ -204,6 +222,9 @@ export async function POST(req: NextRequest) {
       }
 
       // Step 3: Publish carousel
+      console.log('Carousel created successfully. Publishing...')
+      console.log(`Carousel ID: ${carousel.id}`)
+
       const publishRes = await fetch(
         `https://graph.instagram.com/v21.0/${igUserId}/media_publish`,
         {
@@ -216,8 +237,12 @@ export async function POST(req: NextRequest) {
       )
       const published = await publishRes.json()
 
+      console.log('Publish response status:', publishRes.status)
+      console.log('Publish response:', JSON.stringify(published, null, 2).slice(0, 300))
+
       if (published.error) {
         const igErr = published.error
+        console.error(`Publish failed: code ${igErr.code}, message: ${igErr.message}`)
         return NextResponse.json({ error: `Instagram publish error ${igErr.code}: ${igErr.message}` }, { status: 400 })
       }
 
@@ -232,6 +257,7 @@ export async function POST(req: NextRequest) {
         })
         .eq('id', item_id)
 
+      console.log(`Successfully published carousel with ${mediaIds.length} slides to Instagram post ${published.id}`)
       return NextResponse.json({ success: true, instagram_id: published.id, carousel_slides: mediaIds.length })
     }
 
