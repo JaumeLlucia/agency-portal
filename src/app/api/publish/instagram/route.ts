@@ -133,31 +133,36 @@ export async function POST(req: NextRequest) {
       }
 
       // Step 2: Create carousel container grouping all slides
-      // Instagram Graph API v21.0 requires carousel media container creation with children as form data
-      // Using FormData instead of URLSearchParams for proper multipart handling of repeated parameters
-      const carouselForm = new FormData()
-      carouselForm.append('access_token', accessToken)
-      carouselForm.append('media_type', 'CAROUSEL')
-      carouselForm.append('caption', caption.slice(0, 2200))
+      // Instagram Graph API v21.0 expects form-urlencoded (not multipart/form-data)
+      // With repeated children parameters: children=id1&children=id2&children=id3
+      const params = new URLSearchParams()
+      params.append('access_token', accessToken)
+      params.append('media_type', 'CAROUSEL')
+      params.append('caption', caption.slice(0, 2200))
 
-      // Append each media ID as a separate children parameter (form data handles repetition correctly)
+      // Append each media ID as a separate children parameter
+      // URLSearchParams naturally handles repeated keys correctly
       mediaIds.forEach(id => {
-        carouselForm.append('children', id)
+        params.append('children', id)
       })
 
       console.log(`Creating carousel with ${mediaIds.length} slides: ${mediaIds.join(', ')}`)
-      console.log('FormData contents:', {
+      console.log('Carousel request params:', {
         media_type: 'CAROUSEL',
         caption_length: caption.slice(0, 2200).length,
         children_count: mediaIds.length,
-        children: mediaIds
+        children: mediaIds,
+        param_string: params.toString().slice(0, 200) + '...'
       })
 
       const carouselRes = await fetch(
         `https://graph.instagram.com/v21.0/${igUserId}/media`,
         {
           method: 'POST',
-          body: carouselForm,
+          body: params,
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded'
+          }
         }
       )
       const carousel = await carouselRes.json()
