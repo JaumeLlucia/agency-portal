@@ -14,42 +14,42 @@
  * Body: { month: 'YYYY-MM', direction: string }
  */
 
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { currentUser } from '@clerk/nextjs/server'
+import { createClient } from '@supabase/supabase-js'
 import { NextResponse, type NextRequest } from 'next/server'
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
+async function getClientId() {
+  const clerkUser = await currentUser()
+  if (!clerkUser) return null
+
+  const email = clerkUser.emailAddresses[0]?.emailAddress
+  if (!email) return null
+
+  const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) => cookieStore.set(name, value, options)),
-      },
-    }
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
   )
-}
 
-export async function POST(req: NextRequest) {
-  const supabase = await getSupabase()
-
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
-  if (authError || !user) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
-  // Look up client by auth user
   const { data: client } = await supabase
     .from('clients')
     .select('id')
-    .eq('client_user_id', user.id)
+    .eq('email', email)
     .single()
 
-  if (!client) {
-    return NextResponse.json({ error: 'Client not found' }, { status: 404 })
+  return client?.id || null
+}
+
+export async function POST(req: NextRequest) {
+  const clientId = await getClientId()
+
+  if (!clientId) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
+
+  const supabase = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  )
 
   const body = await req.json().catch(() => ({}))
   const month = String(body.month || '').trim()
@@ -67,7 +67,7 @@ export async function POST(req: NextRequest) {
   }
 
   const upsertData: Record<string, any> = {
-    client_id: client.id,
+    client_id: clientId,
     month,
     updated_at: new Date().toISOString(),
   }
@@ -87,22 +87,16 @@ export async function POST(req: NextRequest) {
 }
 
 export async function GET(req: NextRequest) {
-  const supabase = await getSupabase()
+  const clientId = await getClientId()
 
-  const { data: { user }, error: authError } = await supabase.auth.getUser()
-  if (authError || !user) {
+  if (!clientId) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const { data: client } = await supabase
-    .from('clients')
-    .select('id')
-    .eq('client_user_id', user.id)
-    .single()
-
-  if (!client) {
-    return NextResponse.json({ error: 'Client not found' }, { status: 404 })
-  }
+  const supabase = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
+  )
 
   const { searchParams } = new URL(req.url)
   const month = searchParams.get('month') || new Date().toISOString().slice(0, 7)
@@ -110,7 +104,7 @@ export async function GET(req: NextRequest) {
   const { data: calendar } = await supabase
     .from('content_calendars')
     .select('campaign_direction, monthly_brief, status, item_count')
-    .eq('client_id', client.id)
+    .eq('client_id', clientId)
     .eq('month', month)
     .single()
 

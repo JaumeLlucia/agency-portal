@@ -59,15 +59,9 @@ export default function ClientContentPage() {
   }, [])
 
   async function loadData() {
-    const { data: { user } } = await supabase.auth.getUser()
-    if (!user) return
-
-    const { data: client } = await supabase
-      .from('clients')
-      .select('id')
-      .eq('client_user_id', user.id)
-      .single()
-
+    const meRes = await fetch('/api/portal/me')
+    if (!meRes.ok) return
+    const { client } = await meRes.json()
     if (!client) return
     setClientId(client.id)
 

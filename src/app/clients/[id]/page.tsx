@@ -2,6 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
+import InviteButton from './InviteButton'
 
 async function changeTier(formData: FormData) {
   'use server'
@@ -464,6 +465,9 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                   </div>
                 ))}
               </div>
+
+              {/* Invite button */}
+              {client.email && <InviteButton email={client.email} clientId={id} />}
 
               {/* Tier selector */}
               <form action={changeTier} style={{ marginBottom: '10px' }}>
