@@ -195,7 +195,8 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
     .eq('client_id', id)
     .gte('created_at', startOfMonth.toISOString())
 
-  const resolvedTier = isValidTier(client.tier || '') ? client.tier : 'starter'
+  const rawTier = (client.tier as string) || ''
+  const resolvedTier: import('@/lib/tier-config').Tier = isValidTier(rawTier) ? rawTier : 'starter'
   const tierLimit = TIER_CONFIG[resolvedTier].posts_per_month
   const clientPlatforms: string[] = Array.isArray(client.platforms) && client.platforms.length > 0
     ? client.platforms
