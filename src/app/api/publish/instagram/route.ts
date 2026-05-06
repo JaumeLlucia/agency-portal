@@ -93,16 +93,22 @@ export async function POST(req: NextRequest) {
           continue
         }
 
-        console.log(`Creating media container for slide ${slide.slide_number}: ${slide.image_url.slice(0, 80)}...`)
+        console.log(`Creating carousel item container for slide ${slide.slide_number}: ${slide.image_url.slice(0, 80)}...`)
 
-        const slideParams = new URLSearchParams({
-          access_token: accessToken,
-          image_url: slide.image_url,
-        })
+        // is_carousel_item=true is REQUIRED — without it Instagram creates a standard media
+        // container that cannot be used as a carousel child, causing carousel creation to fail
+        const slideParams = new URLSearchParams()
+        slideParams.append('access_token', accessToken)
+        slideParams.append('image_url', slide.image_url)
+        slideParams.append('is_carousel_item', 'true')
 
         const slideRes = await fetch(
-          `https://graph.instagram.com/v21.0/${igUserId}/media?${slideParams}`,
-          { method: 'POST' }
+          `https://graph.instagram.com/v21.0/${igUserId}/media`,
+          {
+            method: 'POST',
+            body: slideParams,
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          }
         )
         const slideContainer = await slideRes.json()
 
@@ -133,18 +139,13 @@ export async function POST(req: NextRequest) {
       }
 
       // Step 2: Create carousel container grouping all slides
-      // Instagram Graph API v21.0 expects form-urlencoded (not multipart/form-data)
-      // With repeated children parameters: children=id1&children=id2&children=id3
       const params = new URLSearchParams()
       params.append('access_token', accessToken)
       params.append('media_type', 'CAROUSEL')
       params.append('caption', caption.slice(0, 2200))
 
-      // Append each media ID as a separate children parameter
-      // URLSearchParams naturally handles repeated keys correctly
-      mediaIds.forEach(id => {
-        params.append('children', id)
-      })
+      // Instagram Graph API expects children as a comma-separated list (official format)
+      params.append('children', mediaIds.join(','))
 
       console.log(`Creating carousel with ${mediaIds.length} slides: ${mediaIds.join(', ')}`)
       console.log('Carousel request params:', {
