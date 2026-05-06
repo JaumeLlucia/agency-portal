@@ -26,10 +26,10 @@ Solo-operated AI content agency. One operator manages 15+ client brands. Each cl
 | Framework | Next.js 16, App Router, TypeScript, deployed on Vercel |
 | Database | Supabase (Postgres + Auth + Storage) |
 | Automation | n8n hosted on Railway |
-| Caption AI | Claude Sonnet 4.6 (primary) · Deepseek V3 (bulk fallback, not yet active) |
-| Image AI | fal.ai — Flux Pro (€0.05/img) or Flux Schnell (€0.003/img) |
-| Video AI | Kling 3.0 via fal.ai (async queue pattern required — Vercel 60s timeout) |
-| Voiceover | ElevenLabs API |
+| Caption AI | Claude Opus 4.7 (carousel/LinkedIn/hero) · Sonnet 4.6 (standard) · Deepseek V3 (bulk fallback) |
+| Image AI | fal.ai professional tier — model-router.ts selects per task (see section 7b) |
+| Video AI | HappyHorse-1.0 (lip-sync) · Seedance 2.0 (artistic) · LTX 2.0 Pro (i2v) · Kling 3.0 (legacy) |
+| Voiceover | ElevenLabs API · fal.ai lux-tts (voice clone from reference) |
 | Video assembly | Remotion (Docker service, not yet deployed) |
 | Publishing | Instagram Graph API · LinkedIn API |
 | Auth | Supabase magic link (Resend for email) |
@@ -102,7 +102,8 @@ src/
       ...
     health/route.ts
   lib/
-    brand-prompt.ts                             → ⭐ RECENTLY REBUILT — shared brand DNA + image art direction
+    brand-prompt.ts                             → ⭐ UPDATED — shared brand DNA + image art direction + buildBrandHooks()
+    model-router.ts                             → ⭐ NEW — professional fal.ai model registry + routing logic (all endpoints import from here)
     brand-context.ts                            → original brand context lib (being superseded)
     types.ts                                    → shared TypeScript types
 supabase/
@@ -304,6 +305,11 @@ ALTER TABLE content_items ADD COLUMN IF NOT EXISTS title text;
 ALTER TABLE content_items ADD COLUMN IF NOT EXISTS rationale text;
 ALTER TABLE content_calendars ADD COLUMN IF NOT EXISTS monthly_brief text;
 ALTER TABLE content_calendars ADD COLUMN IF NOT EXISTS generation_triggered_at timestamptz;
+
+-- ⭐ Session 9 (2026-05-06) — model routing tracking
+ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS image_model text;
+ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS image_mode text;      -- text-to-image | reference-composite | reference-edit
+ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS routing_reason text;  -- debug: why this model was chosen
 ```
 
 ---
@@ -352,6 +358,51 @@ Returns a negative prompt for fal.ai blocking: stock photo look, artificial ligh
 
 ### Color → photographic language (key example):
 `#C8440A` (Grosso Napoletano primary) → `"warm terracotta and burnt orange toning, Italian sun-baked palette, earthy warm shadows"` — not the hex code, but language Flux understands.
+
+---
+
+## 7b. PROFESSIONAL MODEL INVENTORY (fal.ai — verified May 2026)
+
+`src/lib/model-router.ts` is the single source of truth for model selection. All generation endpoints import from it.
+
+### Image Models (decision tree order)
+
+| Condition | Model | fal.ai ID | Cost |
+|---|---|---|---|
+| 2+ brand images + growth/pro tier | FLUX.1 Kontext [pro] | `fal-ai/flux-pro/kontext` | €0.04/img |
+| 1 brand image + growth/pro tier | Nano Banana 2 Edit | `fal-ai/nano-banana-pro/edit` | €0.10/img |
+| needs_text=true (readable text in image) | Ideogram V3 | `fal-ai/ideogram/v3` | €0.09/img |
+| is_photorealistic=true | FLUX.2 [pro] | `fal-ai/flux-2-pro` | €0.06/img |
+| Default (everything else) | Nano Banana 2 | `fal-ai/nano-banana-pro` | €0.08/img |
+
+**Important parameter differences per model family:**
+- Nano Banana: `{ prompt, aspect_ratio: "1:1", resolution: "4K", num_images: 1 }` + optional `image_url`
+- Kontext: `{ prompt, image_url (required), aspect_ratio: "1:1", guidance_scale: 3.5 }`
+- Ideogram: `{ prompt, aspect_ratio: "ASPECT_1_1", rendering_speed: "QUALITY" }` — no negative_prompt
+- FLUX.2 / legacy FLUX: `{ prompt, negative_prompt, image_size: "square_hd", guidance_scale: 3.5 }`
+
+### Video Models (select via `video_style` param)
+
+| video_style | Condition | Model | fal.ai ID |
+|---|---|---|---|
+| `spokesperson` | lip-sync, human on camera | HappyHorse-1.0 | `alibaba/happy-horse/text-to-video` |
+| `artistic` | brand film, has brand images | Seedance 2.0 | `bytedance/seedance-2.0/reference-to-video` |
+| `product` | static image → video | LTX 2.0 Pro | `fal-ai/ltx-2/image-to-video` |
+| `kling` (default) | backward compat | Kling 3.0 | `fal-ai/kling-video/v3/...` |
+
+### Audio Models
+
+| Use case | Model | fal.ai ID |
+|---|---|---|
+| Voice clone from reference audio | lux-tts | `fal-ai/lux-tts` |
+| Custom voice from description | MiniMax Voice Design | `fal-ai/minimax/voice-design` |
+| Background music / jingles | MiniMax Music | `fal-ai/minimax-music` |
+
+### Routing Hints (passed in request body)
+- `needs_text: true` — routes image generation to Ideogram V3
+- `is_photorealistic: true` — routes to FLUX.2 [pro]
+- `video_style: 'spokesperson' | 'artistic' | 'product'` — selects video model
+- `model_override: "fal-ai/..."` — operator/n8n can force a specific model
 
 ---
 
@@ -520,10 +571,10 @@ Instagram and LinkedIn publishing are built but blocked on OAuth tokens.
 | Save brand profile | ✅ Working | Rebuilt with new fields |
 | Brand website enrichment | ✅ Built | Needs testing |
 | Brand learning extraction | ✅ Built | Auto-triggered every 5 approvals |
-| Generate post caption | ✅ Working | Rebuilt with Brand DNA Card |
-| Generate image (fal.ai) | ✅ Working | Rebuilt with art direction + negative prompts |
-| Generate carousel (5 slides) | ✅ Working | Outputs visual_series_anchor |
-| Per-slide carousel images | ✅ Rebuilt | Uses visual series for cohesion |
+| Generate post caption | ✅ Working | Opus 4.7 (complex) / Sonnet 4.6 + buildBrandHooks injected |
+| Generate image (fal.ai) | ✅ Working | Professional model routing: Nano Banana Pro default, Kontext/Edit with brand image_url |
+| Generate carousel (5 slides) | ✅ Working | Opus 4.7 + brand vision inputs in Step 1; Nano Banana Pro slides |
+| Per-slide carousel images | ✅ Rebuilt | Nano Banana Pro 4K, aspect_ratio-based params |
 | Review & approve | ✅ Working | Approval triggers learning loop |
 | Calendar generation (WF-01) | ✅ Upgraded | Reads campaign brief + monthly notes; title+rationale per item |
 | Calendar approval (WF-02) | ✅ Upgraded | Auth bug fixed; immediate generation on approval; brand context on regen |
