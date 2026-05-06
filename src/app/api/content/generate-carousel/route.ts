@@ -48,6 +48,11 @@ function extractJSON(text: string): any {
   throw new Error('No valid JSON found')
 }
 
+function isTransientError(err: any): boolean {
+  const status = err.status || err.response?.status
+  return [429, 500, 502, 503, 504, 529].includes(status)
+}
+
 export async function POST(req: NextRequest) {
   const body        = await req.json()
   const client_id   = String(body.client_id || '').trim().slice(0, 36)
@@ -72,21 +77,33 @@ export async function POST(req: NextRequest) {
   if (!brand) return NextResponse.json({ error: 'Brand profile not found' }, { status: 404 })
 
   // ── Step 1: Generate carousel structure via Claude ────────────────────────
-  const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
-
   const systemPrompt = buildCarouselSystemPrompt(brand, slide_count, direction || undefined, pillar || undefined, platform)
   const userPrompt = `Create a ${slide_count}-slide carousel for ${platform}. Return only the JSON object.`
 
   let aiResponse: any
   try {
-    aiResponse = await anthropic.messages.create({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 3000,
-      system: systemPrompt,
-      messages: [{ role: 'user', content: userPrompt }],
-    })
+    const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        aiResponse = await anthropic.messages.create({
+          model: 'claude-sonnet-4-6',
+          max_tokens: 3000,
+          system: systemPrompt,
+          messages: [{ role: 'user', content: userPrompt }],
+        })
+        break
+      } catch (err: any) {
+        if (!isTransientError(err) || attempt === 2) {
+          throw err
+        }
+        const delay = Math.pow(2, attempt) * 1000
+        await new Promise(resolve => setTimeout(resolve, delay))
+      }
+    }
   } catch (err: any) {
-    return NextResponse.json({ error: `Carousel AI generation failed: ${err.message}` }, { status: 500 })
+    const status = err.status || err.response?.status || 500
+    const message = err.error?.message || err.message || 'API call failed'
+    return NextResponse.json({ error: `Carousel AI generation failed: ${message}` }, { status })
   }
 
   const rawText = aiResponse.content[0].type === 'text' ? aiResponse.content[0].text : ''

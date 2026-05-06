@@ -153,14 +153,17 @@ export async function POST(req: NextRequest) {
     ].join('\n')
   }).join('\n\n---\n\n')
 
-  const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
-
-  const response = await anthropic.messages.create({
-    model: 'claude-sonnet-4-6',
-    max_tokens: 1200,
-    messages: [{
-      role: 'user',
-      content: `You are a brand intelligence analyst studying approved and rejected social media content to extract the implicit style rules of a specific brand. These rules will be injected into every future AI generation prompt — so they must be specific, actionable, and rooted in what you actually observe.
+  let response: any
+  try {
+    const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        response = await anthropic.messages.create({
+          model: 'claude-sonnet-4-6',
+          max_tokens: 1200,
+          messages: [{
+            role: 'user',
+            content: `You are a brand intelligence analyst studying approved and rejected social media content to extract the implicit style rules of a specific brand. These rules will be injected into every future AI generation prompt — so they must be specific, actionable, and rooted in what you actually observe.
 
 Brand declared voice: ${brand?.brand_voice?.join(', ') || 'not specified'}
 Brand target audience: ${brand?.target_audience?.slice(0, 200) || 'not specified'}
@@ -191,8 +194,23 @@ Return 8–12 specific rules as a numbered list. Each rule must be:
 - Concrete enough to apply immediately (not "be authentic" — instead "Open with a specific observation or question tied to the reader's daily experience, never with a brand announcement")
 - Grounded in what you actually observed in the data, not generic best practices
 - In second person ("Use", "Avoid", "Always", "Never", "Prefer")`,
-    }]
-  })
+          }]
+        })
+        break
+      } catch (err: any) {
+        const status = err.status || err.response?.status
+        if (![429, 500, 502, 503, 504, 529].includes(status) || attempt === 2) {
+          throw err
+        }
+        const delay = Math.pow(2, attempt) * 1000
+        await new Promise(resolve => setTimeout(resolve, delay))
+      }
+    }
+  } catch (err: any) {
+    const status = err.status || err.response?.status || 500
+    const message = err.error?.message || err.message || 'API call failed'
+    return NextResponse.json({ error: `Brand learning extraction failed: ${message}` }, { status })
+  }
 
   const learnings = response.content[0].type === 'text' ? response.content[0].text.trim() : ''
 

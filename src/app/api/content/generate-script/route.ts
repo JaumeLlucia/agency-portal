@@ -27,6 +27,38 @@ async function getSupabase() {
   )
 }
 
+function isTransientError(err: any): boolean {
+  const status = err.status || err.response?.status
+  // Retry on transient errors: rate limits, server errors, API overload
+  return [429, 500, 502, 503, 504, 529].includes(status)
+}
+
+async function callClaudeWithRetry(
+  systemPrompt: string,
+  userPrompt: string,
+  maxRetries = 3,
+): Promise<any> {
+  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
+
+  for (let attempt = 0; attempt < maxRetries; attempt++) {
+    try {
+      return await client.messages.create({
+        model: 'claude-sonnet-4-6',
+        max_tokens: 2000,
+        system: systemPrompt,
+        messages: [{ role: 'user', content: userPrompt }],
+      })
+    } catch (err: any) {
+      if (!isTransientError(err) || attempt === maxRetries - 1) {
+        throw err
+      }
+      // Exponential backoff: 1s, 2s, 4s
+      const delay = Math.pow(2, attempt) * 1000
+      await new Promise(resolve => setTimeout(resolve, delay))
+    }
+  }
+}
+
 function extractJSON(text: string): any {
   let clean = text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim()
   try { return JSON.parse(clean) } catch {}
@@ -64,18 +96,13 @@ export async function POST(req: NextRequest) {
   const systemPrompt = buildVideoScriptSystemPrompt(brand, platform, duration, direction || undefined)
   const userPrompt = `Create a ${duration}-second video script for ${platform}. Return only the JSON object.`
 
-  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
-
   let response: any
   try {
-    response = await client.messages.create({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 2000,
-      system: systemPrompt,
-      messages: [{ role: 'user', content: userPrompt }],
-    })
+    response = await callClaudeWithRetry(systemPrompt, userPrompt)
   } catch (err: any) {
-    return NextResponse.json({ error: `AI call failed: ${err.message}` }, { status: 500 })
+    const status = err.status || err.response?.status || 500
+    const message = err.error?.message || err.message || 'API call failed'
+    return NextResponse.json({ error: `AI call failed: ${message}` }, { status })
   }
 
   const rawText = response.content[0].type === 'text' ? response.content[0].text : ''
