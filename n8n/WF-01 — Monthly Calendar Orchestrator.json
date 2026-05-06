@@ -148,7 +148,7 @@
             {
               "id": "a5",
               "name": "posts_quota",
-              "value": "={{ $('Split Into Clients').item.json.tier === 'pro' ? 40 : $('Split Into Clients').item.json.tier === 'growth' ? 20 : 8 }}",
+              "value": "={{ $('Split Into Clients').item.json.tier === 'pro' ? 40 : $('Split Into Clients').item.json.tier === 'growth' ? 25 : 10 }}",
               "type": "number"
             },
             {
@@ -167,6 +167,12 @@
               "id": "a8",
               "name": "monthly_brief",
               "value": "={{ $('Get Campaign Direction').item.json.monthly_brief || '' }}",
+              "type": "string"
+            },
+            {
+              "id": "a9",
+              "name": "platforms",
+              "value": "={{ ($('Split Into Clients').item.json.platforms && $('Split Into Clients').item.json.platforms.length > 0) ? $('Split Into Clients').item.json.platforms.join(',') : 'instagram' }}",
               "type": "string"
             }
           ]
@@ -205,7 +211,7 @@
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 16000, system: 'You are a senior content strategist. Generate a monthly content calendar as valid JSON. Include no text outside the JSON object.', messages: [{ role: 'user', content: 'Generate ' + $json.posts_quota + ' content pieces for ' + $json.month + ' for ' + $json.client_name + '.\\n\\nBRAND PROFILE:\\n' + $json.brand_profile + '\\n\\n' + ($json.campaign_direction ? 'CLIENT CAMPAIGN DIRECTION FOR THIS MONTH:\\n' + $json.campaign_direction + '\\n\\n' : '') + ($json.monthly_brief ? 'ADDITIONAL MONTHLY STRATEGY NOTES:\\n' + $json.monthly_brief + '\\n\\n' : '') + 'INSTRUCTIONS:\\n- Create a COHESIVE monthly strategy where pieces build a narrative arc across the month\\n- Distribute pillars evenly — no pillar should exceed 40% of pieces\\n- Vary formats (posts, carousels, reels) — do not repeat the same format more than 3 consecutive days\\n- Each piece must feel like part of a series that communicates a unified brand story, not standalone noise\\n- Write the direction as a creative brief (tone, visual angle, what to convey) in 60-100 words\\n- If a campaign direction was provided, weave it throughout without making every piece explicitly about it\\n- Spread scheduled_at dates evenly across the month\\n\\nReturn JSON: { themes: [array of 2-4 overarching monthly themes], items: [{ platform: instagram|tiktok|linkedin, content_type: post|reel|story|carousel, pillar: string, title: string (5-10 word topic title), direction: string (60-100 word creative brief), scheduled_at: ISO datetime in ' + $json.month + ', rationale: string (1-2 sentences why this piece now and how it fits the month arc) }] }' }] }) }}",
+        "body": "={{ JSON.stringify({ model: 'claude-sonnet-4-6', max_tokens: 16000, system: 'You are a senior content strategist. Generate a monthly content calendar as valid JSON. Include no text outside the JSON object.', messages: [{ role: 'user', content: 'Generate exactly ' + $json.posts_quota + ' content pieces for ' + $json.month + ' for ' + $json.client_name + '.\\n\\nACTIVE PLATFORMS: ' + $json.platforms + '\\nOnly use the platforms listed above. Distribute pieces evenly across all active platforms.\\n\\nBRAND PROFILE:\\n' + $json.brand_profile + '\\n\\n' + ($json.campaign_direction ? 'CLIENT CAMPAIGN DIRECTION FOR THIS MONTH:\\n' + $json.campaign_direction + '\\n\\n' : '') + ($json.monthly_brief ? 'ADDITIONAL MONTHLY STRATEGY NOTES:\\n' + $json.monthly_brief + '\\n\\n' : '') + 'INSTRUCTIONS:\\n- Generate exactly ' + $json.posts_quota + ' items — no more, no less\\n- Only use these platforms: ' + $json.platforms + '\\n- Create a COHESIVE monthly strategy where pieces build a narrative arc across the month\\n- Distribute pillars evenly — no pillar should exceed 40% of pieces\\n- Vary formats (posts, carousels, reels) — do not repeat the same format more than 3 consecutive days\\n- Each piece must feel like part of a series that communicates a unified brand story, not standalone noise\\n- Write the direction as a creative brief (tone, visual angle, what to convey) in 60-100 words\\n- If a campaign direction was provided, weave it throughout without making every piece explicitly about it\\n- Spread scheduled_at dates evenly across the month\\n\\nReturn JSON: { themes: [array of 2-4 overarching monthly themes], items: [{ platform: one of [' + $json.platforms + '], content_type: post|reel|story|carousel, pillar: string, title: string (5-10 word topic title), direction: string (60-100 word creative brief), scheduled_at: ISO datetime in ' + $json.month + ', rationale: string (1-2 sentences why this piece now and how it fits the month arc) }] }' }] }) }}",
         "options": {
           "timeout": 120000
         }

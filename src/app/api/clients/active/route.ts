@@ -44,7 +44,7 @@ export async function GET(req: NextRequest) {
 
   const { data: clients, error } = await supabase
     .from('clients')
-    .select('id, name, tier, status, email')
+    .select('id, name, tier, status, email, platforms')
     .eq('status', 'active')
     .order('created_at', { ascending: true })
 

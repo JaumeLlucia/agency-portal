@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
+import { isValidTier, sanitizePlatforms } from '@/lib/tier-config'
 
 async function getSupabase() {
   const cookieStore = await cookies()
@@ -27,7 +28,7 @@ export async function GET(
 
   const { data: client, error } = await supabase
     .from('clients')
-    .select('id, name, tier, status, industry, email, created_at, client_user_id')
+    .select('id, name, tier, status, industry, email, created_at, client_user_id, platforms')
     .eq('id', id)
     .single()
 
@@ -69,13 +70,20 @@ export async function PATCH(
   const supabase = await getSupabase()
   const body = await req.json()
 
-  const allowed = ['name', 'industry', 'tier', 'status', 'email']
+  const stringFields = ['name', 'industry', 'tier', 'status', 'email']
   const updates: Record<string, any> = { updated_at: new Date().toISOString() }
 
-  for (const key of allowed) {
+  for (const key of stringFields) {
     if (body[key] !== undefined) {
       updates[key] = String(body[key]).trim().slice(0, 500)
     }
+  }
+
+  // platforms requires array handling + tier enforcement
+  if (body.platforms !== undefined && Array.isArray(body.platforms)) {
+    const tier = (updates.tier || body.tier || 'starter') as string
+    const resolvedTier = isValidTier(tier) ? tier : 'starter'
+    updates.platforms = sanitizePlatforms(body.platforms, resolvedTier)
   }
 
   const { data: client, error } = await supabase

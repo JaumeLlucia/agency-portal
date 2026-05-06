@@ -18,6 +18,13 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import { timingSafeEqual } from 'crypto'
+import {
+  isValidTier,
+  getPostsPerMonth,
+  getDefaultPlatforms,
+  sanitizePlatforms,
+  ALL_PLATFORMS,
+} from '@/lib/tier-config'
 
 function verifyWebhookSecret(req: NextRequest): boolean {
   const secret = process.env.WEBHOOK_SECRET
@@ -45,7 +52,6 @@ async function getSupabase() {
   )
 }
 
-const VALID_PLATFORMS = ['instagram', 'linkedin', 'tiktok', 'facebook']
 const VALID_CONTENT_TYPES = ['post', 'story', 'reel', 'carousel']
 
 export async function POST(req: NextRequest) {
@@ -62,6 +68,19 @@ export async function POST(req: NextRequest) {
 
   const supabase = await getSupabase()
   const now = new Date().toISOString()
+
+  // Fetch client tier and platform list to enforce quota
+  const { data: clientRow } = await supabase
+    .from('clients')
+    .select('tier, platforms')
+    .eq('id', client_id)
+    .single()
+
+  const tier = isValidTier(clientRow?.tier || '') ? clientRow!.tier : 'starter'
+  const quota = getPostsPerMonth(tier)
+  const allowedPlatforms: string[] = Array.isArray(clientRow?.platforms) && clientRow.platforms.length > 0
+    ? clientRow.platforms
+    : getDefaultPlatforms(tier)
 
   // Upsert the calendar summary record
   const { data: calendarData, error: calendarError } = await supabase
@@ -94,9 +113,12 @@ export async function POST(req: NextRequest) {
     .eq('calendar_id', calendarId)
     .eq('status', 'draft')
 
-  // Build content_items from the calendar topics
-  const sanitizedItems = items.slice(0, 60).map((item: any) => {
-    const platform = VALID_PLATFORMS.includes(item.platform) ? item.platform : 'instagram'
+  // Build content_items from the calendar topics (capped at tier quota)
+  const sanitizedItems = items.slice(0, quota).map((item: any) => {
+    // Use item platform only if it's in the client's allowed list; else fall back to first allowed
+    const platform = allowedPlatforms.includes(item.platform)
+      ? item.platform
+      : allowedPlatforms[0]
     const content_type = VALID_CONTENT_TYPES.includes(item.content_type) ? item.content_type : 'post'
 
     return {

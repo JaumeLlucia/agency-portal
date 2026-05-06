@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
+import { isValidTier, getDefaultPlatforms } from '@/lib/tier-config'
 
 export async function POST(request: NextRequest) {
   const body = await request.json()
@@ -11,7 +12,7 @@ export async function POST(request: NextRequest) {
   const email = String(body.email || '').trim().slice(0, 200)
 
   if (!name) return NextResponse.json({ error: 'Name is required' }, { status: 400 })
-  if (!['starter', 'growth', 'pro'].includes(tier)) {
+  if (!isValidTier(tier)) {
     return NextResponse.json({ error: 'Invalid tier' }, { status: 400 })
   }
 
@@ -29,9 +30,11 @@ export async function POST(request: NextRequest) {
     }
   )
 
+  const defaultPlatforms = getDefaultPlatforms(tier)
+
   const { data: client, error } = await supabase
     .from('clients')
-    .insert({ name, industry: industry || null, tier, status: 'active' })
+    .insert({ name, industry: industry || null, tier, status: 'active', platforms: defaultPlatforms })
     .select()
     .single()
 

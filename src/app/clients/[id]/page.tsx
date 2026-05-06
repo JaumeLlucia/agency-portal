@@ -3,6 +3,14 @@ import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import InviteButton from './InviteButton'
+import {
+  TIER_CONFIG,
+  ALL_PLATFORMS,
+  PLATFORM_LABELS,
+  isValidTier,
+  sanitizePlatforms,
+  getDefaultPlatforms,
+} from '@/lib/tier-config'
 
 async function changeTier(formData: FormData) {
   'use server'
@@ -34,6 +42,45 @@ async function changeStatus(formData: FormData) {
   )
   await supabase.from('clients')
     .update({ status, updated_at: new Date().toISOString() })
+    .eq('id', clientId)
+  redirect(`/clients/${clientId}`)
+}
+
+async function changePlatforms(formData: FormData) {
+  'use server'
+  const clientId = formData.get('client_id') as string
+  const tier = formData.get('tier') as string
+  const selected = formData.getAll('platforms') as string[]
+  if (!clientId) return
+  const resolvedTier = isValidTier(tier) ? tier : 'starter'
+  const platforms = sanitizePlatforms(selected, resolvedTier)
+  const cookieStore = await cookies()
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
+  )
+  await supabase.from('clients')
+    .update({ platforms, updated_at: new Date().toISOString() })
+    .eq('id', clientId)
+  redirect(`/clients/${clientId}`)
+}
+
+async function changeEmail(formData: FormData) {
+  'use server'
+  const clientId = formData.get('client_id') as string
+  const email = (formData.get('email') as string || '').trim().slice(0, 200)
+  if (!clientId) return
+  const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+  if (email && !emailRegex.test(email)) return
+  const cookieStore = await cookies()
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
+  )
+  await supabase.from('clients')
+    .update({ email: email || null, updated_at: new Date().toISOString() })
     .eq('id', clientId)
   redirect(`/clients/${clientId}`)
 }
@@ -148,8 +195,11 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
     .eq('client_id', id)
     .gte('created_at', startOfMonth.toISOString())
 
-  const TIER_POST_LIMITS: Record<string, number> = { starter: 8, growth: 20, pro: 40 }
-  const tierLimit = TIER_POST_LIMITS[client.tier || 'starter'] || 8
+  const resolvedTier = isValidTier(client.tier || '') ? client.tier : 'starter'
+  const tierLimit = TIER_CONFIG[resolvedTier].posts_per_month
+  const clientPlatforms: string[] = Array.isArray(client.platforms) && client.platforms.length > 0
+    ? client.platforms
+    : getDefaultPlatforms(resolvedTier)
 
   const STATUS_COLORS: Record<string, string> = {
     in_review: '#C4956A',
@@ -454,20 +504,46 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
               </div>
 
               {/* Static info */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '16px' }}>
-                {[
-                  { label: 'Email', value: client.email || '—' },
-                  { label: 'Since', value: new Date(client.created_at).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' }) },
-                ].map(row => (
-                  <div key={row.label} style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ fontSize: '11px', color: '#444' }}>{row.label}</span>
-                    <span style={{ fontSize: '11px', color: '#666' }}>{row.value}</span>
-                  </div>
-                ))}
+              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '12px' }}>
+                <span style={{ fontSize: '11px', color: '#444' }}>Since</span>
+                <span style={{ fontSize: '11px', color: '#666' }}>
+                  {new Date(client.created_at).toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}
+                </span>
               </div>
 
-              {/* Invite button */}
-              {client.email && <InviteButton email={client.email} clientId={id} />}
+              {/* Editable email */}
+              <form action={changeEmail} style={{ marginBottom: '16px' }}>
+                <input type="hidden" name="client_id" value={id} />
+                <div style={{ fontSize: '10px', color: '#444', letterSpacing: '1px', textTransform: 'uppercase' as const, marginBottom: '6px' }}>Email</div>
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <input
+                    type="email"
+                    name="email"
+                    defaultValue={client.email || ''}
+                    placeholder="client@example.com"
+                    style={{
+                      flex: 1, padding: '7px 10px', background: '#111',
+                      border: '1px solid #2a2a2a', borderRadius: '6px',
+                      color: '#f0ede6', fontSize: '12px', outline: 'none',
+                      fontFamily: 'system-ui, sans-serif',
+                    }}
+                  />
+                  <button
+                    type="submit"
+                    style={{
+                      padding: '7px 12px', background: '#1a1a1a',
+                      border: '1px solid #2a2a2a', borderRadius: '6px',
+                      color: '#666', fontSize: '12px', cursor: 'pointer',
+                      whiteSpace: 'nowrap' as const,
+                    }}
+                  >
+                    Save
+                  </button>
+                </div>
+              </form>
+
+              {/* Invite button — can invite any email, pre-filled with stored one */}
+              <InviteButton clientId={id} defaultEmail={client.email || ''} />
 
               {/* Tier selector */}
               <form action={changeTier} style={{ marginBottom: '10px' }}>
@@ -484,8 +560,8 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                       fontFamily: 'system-ui, sans-serif',
                     }}
                   >
-                    <option value="starter">Starter — €299/mo · 8 posts</option>
-                    <option value="growth">Growth — €599/mo · 20 posts</option>
+                    <option value="starter">Starter — €299/mo · 10 posts</option>
+                    <option value="growth">Growth — €599/mo · 25 posts</option>
                     <option value="pro">Pro — €999/mo · 40 posts</option>
                   </select>
                   <button
@@ -500,6 +576,63 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                     Save
                   </button>
                 </div>
+              </form>
+
+              {/* Platform selector */}
+              <form action={changePlatforms} style={{ marginBottom: '10px' }}>
+                <input type="hidden" name="client_id" value={id} />
+                <input type="hidden" name="tier" value={client.tier || 'starter'} />
+                <div style={{
+                  fontSize: '10px', color: '#444', letterSpacing: '1px',
+                  textTransform: 'uppercase' as const, marginBottom: '6px',
+                  display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+                }}>
+                  <span>Platforms</span>
+                  <span style={{ fontSize: '9px', color: '#333' }}>
+                    {TIER_CONFIG[resolvedTier].max_platforms === null
+                      ? 'all included'
+                      : `max ${TIER_CONFIG[resolvedTier].max_platforms}`}
+                  </span>
+                </div>
+                <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '4px', marginBottom: '8px' }}>
+                  {ALL_PLATFORMS.map(platform => {
+                    const maxP = TIER_CONFIG[resolvedTier].max_platforms
+                    const isChecked = clientPlatforms.includes(platform)
+                    // Disable unchecked items if tier max already reached
+                    const atLimit = maxP !== null && clientPlatforms.length >= maxP && !isChecked
+                    return (
+                      <label
+                        key={platform}
+                        style={{
+                          display: 'flex', alignItems: 'center', gap: '8px',
+                          fontSize: '12px',
+                          color: atLimit ? '#333' : isChecked ? '#888' : '#555',
+                          cursor: atLimit ? 'not-allowed' : 'pointer',
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          name="platforms"
+                          value={platform}
+                          defaultChecked={isChecked}
+                          disabled={atLimit}
+                          style={{ accentColor: '#8DB4A0' }}
+                        />
+                        {PLATFORM_LABELS[platform]}
+                      </label>
+                    )
+                  })}
+                </div>
+                <button
+                  type="submit"
+                  style={{
+                    width: '100%', padding: '7px 12px', background: '#1a2a1a',
+                    border: '1px solid #3a5a3a', borderRadius: '6px',
+                    color: '#8DB4A0', fontSize: '12px', cursor: 'pointer',
+                  }}
+                >
+                  Save platforms
+                </button>
               </form>
 
               {/* Status selector */}
