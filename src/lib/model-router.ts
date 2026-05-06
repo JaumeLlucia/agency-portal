@@ -1,0 +1,357 @@
+/**
+ * Model Router — single source of truth for AI model selection across the pipeline.
+ * All generation endpoints import from here. n8n WF-00 mirrors this logic.
+ *
+ * Professional model tier only. All models are verified on fal.ai as of May 2026.
+ */
+
+export type TextModel = 'claude-opus-4-7' | 'claude-sonnet-4-6' | 'deepseek-chat'
+export type ImageMode = 'text-to-image' | 'reference-composite' | 'reference-edit'
+export type VideoMode = 'text-to-video' | 'image-to-video' | 'reference-to-video'
+export type AudioMode = 'voice-clone' | 'voice-design' | 'music'
+
+// ─────────────────────────────────────────────────────────────────────────────
+// FAL.AI PROFESSIONAL MODEL REGISTRY
+// ─────────────────────────────────────────────────────────────────────────────
+
+export const FAL_IMAGE_MODELS = {
+  // Default: 4K, character consistency, strong text rendering, fastest
+  DEFAULT:         'fal-ai/nano-banana-pro',
+  // Image editing: add logos, products, text into existing scene
+  EDIT:            'fal-ai/nano-banana-pro/edit',
+  // Multi-image compositing: combine reference images into one coherent scene
+  KONTEXT:         'fal-ai/flux-pro/kontext',
+  // Text-in-image: carousel headlines, signage, marketing copy
+  TEXT_IN_IMAGE:   'fal-ai/ideogram/v3',
+  // Ultra-photorealism: indistinguishable from real photography
+  PHOTOREALISM:    'fal-ai/flux-2-pro',
+  // Legacy fallbacks (kept for backward compat with existing items)
+  FLUX_PRO:        'fal-ai/flux-pro',
+  FLUX_SCHNELL:    'fal-ai/flux/schnell',
+} as const
+
+export const FAL_VIDEO_MODELS = {
+  // Spokesperson / lip-sync / narrative — #1 ranked video model
+  HAPPYHORSE_T2V:  'alibaba/happy-horse/text-to-video',
+  HAPPYHORSE_REF:  'alibaba/happy-horse/reference-to-video',
+  // Artistic brand films — 9 reference images + audio, cinema-grade
+  SEEDANCE_T2V:    'bytedance/seedance-2.0/text-to-video',
+  SEEDANCE_REF:    'bytedance/seedance-2.0/reference-to-video',
+  // Product image → 4K video with synchronized audio
+  LTX_I2V:        'fal-ai/ltx-2/image-to-video',
+  LTX_T2V:        'fal-ai/ltx-2/text-to-video',
+  // Legacy Kling (kept for parked video pipeline)
+  KLING_I2V_STD:  'fal-ai/kling-video/v3/standard/image-to-video',
+  KLING_I2V_PRO:  'fal-ai/kling-video/v3/pro/image-to-video',
+  KLING_T2V_STD:  'fal-ai/kling-video/v2.5-turbo/pro/text-to-video',
+  KLING_T2V_PRO:  'fal-ai/kling-video/v2.1/master/text-to-video',
+} as const
+
+export const FAL_AUDIO_MODELS = {
+  // Voice clone from 3-second reference sample — broadcast quality 48kHz
+  VOICE_CLONE:     'fal-ai/lux-tts',
+  // Custom voice persona from description — 10 languages
+  VOICE_DESIGN:    'fal-ai/minimax/voice-design',
+  // Background music / jingles — full song generation
+  MUSIC:           'fal-ai/minimax-music',
+} as const
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ROUTING CONTEXT
+// ─────────────────────────────────────────────────────────────────────────────
+
+export interface RoutingContext {
+  content_type: string         // post | carousel | reel | story | video
+  platform: string             // instagram | linkedin | tiktok | facebook
+  client_tier: string          // starter | growth | pro
+  has_brand_images: boolean
+  brand_image_count?: number   // used to route Kontext vs Edit
+  needs_text_overlay?: boolean // carousel headlines, signage — route to Ideogram
+  is_photorealistic?: boolean  // product photography brief — route to FLUX.2
+  needs_spokesperson?: boolean // human lip-sync video — route to HappyHorse
+  has_image_source?: boolean   // product still → animate — route to LTX
+  is_hero?: boolean
+}
+
+export interface ImageRouteResult {
+  model: string
+  mode: ImageMode
+  referenceStrength?: number   // for reference-composite/edit modes
+  accepts_image_url: boolean   // whether fal.ai call should include image_url
+}
+
+export interface VideoRouteResult {
+  model: string
+  mode: VideoMode
+}
+
+export interface AudioRouteResult {
+  model: string
+  mode: AudioMode
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// TEXT MODEL ROUTING
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Claude Opus 4.7 for complex/premium content.
+ * Sonnet 4.6 for standard content.
+ * Deepseek as cost-saving fallback for simple starter-tier Instagram posts.
+ */
+export function routeTextModel(ctx: RoutingContext, deepseekKeyAvailable: boolean): TextModel {
+  const { content_type, platform, client_tier, is_hero } = ctx
+
+  if (
+    platform === 'linkedin' ||
+    content_type === 'carousel' ||
+    content_type === 'article' ||
+    content_type === 'newsletter' ||
+    is_hero
+  ) {
+    return 'claude-opus-4-7'
+  }
+
+  if (client_tier === 'pro' || client_tier === 'growth') {
+    return 'claude-sonnet-4-6'
+  }
+
+  if (
+    client_tier === 'starter' &&
+    platform === 'instagram' &&
+    content_type === 'post' &&
+    deepseekKeyAvailable
+  ) {
+    return 'deepseek-chat'
+  }
+
+  return 'claude-sonnet-4-6'
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// IMAGE MODEL ROUTING
+// Decision tree (in order of precedence):
+//   1. 2+ reference/brand images → Kontext (composite)
+//   2. 1 brand image + edit mode → Nano Banana Edit (logo/product placement)
+//   3. Text must be readable in image → Ideogram V3
+//   4. Ultra-photorealism required → FLUX.2 Pro
+//   5. Default → Nano Banana Pro (4K, fast, best overall)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function routeImageModel(ctx: RoutingContext): ImageRouteResult {
+  const {
+    content_type,
+    platform,
+    client_tier,
+    has_brand_images,
+    brand_image_count = 0,
+    needs_text_overlay = false,
+    is_photorealistic = false,
+  } = ctx
+
+  // Multiple reference images → Kontext compositing (supports brand image as style anchor)
+  if (has_brand_images && brand_image_count >= 2 && (client_tier === 'growth' || client_tier === 'pro')) {
+    return {
+      model: FAL_IMAGE_MODELS.KONTEXT,
+      mode: 'reference-composite',
+      referenceStrength: 0.75,
+      accepts_image_url: true,
+    }
+  }
+
+  // Single brand image → Nano Banana Edit (seamless element placement)
+  if (has_brand_images && brand_image_count === 1 && (client_tier === 'growth' || client_tier === 'pro')) {
+    return {
+      model: FAL_IMAGE_MODELS.EDIT,
+      mode: 'reference-edit',
+      referenceStrength: 0.7,
+      accepts_image_url: true,
+    }
+  }
+
+  // Text must be readable inside the image → Ideogram V3
+  if (needs_text_overlay) {
+    return { model: FAL_IMAGE_MODELS.TEXT_IN_IMAGE, mode: 'text-to-image', accepts_image_url: false }
+  }
+
+  // Ultra-photorealism (product, food, lifestyle photography)
+  if (is_photorealistic) {
+    return { model: FAL_IMAGE_MODELS.PHOTOREALISM, mode: 'text-to-image', accepts_image_url: false }
+  }
+
+  // Default: Nano Banana Pro for all other cases
+  return { model: FAL_IMAGE_MODELS.DEFAULT, mode: 'text-to-image', accepts_image_url: false }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// VIDEO MODEL ROUTING
+// Decision tree:
+//   1. Has product image to animate → LTX Video 2.0 Pro (i2v)
+//   2. Needs human speaking to camera → HappyHorse-1.0 (lip-sync)
+//   3. Artistic brand film → Seedance 2.0 (multi-reference)
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function routeVideoModel(ctx: RoutingContext): VideoRouteResult {
+  const { has_image_source = false, needs_spokesperson = false, has_brand_images = false } = ctx
+
+  if (has_image_source) {
+    return { model: FAL_VIDEO_MODELS.LTX_I2V, mode: 'image-to-video' }
+  }
+
+  if (needs_spokesperson) {
+    return {
+      model: has_brand_images
+        ? FAL_VIDEO_MODELS.HAPPYHORSE_REF
+        : FAL_VIDEO_MODELS.HAPPYHORSE_T2V,
+      mode: has_brand_images ? 'reference-to-video' : 'text-to-video',
+    }
+  }
+
+  // Artistic brand film — use Seedance with reference images when available
+  return {
+    model: has_brand_images
+      ? FAL_VIDEO_MODELS.SEEDANCE_REF
+      : FAL_VIDEO_MODELS.SEEDANCE_T2V,
+    mode: has_brand_images ? 'reference-to-video' : 'text-to-video',
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// AUDIO MODEL ROUTING
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function routeAudioModel(has_voice_reference: boolean): AudioRouteResult {
+  if (has_voice_reference) {
+    return { model: FAL_AUDIO_MODELS.VOICE_CLONE, mode: 'voice-clone' }
+  }
+  return { model: FAL_AUDIO_MODELS.VOICE_DESIGN, mode: 'voice-design' }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// ASPECT RATIO HELPERS — model-specific format strings
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Nano Banana Pro, FLUX Kontext, FLUX.2 use "W:H" ratio strings
+ */
+export function toStandardAspectRatio(platform: string, content_type: string): string {
+  const key = `${platform}_${content_type}`
+  const map: Record<string, string> = {
+    instagram_post:      '1:1',
+    instagram_story:     '9:16',
+    instagram_reel:      '9:16',
+    instagram_carousel:  '1:1',
+    tiktok_post:         '9:16',
+    tiktok_reel:         '9:16',
+    tiktok_video:        '9:16',
+    linkedin_post:       '16:9',
+    linkedin_article:    '16:9',
+    facebook_post:       '16:9',
+    default:             '1:1',
+  }
+  return map[key] || map.default
+}
+
+/**
+ * Ideogram V3 uses "ASPECT_W_H" format strings
+ */
+export function toIdeogramAspectRatio(platform: string, content_type: string): string {
+  const key = `${platform}_${content_type}`
+  const map: Record<string, string> = {
+    instagram_post:     'ASPECT_1_1',
+    instagram_story:    'ASPECT_9_16',
+    instagram_reel:     'ASPECT_9_16',
+    instagram_carousel: 'ASPECT_1_1',
+    tiktok_post:        'ASPECT_9_16',
+    tiktok_reel:        'ASPECT_9_16',
+    linkedin_post:      'ASPECT_16_9',
+    facebook_post:      'ASPECT_16_9',
+    default:            'ASPECT_1_1',
+  }
+  return map[key] || map.default
+}
+
+/**
+ * Legacy FLUX image_size strings (kept for any old FLUX endpoints)
+ */
+export function toLegacyFluxImageSize(platform: string, content_type: string): string {
+  const key = `${platform}_${content_type}`
+  const map: Record<string, string> = {
+    instagram_post:     'square_hd',
+    instagram_story:    'portrait_4_3',
+    instagram_reel:     'portrait_16_9',
+    instagram_carousel: 'square_hd',
+    tiktok_post:        'portrait_16_9',
+    tiktok_video:       'portrait_16_9',
+    linkedin_post:      'landscape_4_3',
+    facebook_post:      'landscape_4_3',
+    default:            'square_hd',
+  }
+  return map[key] || map.default
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// QUALITY PARAM — legacy compat
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function tierToQuality(tier: string): 'pro' | 'schnell' {
+  return tier === 'starter' ? 'schnell' : 'pro'
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// COST ESTIMATION
+// ─────────────────────────────────────────────────────────────────────────────
+
+const IMAGE_COSTS_EUR: Record<string, number> = {
+  // Professional tier
+  'fal-ai/nano-banana-pro':      0.08,  // ~$0.08 at 1K, 4K generation
+  'fal-ai/nano-banana-pro/edit': 0.10,  // editing premium
+  'fal-ai/flux-pro/kontext':     0.04,  // $0.04/image
+  'fal-ai/ideogram/v3':          0.09,  // QUALITY tier pricing
+  'fal-ai/flux-2-pro':           0.06,  // ~$0.03/megapixel
+  // Legacy
+  'fal-ai/flux-pro/v1.1':        0.08,
+  'fal-ai/flux-pro':             0.05,
+  'fal-ai/flux/schnell':         0.003,
+  'fal-ai/flux/dev/image-to-image': 0.025,
+}
+
+const VIDEO_COSTS_EUR_PER_SEC: Record<string, number> = {
+  'alibaba/happy-horse/text-to-video':          0.80,
+  'alibaba/happy-horse/reference-to-video':     0.80,
+  'bytedance/seedance-2.0/text-to-video':       0.27,
+  'bytedance/seedance-2.0/reference-to-video':  0.27,
+  'fal-ai/ltx-2/image-to-video':                0.12,
+  'fal-ai/ltx-2/text-to-video':                 0.12,
+  'fal-ai/kling-video/v3/standard/image-to-video': 0.35,
+  'fal-ai/kling-video/v3/pro/image-to-video':      1.40,
+}
+
+const TEXT_COSTS_EUR_PER_1M: Record<TextModel, { input: number; output: number }> = {
+  'claude-opus-4-7':   { input: 15, output: 75 },
+  'claude-sonnet-4-6': { input: 3, output: 15 },
+  'deepseek-chat':     { input: 0.14, output: 0.28 },
+}
+
+export function estimateImageCost(model: string): number {
+  return IMAGE_COSTS_EUR[model] ?? 0.07
+}
+
+export function estimateVideoCost(model: string, durationSeconds: number): number {
+  const rate = VIDEO_COSTS_EUR_PER_SEC[model] ?? 0.30
+  return rate * durationSeconds
+}
+
+export function estimateTextCost(model: TextModel, inputTokens: number, outputTokens: number): number {
+  const rates = TEXT_COSTS_EUR_PER_1M[model]
+  if (!rates) return 0
+  return (inputTokens * rates.input + outputTokens * rates.output) / 1_000_000
+}
+
+// Legacy estimateCost shim — generate/route.ts still calls this
+export function estimateCost(model: 'claude' | 'deepseek', inputTokens: number, outputTokens: number): number {
+  if (model === 'deepseek') {
+    return (inputTokens * 0.14 + outputTokens * 0.28) / 1_000_000
+  }
+  return (inputTokens * 3 + outputTokens * 15) / 1_000_000
+}

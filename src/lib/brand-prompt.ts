@@ -129,6 +129,62 @@ export function getBrandImageUrls(brand: Record<string, any>): string[] {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// BRAND HOOKS — mandatory execution checklist injected into every generation
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Returns a tightly scoped "brand signature" block with explicit MUST/FORBIDDEN language.
+ * Injected into the user prompt (not system prompt) so it sits at the top of Claude's
+ * "current task" context when writing. The DNA card provides background; this forces execution.
+ */
+export function buildBrandHooks(brand: Record<string, any>, platform: string): string {
+  const lines: string[] = ['═══ BRAND SIGNATURE — EXECUTE THESE IN THIS OUTPUT ═══']
+
+  // Opening hooks — drawn from CTAs and learned preferences
+  const hooks: string[] = []
+  if (brand.cta_preferences?.length > 0) {
+    hooks.push(...brand.cta_preferences.slice(0, 2))
+  }
+  if (brand.learned_preferences) {
+    // Extract first two hook-style rules from learned preferences (lines starting with common patterns)
+    const pLines = brand.learned_preferences.split('\n').filter((l: string) => l.trim())
+    const hookLines = pLines.filter((l: string) =>
+      /open|hook|start|begin|lead|first/i.test(l)
+    ).slice(0, 2)
+    hooks.push(...hookLines)
+  }
+  if (hooks.length > 0) {
+    lines.push(`\nHOOKS — choose one to open the caption (adapt to this post's context):`)
+    hooks.slice(0, 3).forEach((h: string) => lines.push(`  • ${h}`))
+  }
+
+  // Brand vocabulary — native words to weave in
+  if (brand.platform_notes?.trim()) {
+    // Pull distinct vocabulary hints from platform_notes (first 300 chars to keep it tight)
+    lines.push(`\nBRAND VOCABULARY — weave naturally, do not list them:\n  ${brand.platform_notes.slice(0, 300)}`)
+  }
+
+  // Visual anchor — color + style, mandatory in image_prompt
+  const colorToning = hexToPhotographicToning(brand.primary_color)
+  const visualStyle = brand.visual_style || ''
+  if (colorToning || visualStyle) {
+    lines.push(`\nIMAGE PROMPT MUST INCLUDE:`)
+    if (colorToning) lines.push(`  Color/toning: ${colorToning}`)
+    if (visualStyle) lines.push(`  Visual style: ${visualStyle}`)
+  }
+
+  // Hard blocks — absolute forbids
+  const forbids: string[] = []
+  if (brand.words_to_avoid?.length > 0) forbids.push(`words: ${brand.words_to_avoid.join(', ')}`)
+  if (brand.forbidden_topics?.length > 0) forbids.push(`topics: ${brand.forbidden_topics.join(', ')}`)
+  if (forbids.length > 0) {
+    lines.push(`\nFORBIDDEN — do not include under any circumstances:\n  ${forbids.join(' | ')}`)
+  }
+
+  return lines.join('\n')
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // VISUAL MOOD BOARD
 // Translates the brand's visual profile into photographic language
 // for Claude to reference when writing image_prompt fields

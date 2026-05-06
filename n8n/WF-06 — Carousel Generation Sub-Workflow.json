@@ -6,21 +6,13 @@
       "parameters": {
         "workflowInputs": {
           "values": [
-            {
-              "name": "item_id"
-            },
-            {
-              "name": "client_id"
-            },
-            {
-              "name": "platform"
-            },
-            {
-              "name": "pillar"
-            },
-            {
-              "name": "direction"
-            }
+            { "name": "item_id" },
+            { "name": "client_id" },
+            { "name": "platform" },
+            { "name": "content_type" },
+            { "name": "pillar" },
+            { "name": "direction" },
+            { "name": "triggered_by" }
           ]
         }
       },

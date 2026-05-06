@@ -15,9 +15,11 @@ import {
   buildCarouselSystemPrompt,
   buildCarouselSlidePrompt,
   buildNegativePrompt,
+  getBrandImageUrls,
   estimateCost,
   type Platform,
 } from '@/lib/brand-prompt'
+import { routeImageModel, estimateImageCost, toStandardAspectRatio, FAL_IMAGE_MODELS, type RoutingContext } from '@/lib/model-router'
 
 fal.config({ credentials: process.env.FAL_API_KEY! })
 
@@ -37,6 +39,21 @@ async function getSupabase() {
   )
 }
 
+async function fetchImageAsBase64(url: string): Promise<{ data: string; media_type: string } | null> {
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(8000) })
+    if (!res.ok) return null
+    const contentType = res.headers.get('content-type') || 'image/jpeg'
+    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif']
+    if (!allowed.includes(contentType.split(';')[0].trim())) return null
+    const buffer = Buffer.from(await res.arrayBuffer())
+    if (buffer.length > 5 * 1024 * 1024) return null
+    return { data: buffer.toString('base64'), media_type: contentType.split(';')[0].trim() }
+  } catch {
+    return null
+  }
+}
+
 function extractJSON(text: string): any {
   let clean = text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim()
   try { return JSON.parse(clean) } catch {}
@@ -49,13 +66,15 @@ function extractJSON(text: string): any {
 }
 
 export async function POST(req: NextRequest) {
-  const body        = await req.json()
-  const client_id   = String(body.client_id || '').trim().slice(0, 36)
-  const item_id     = String(body.item_id || '').trim().slice(0, 36)
-  const direction   = String(body.direction || '').trim().slice(0, 1000)
-  const pillar      = String(body.pillar || '').trim().slice(0, 100)
-  const slide_count = Math.min(Math.max(parseInt(body.slide_count) || 5, 3), 10)
-  const platform    = String(body.platform || 'instagram').trim() as Platform
+  const body          = await req.json()
+  const client_id     = String(body.client_id || '').trim().slice(0, 36)
+  const item_id       = String(body.item_id || '').trim().slice(0, 36)
+  const direction     = String(body.direction || '').trim().slice(0, 1000)
+  const pillar        = String(body.pillar || '').trim().slice(0, 100)
+  const slide_count   = Math.min(Math.max(parseInt(body.slide_count) || 5, 3), 10)
+  const platform      = String(body.platform || 'instagram').trim() as Platform
+  const client_tier   = String(body.client_tier || 'growth')
+  const model_override = String(body.model_override || '').trim()
 
   if (!client_id || !item_id) {
     return NextResponse.json({ error: 'client_id and item_id are required' }, { status: 400 })
@@ -72,18 +91,36 @@ export async function POST(req: NextRequest) {
   if (!brand) return NextResponse.json({ error: 'Brand profile not found' }, { status: 404 })
 
   // ── Step 1: Generate carousel structure via Claude ────────────────────────
+  // Brand images are passed as vision inputs so Claude can see the actual brand
+  // aesthetic when defining the visual_series_anchor — not just text descriptions.
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY!, maxRetries: 4 })
 
   const systemPrompt = buildCarouselSystemPrompt(brand, slide_count, direction || undefined, pillar || undefined, platform)
   const userPrompt = `Create a ${slide_count}-slide carousel for ${platform}. Return only the JSON object.`
 
+  // Fetch brand images for vision — gives Claude actual visual reference for the series anchor
+  const brandImageUrls = getBrandImageUrls(brand)
+  const fetchedImages = brandImageUrls.length > 0
+    ? await Promise.all(brandImageUrls.map(fetchImageAsBase64))
+    : []
+  const imageBlocks: Anthropic.ImageBlockParam[] = fetchedImages
+    .filter((img): img is NonNullable<typeof img> => img !== null)
+    .map(img => ({
+      type: 'image' as const,
+      source: { type: 'base64' as const, media_type: img.media_type as any, data: img.data },
+    }))
+
+  const userContent: Anthropic.MessageParam['content'] = imageBlocks.length > 0
+    ? [...imageBlocks, { type: 'text' as const, text: userPrompt }]
+    : userPrompt
+
   let aiResponse: any
   try {
     aiResponse = await anthropic.messages.create({
-      model: 'claude-sonnet-4-6',
+      model: 'claude-opus-4-7',
       max_tokens: 3000,
       system: systemPrompt,
-      messages: [{ role: 'user', content: userPrompt }],
+      messages: [{ role: 'user', content: userContent }],
     })
   } catch (err: any) {
     return NextResponse.json({ error: `Carousel AI generation failed: ${err.message}` }, { status: 500 })
@@ -113,6 +150,16 @@ export async function POST(req: NextRequest) {
   const negativePrompt = buildNegativePrompt(brand)
   const imageSize = platform === 'tiktok' ? 'portrait_16_9' : 'square_hd'
 
+  // Route image model — carousel slides always use flux-pro for consistency unless overridden
+  const slideRoutingCtx: RoutingContext = {
+    content_type: 'carousel',
+    platform,
+    client_tier,
+    has_brand_images: brandImageUrls.length > 0,
+  }
+  const slideRoute = routeImageModel(slideRoutingCtx)
+  const imageModel = model_override || slideRoute.model
+
   const imageResults = await Promise.allSettled(
     parsed.slides.map(async (slide: any, i: number) => {
       if (!slide.image_prompt) return { ...slide, image_url: null }
@@ -126,17 +173,28 @@ export async function POST(req: NextRequest) {
       )
 
       try {
-        const falResult: any = await fal.run('fal-ai/flux-pro' as any, {
-          input: {
-            prompt: imagePrompt,
-            negative_prompt: negativePrompt,
-            image_size: imageSize,
-            num_images: 1,
-            num_inference_steps: 25,
-            guidance_scale: 3.5,
-            enable_safety_checker: true,
-          },
-        })
+        // Build model-specific input: nano-banana uses aspect_ratio + resolution,
+        // FLUX-family uses image_size + guidance params
+        const isNanaBanana = imageModel.startsWith('fal-ai/nano-banana')
+        const slideAspect = toStandardAspectRatio(platform, 'carousel')
+        const slideInput = isNanaBanana
+          ? {
+              prompt: imagePrompt,
+              aspect_ratio: slideAspect,
+              resolution: (client_tier === 'pro') ? '4K' : '2K',
+              num_images: 1,
+              output_format: 'jpeg',
+            }
+          : {
+              prompt: imagePrompt,
+              negative_prompt: negativePrompt,
+              image_size: imageSize,
+              num_images: 1,
+              num_inference_steps: 25,
+              guidance_scale: 3.5,
+              enable_safety_checker: true,
+            }
+        const falResult: any = await fal.run(imageModel as any, { input: slideInput })
 
         const imageUrl = falResult?.data?.images?.[0]?.url ?? falResult?.images?.[0]?.url
         if (!imageUrl) return { ...slide, image_url: null }
@@ -195,14 +253,19 @@ export async function POST(req: NextRequest) {
     .eq('id', item_id)
 
   const textCost = estimateCost('claude', inputTokens, outputTokens)
-  const imageCost = completedSlides.filter((s: any) => s.image_url).length * 0.025
+  const successfulImages = completedSlides.filter((s: any) => s.image_url).length
+  const imageCost = successfulImages * estimateImageCost(imageModel)
   try {
     await supabase.from('generation_jobs').insert({
       client_id, item_id,
       job_type: 'carousel',
-      model: 'claude-sonnet-4-6 + flux-dev',
+      model: 'claude-opus-4-7',
+      image_model: imageModel,
+      image_mode: slideRoute.mode,
+      routing_reason: `tier=${client_tier} brand_images=${brandImageUrls.length} slides=${completedSlides.length}`,
       cost_eur: textCost + imageCost,
-      status: 'completed', triggered_by: 'operator',
+      status: 'completed',
+      triggered_by: body.triggered_by || 'operator',
     })
   } catch { /* non-critical */ }
 

@@ -2,7 +2,8 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
-import { buildSystemPrompt, selectModel, estimateCost, getBrandImageUrls, VALID_PLATFORMS, VALID_CONTENT_TYPES, type Platform, type ContentType } from '@/lib/brand-prompt'
+import { buildSystemPrompt, estimateCost, getBrandImageUrls, buildBrandHooks, VALID_PLATFORMS, VALID_CONTENT_TYPES, type Platform, type ContentType } from '@/lib/brand-prompt'
+import { routeTextModel, type RoutingContext } from '@/lib/model-router'
 
 const rateLimitMap = new Map<string, { count: number; reset: number }>()
 const RATE_LIMIT = 20
@@ -137,7 +138,8 @@ async function callClaude(
   systemPrompt: string,
   userPrompt: string,
   maxTokens = 1500,
-  imageUrls: string[] = []
+  imageUrls: string[] = [],
+  model = 'claude-sonnet-4-6'
 ) {
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY!, maxRetries: 4 })
 
@@ -166,7 +168,7 @@ async function callClaude(
   }
 
   const response = await client.messages.create({
-    model: 'claude-sonnet-4-6',
+    model,
     max_tokens: maxTokens,
     system: systemPrompt,
     messages: [{ role: 'user', content: userContent }],
@@ -284,9 +286,23 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Model routing — select the best AI model for this content type and tier
+  const routingCtx: RoutingContext = {
+    content_type,
+    platform,
+    client_tier: tier,
+    has_brand_images: Array.isArray(brand.brand_images) && brand.brand_images.length > 0,
+    is_hero,
+  }
+  const hasDeepseekKey = Boolean(process.env.DEEPSEEK_API_KEY)
+  const textModelChoice = routeTextModel(routingCtx, hasDeepseekKey)
+
   // Build brand-aware system prompt and user prompt
   const systemPrompt = buildSystemPrompt(brand, platform, content_type)
-  const userPrompt = buildUserPrompt(platform, content_type, pillar, direction, referenceImages.length > 0)
+  // Inject brand hooks block at the top of the user prompt — forces brand execution, not just context
+  const brandHooks = buildBrandHooks(brand, platform)
+  const baseUserPrompt = buildUserPrompt(platform, content_type, pillar, direction, referenceImages.length > 0)
+  const userPrompt = `${brandHooks}\n\n${baseUserPrompt}`
 
   // Collect image URLs for Claude vision:
   // 1. Brand visual assets (uploaded logos/photos analyzed and stored in brand profile)
@@ -295,11 +311,11 @@ export async function POST(req: NextRequest) {
   const brandImageUrls = getBrandImageUrls(brand)
   const allImageUrls = [...referenceImages, ...brandImageUrls].slice(0, 5)
 
-  const modelChoice = selectModel(platform, content_type, is_hero)
   // Force Claude when images are present — Deepseek doesn't support vision
-  const useModel = (modelChoice === 'deepseek' && process.env.DEEPSEEK_API_KEY && allImageUrls.length === 0)
+  const useModel = (textModelChoice === 'deepseek-chat' && allImageUrls.length === 0)
     ? 'deepseek'
     : 'claude'
+  const claudeModel = textModelChoice !== 'deepseek-chat' ? textModelChoice : 'claude-sonnet-4-6'
   const maxTokens = content_type === 'carousel' ? 3000 : 1500
 
   let rawText: string
@@ -313,7 +329,7 @@ export async function POST(req: NextRequest) {
       inputTokens = result.inputTokens
       outputTokens = result.outputTokens
     } else {
-      const result = await callClaude(systemPrompt, userPrompt, maxTokens, allImageUrls)
+      const result = await callClaude(systemPrompt, userPrompt, maxTokens, allImageUrls, claudeModel)
       rawText = result.text
       inputTokens = result.inputTokens
       outputTokens = result.outputTokens
@@ -331,7 +347,7 @@ export async function POST(req: NextRequest) {
   }
 
   const cost = estimateCost(useModel, inputTokens, outputTokens)
-  const modelName = useModel === 'claude' ? 'claude-sonnet-4-6' : 'deepseek-chat'
+  const modelName = useModel === 'deepseek' ? 'deepseek-chat' : claudeModel
 
   // Shared content fields
   const contentFields: Record<string, any> = {

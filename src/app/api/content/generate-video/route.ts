@@ -23,7 +23,8 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import { fal } from '@fal-ai/client'
-import { buildBrandedVideoPrompt } from '@/lib/brand-prompt'
+import { buildBrandedVideoPrompt, getBrandImageUrls } from '@/lib/brand-prompt'
+import { routeVideoModel, FAL_VIDEO_MODELS, estimateVideoCost } from '@/lib/model-router'
 
 // Give this route enough room on Vercel for parallel queue submissions.
 // fal.queue.submit() is fast (~1-3s each) but the total budget needs to
@@ -79,6 +80,13 @@ export async function POST(req: NextRequest) {
   const shots   = Array.isArray(body.shots)
     ? body.shots as Array<{ order: number; visual_prompt: string; duration_seconds: number }>
     : null
+  // video_style selects the model family:
+  //   'kling'        — default, existing Kling pipeline (backward compat)
+  //   'spokesperson' — HappyHorse (lip-sync, 1080p + native audio)
+  //   'artistic'     — Seedance 2.0 (cinematic brand films, accepts reference images)
+  //   'product'      — LTX 2.0 Pro (static image → animated 4K product showcase)
+  const video_style = String(body.video_style || 'kling').trim() as 'kling' | 'spokesperson' | 'artistic' | 'product'
+  const needs_spokesperson = video_style === 'spokesperson'
 
   const supabase = await getSupabase()
 
@@ -89,7 +97,99 @@ export async function POST(req: NextRequest) {
     .eq('client_id', client_id)
     .single()
 
-  // ── Mode 1: Multi-shot text-to-video ─────────────────────────────────────
+  const brandImageUrls = brand ? getBrandImageUrls(brand) : []
+  const hasBrandImages = brandImageUrls.length > 0
+
+  // ── Mode 0: Professional video models (HappyHorse / Seedance / LTX) ──────
+  // When video_style is not 'kling', route to professional tier models.
+  // All use async queue — same Vercel timeout constraint as Kling.
+  if (video_style !== 'kling') {
+    const videoRoute = routeVideoModel({
+      content_type: 'video',
+      platform: String(body.platform || 'instagram'),
+      client_tier: String(body.client_tier || 'growth'),
+      has_brand_images: hasBrandImages,
+      has_image_source: video_style === 'product',
+      needs_spokesperson,
+    })
+
+    const model = videoRoute.model
+    const mode  = videoRoute.mode
+    const duration_seconds = parseInt(body.duration_seconds) || 5
+
+    // Build prompt with brand context
+    const basePrompt = String(body.prompt || body.direction || '').trim().slice(0, 1000)
+    const enrichedPrompt = brand
+      ? buildBrandedVideoPrompt(basePrompt, brand)
+      : basePrompt
+
+    // Build model-specific input
+    const videoInput: Record<string, any> = {
+      prompt: enrichedPrompt,
+      aspect_ratio: String(body.platform || 'instagram').includes('linkedin') ? '16:9' : '9:16',
+      duration: String(duration_seconds),
+    }
+
+    // Reference-to-video: attach first brand image
+    if (mode === 'reference-to-video' && brandImageUrls[0]) {
+      videoInput.reference_image_url = brandImageUrls[0]
+    }
+
+    // LTX image-to-video: start from existing content item image
+    if (mode === 'image-to-video') {
+      const { data: itemForVideo } = await supabase
+        .from('content_items')
+        .select('image_url')
+        .eq('id', item_id)
+        .single()
+
+      if (!itemForVideo?.image_url) {
+        return NextResponse.json({ error: 'image-to-video requires a generated image on the content item' }, { status: 400 })
+      }
+      videoInput.image_url = itemForVideo.image_url
+      delete videoInput.aspect_ratio // LTX infers aspect from source image
+    }
+
+    let request_id: string
+    try {
+      const result = await fal.queue.submit(model as any, { input: videoInput }) as { request_id: string }
+      request_id = result.request_id
+    } catch (err: any) {
+      return NextResponse.json({ error: `Video queue failed: ${err.message}` }, { status: 500 })
+    }
+
+    await supabase
+      .from('content_items')
+      .update({
+        assembly_manifest: {
+          request_id, model, mode, enrichedPrompt,
+          submitted_at: new Date().toISOString(),
+        },
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', item_id)
+
+    try {
+      await supabase.from('generation_jobs').insert({
+        client_id, item_id,
+        job_type:     'video_generation',
+        model,
+        cost_eur:     estimateVideoCost(model, duration_seconds),
+        status:       'processing',
+        triggered_by: body.triggered_by || 'operator',
+      })
+    } catch { /* non-critical */ }
+
+    return NextResponse.json({
+      success: true,
+      request_id,
+      model,
+      mode,
+      message: `Video queued with ${model}. Poll /api/content/generate-video/status.`,
+    })
+  }
+
+  // ── Mode 1: Multi-shot text-to-video (Kling) ─────────────────────────────
   if (shots && shots.length > 0) {
     const model = KLING_TEXT_TO_VIDEO[quality]
 

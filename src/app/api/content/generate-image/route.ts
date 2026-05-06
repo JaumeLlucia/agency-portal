@@ -2,7 +2,16 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import { fal } from '@fal-ai/client'
-import { buildBrandedImagePrompt, buildCarouselSlidePrompt, buildNegativePrompt } from '@/lib/brand-prompt'
+import { buildBrandedImagePrompt, buildCarouselSlidePrompt, buildNegativePrompt, getBrandImageUrls } from '@/lib/brand-prompt'
+import {
+  routeImageModel,
+  estimateImageCost,
+  toStandardAspectRatio,
+  toIdeogramAspectRatio,
+  toLegacyFluxImageSize,
+  FAL_IMAGE_MODELS,
+  type RoutingContext,
+} from '@/lib/model-router'
 
 fal.config({ credentials: process.env.FAL_API_KEY! })
 
@@ -22,39 +31,103 @@ async function getSupabase() {
   )
 }
 
-const ASPECT_RATIOS: Record<string, string> = {
-  instagram_post: 'square_hd',
-  instagram_story: 'portrait_4_3',
-  instagram_reel: 'portrait_16_9',
-  instagram_carousel: 'square_hd',
-  tiktok_post: 'portrait_16_9',
-  tiktok_carousel: 'portrait_16_9',
-  tiktok_video: 'portrait_16_9',
-  linkedin_post: 'landscape_4_3',
-  facebook_post: 'landscape_4_3',
-  default: 'square_hd',
-}
+/**
+ * Builds the fal.ai input object appropriate for the selected model family.
+ * Each professional model uses a different parameter schema.
+ */
+function buildFalInput(params: {
+  model: string
+  mode: string
+  enrichedPrompt: string
+  negativePrompt: string
+  platform: string
+  content_type: string
+  client_tier: string
+  referenceImageUrl: string | null
+}): Record<string, any> {
+  const { model, mode, enrichedPrompt, negativePrompt, platform, content_type, client_tier, referenceImageUrl } = params
 
-// Flux Pro supports negative prompts — Schnell does not as reliably
-// We send them regardless and let fal.ai handle it
-const FAL_MODELS = {
-  pro: 'fal-ai/flux-pro',
-  schnell: 'fal-ai/flux/schnell',
+  // ── Nano Banana Pro & Edit ───────────────────────────────────────────────
+  if (model.startsWith('fal-ai/nano-banana')) {
+    const input: Record<string, any> = {
+      prompt: enrichedPrompt,
+      aspect_ratio: toStandardAspectRatio(platform, content_type),
+      resolution: client_tier === 'pro' ? '4K' : '2K',
+      num_images: 1,
+      output_format: 'jpeg',
+    }
+    // nano-banana-pro/edit accepts an image_url for the reference scene
+    if (mode !== 'text-to-image' && referenceImageUrl) {
+      input.image_url = referenceImageUrl
+    }
+    return input
+  }
+
+  // ── FLUX.1 Kontext [pro] — reference-composite ───────────────────────────
+  if (model.includes('kontext')) {
+    return {
+      prompt: enrichedPrompt,
+      image_url: referenceImageUrl!,   // required for Kontext
+      guidance_scale: 3.5,
+      num_images: 1,
+      output_format: 'jpeg',
+      aspect_ratio: toStandardAspectRatio(platform, content_type),
+    }
+  }
+
+  // ── Ideogram V3 — text-in-image ──────────────────────────────────────────
+  if (model.includes('ideogram')) {
+    return {
+      prompt: enrichedPrompt,
+      aspect_ratio: toIdeogramAspectRatio(platform, content_type),
+      rendering_speed: 'QUALITY',
+      num_images: 1,
+      // Ideogram handles negative concepts better via the prompt directly
+    }
+  }
+
+  // ── FLUX.2 [pro] — photorealism ──────────────────────────────────────────
+  if (model.includes('flux-2-pro') || model.includes('flux-pro/v1.1')) {
+    return {
+      prompt: enrichedPrompt,
+      negative_prompt: negativePrompt,
+      image_size: toLegacyFluxImageSize(platform, content_type),
+      num_images: 1,
+      guidance_scale: 3.5,
+      num_inference_steps: 28,
+      enable_safety_checker: true,
+    }
+  }
+
+  // ── Legacy FLUX (flux-pro, flux/schnell) — fallback ──────────────────────
+  const isPro = !model.includes('schnell')
+  return {
+    prompt: enrichedPrompt,
+    negative_prompt: isPro ? negativePrompt : undefined,
+    image_size: toLegacyFluxImageSize(platform, content_type),
+    num_images: 1,
+    enable_safety_checker: true,
+    ...(isPro ? { guidance_scale: 3.5, num_inference_steps: 28 } : { num_inference_steps: 4 }),
+  }
 }
 
 export async function POST(req: NextRequest) {
   const body = await req.json()
 
-  const item_id = String(body.item_id || '').trim().slice(0, 36) || null
-  const client_id = String(body.client_id || '').trim().slice(0, 36)
-  const prompt = String(body.prompt || '').trim().slice(0, 1500)
-  const platform = String(body.platform || '').trim().slice(0, 20)
-  const content_type = String(body.content_type || 'post').trim().slice(0, 20)
-  const quality = body.quality === 'pro' ? 'pro' : 'schnell'
-  const series_anchor = String(body.series_anchor || '').trim()
-  const slide_number = parseInt(body.slide_number) || 1
-  // slide_index: 0-based, used to update metadata.slides[n].image_url for carousels
-  const slide_index = body.slide_index !== undefined ? parseInt(body.slide_index) : null
+  const item_id       = String(body.item_id || '').trim().slice(0, 36) || null
+  const client_id     = String(body.client_id || '').trim().slice(0, 36)
+  const prompt        = String(body.prompt || '').trim().slice(0, 1500)
+  const platform      = String(body.platform || '').trim().slice(0, 20)
+  const content_type  = String(body.content_type || 'post').trim().slice(0, 20)
+  const quality       = body.quality === 'pro' ? 'pro' : 'schnell'
+  const client_tier   = String(body.client_tier || (quality === 'pro' ? 'growth' : 'starter'))
+  const model_override = String(body.model_override || '').trim()
+  const series_anchor  = String(body.series_anchor || '').trim()
+  const slide_number   = parseInt(body.slide_number) || 1
+  const slide_index    = body.slide_index !== undefined ? parseInt(body.slide_index) : null
+  // Optional routing hints from operator or n8n
+  const needs_text_overlay = Boolean(body.needs_text)
+  const is_photorealistic  = Boolean(body.is_photorealistic)
 
   if (!client_id || !prompt) {
     return NextResponse.json({ error: 'client_id and prompt are required' }, { status: 400 })
@@ -62,48 +135,64 @@ export async function POST(req: NextRequest) {
 
   const supabase = await getSupabase()
 
-  // Fetch full brand profile
   const { data: brand } = await supabase
     .from('brand_profiles')
     .select('*')
     .eq('client_id', client_id)
     .single()
 
+  const brandImageUrls = brand ? getBrandImageUrls(brand) : []
+  const hasBrandImages = brandImageUrls.length > 0
+  const brandImageCount = brandImageUrls.length
+  const referenceImageUrl = brandImageUrls[0] || null
+
+  // Build routing context and select model
+  const routingCtx: RoutingContext = {
+    content_type,
+    platform,
+    client_tier,
+    has_brand_images: hasBrandImages,
+    brand_image_count: brandImageCount,
+    needs_text_overlay,
+    is_photorealistic,
+  }
+  const routeResult = routeImageModel(routingCtx)
+
+  // model_override from n8n or UI takes precedence
+  const selectedModel = model_override || routeResult.model
+  const selectedMode  = routeResult.mode
+
   // Build fully brand-aware image prompt
-  // For carousel slides: use buildCarouselSlidePrompt to anchor to the shared visual world
   const enrichedPrompt = brand
     ? (series_anchor
         ? buildCarouselSlidePrompt(prompt, series_anchor, brand, slide_number, 5)
         : buildBrandedImagePrompt(prompt, brand, platform, content_type))
     : `${prompt}, professional photography, authentic, high quality`
 
-  // Build negative prompt — kills the stock photo / generic AI look
   const negativePrompt = brand
     ? buildNegativePrompt(brand)
     : 'stock photo, generic, watermark, text, artificial lighting, overprocessed'
 
-  const ratioKey = `${platform}_${content_type}`
-  const imageSize = ASPECT_RATIOS[ratioKey] || ASPECT_RATIOS.default
-  const model = FAL_MODELS[quality]
+  // Kontext requires a reference image — fall back to default if not available
+  const effectiveModel = (selectedModel === FAL_IMAGE_MODELS.KONTEXT && !referenceImageUrl)
+    ? FAL_IMAGE_MODELS.DEFAULT
+    : selectedModel
+  const effectiveMode = (effectiveModel !== selectedModel) ? 'text-to-image' : selectedMode
+
+  const falInput = buildFalInput({
+    model: effectiveModel,
+    mode: effectiveMode,
+    enrichedPrompt,
+    negativePrompt,
+    platform,
+    content_type,
+    client_tier,
+    referenceImageUrl,
+  })
 
   let falResult: any
   try {
-    falResult = await fal.run(model as any, {
-      input: {
-        prompt: enrichedPrompt,
-        negative_prompt: negativePrompt,
-        image_size: imageSize,
-        num_images: 1,
-        enable_safety_checker: true,
-        // Higher quality settings for Pro
-        ...(quality === 'pro' ? {
-          guidance_scale: 3.5,
-          num_inference_steps: 28,
-        } : {
-          num_inference_steps: 4,
-        }),
-      },
-    })
+    falResult = await fal.run(effectiveModel as any, { input: falInput })
   } catch (err: any) {
     return NextResponse.json({ error: `Image generation failed: ${err.message}` }, { status: 500 })
   }
@@ -125,9 +214,7 @@ export async function POST(req: NextRequest) {
       .upload(filename, buffer, { contentType: 'image/jpeg', upsert: true })
 
     if (!uploadError) {
-      const { data: publicUrl } = supabase.storage
-        .from('content-images')
-        .getPublicUrl(filename)
+      const { data: publicUrl } = supabase.storage.from('content-images').getPublicUrl(filename)
       storedUrl = publicUrl.publicUrl
     }
   } catch {
@@ -136,8 +223,6 @@ export async function POST(req: NextRequest) {
 
   if (item_id) {
     if (slide_index !== null && slide_index >= 0) {
-      // Carousel: update the specific slide's image_url inside metadata.slides[n]
-      // Fetch current metadata first, then patch the relevant slide
       const { data: existing } = await supabase
         .from('content_items')
         .select('metadata, image_url')
@@ -155,22 +240,21 @@ export async function POST(req: NextRequest) {
       await supabase
         .from('content_items')
         .update({
-          // slide 0 is the cover image
           ...(slide_index === 0 ? { image_url: storedUrl } : {}),
           metadata: meta,
-          image_model: model,
+          image_model: effectiveModel,
           updated_at: new Date().toISOString(),
         })
         .eq('id', item_id)
     } else {
-    await supabase
-      .from('content_items')
-      .update({
-        image_url: storedUrl,
-        image_model: model,
-        updated_at: new Date().toISOString(),
-      })
-      .eq('id', item_id)
+      await supabase
+        .from('content_items')
+        .update({
+          image_url: storedUrl,
+          image_model: effectiveModel,
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', item_id)
     }
 
     try {
@@ -178,18 +262,23 @@ export async function POST(req: NextRequest) {
         client_id,
         item_id,
         job_type: 'image_generation',
-        model,
-        cost_eur: quality === 'pro' ? 0.05 : 0.003,
+        model: effectiveModel,
+        image_model: effectiveModel,
+        image_mode: effectiveMode,
+        routing_reason: `tier=${client_tier} brand_imgs=${brandImageCount} content=${content_type} text_overlay=${needs_text_overlay} photorealistic=${is_photorealistic}`,
+        cost_eur: estimateImageCost(effectiveModel),
         status: 'completed',
-        triggered_by: 'operator',
+        triggered_by: body.triggered_by || 'operator',
       })
     } catch { /* non-critical */ }
   }
 
   return NextResponse.json({
     image_url: storedUrl,
-    // Return prompts so operator can inspect exactly what was sent
+    model_used: effectiveModel,
+    mode_used: effectiveMode,
     prompt_used: enrichedPrompt,
     negative_prompt_used: negativePrompt,
+    reference_image_used: effectiveMode !== 'text-to-image' ? referenceImageUrl : null,
   })
 }

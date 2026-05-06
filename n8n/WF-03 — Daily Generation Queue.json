@@ -426,9 +426,25 @@
         },
         "workflowInputs": {
           "mappingMode": "defineBelow",
-          "value": {},
+          "value": {
+            "item_id": "={{ $('Mark Pending Generation').item.json.item.id }}",
+            "client_id": "={{ $('Mark Pending Generation').item.json.item.client_id }}",
+            "platform": "={{ $('Mark Pending Generation').item.json.item.platform }}",
+            "content_type": "={{ $('Mark Pending Generation').item.json.item.content_type }}",
+            "prompt": "={{ $json.image_prompt }}",
+            "quality": "pro",
+            "triggered_by": "n8n"
+          },
           "matchingColumns": [],
-          "schema": [],
+          "schema": [
+            { "id": "item_id", "displayName": "item_id", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "client_id", "displayName": "client_id", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "platform", "displayName": "platform", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "content_type", "displayName": "content_type", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "prompt", "displayName": "prompt", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "quality", "displayName": "quality", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "triggered_by", "displayName": "triggered_by", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false }
+          ],
           "attemptToConvertTypes": false,
           "convertFieldsToString": true
         },
@@ -458,71 +474,20 @@
             "item_id": "={{ $('Mark Pending Generation').item.json.item.id }}",
             "client_id": "={{ $('Mark Pending Generation').item.json.item.client_id }}",
             "platform": "={{ $('Mark Pending Generation').item.json.item.platform }}",
+            "content_type": "={{ $('Mark Pending Generation').item.json.item.content_type }}",
             "pillar": "={{ $('Mark Pending Generation').item.json.item.pillar }}",
-            "direction": "={{ $('Mark Pending Generation').item.json.item.direction }}"
+            "direction": "={{ $('Mark Pending Generation').item.json.item.direction }}",
+            "triggered_by": "n8n"
           },
           "matchingColumns": [],
           "schema": [
-            {
-              "id": "item_id",
-              "displayName": "item_id",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            },
-            {
-              "id": "client_id",
-              "displayName": "client_id",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            },
-            {
-              "id": "platform",
-              "displayName": "platform",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            },
-            {
-              "id": "content_type",
-              "displayName": "content_type",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": true
-            },
-            {
-              "id": "pillar",
-              "displayName": "pillar",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            },
-            {
-              "id": "direction",
-              "displayName": "direction",
-              "required": false,
-              "defaultMatch": false,
-              "display": true,
-              "canBeUsedToMatch": true,
-              "type": "string",
-              "removed": false
-            }
+            { "id": "item_id", "displayName": "item_id", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "client_id", "displayName": "client_id", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "platform", "displayName": "platform", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "content_type", "displayName": "content_type", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "pillar", "displayName": "pillar", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "direction", "displayName": "direction", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false },
+            { "id": "triggered_by", "displayName": "triggered_by", "required": false, "defaultMatch": false, "display": true, "canBeUsedToMatch": true, "type": "string", "removed": false }
           ],
           "attemptToConvertTypes": false,
           "convertFieldsToString": true
