@@ -1,35 +1,46 @@
 /**
  * POST /api/portal/calendar/approve
  *
- * Client pre-approves topic cards (draft content_items) before any content
- * is generated. Moves items from 'draft' → 'pending_generation', which the
- * process-queue n8n workflow picks up every 5 minutes to generate captions
- * and images automatically.
+ * Client-side wrapper around the brief lifecycle endpoints. Dispatches to
+ * approve-brief, revise-brief, or discard based on the action.
  *
- * Two modes:
- *   item_id present → approve or reject a single topic card
- *   item_id absent  → bulk approve all drafts for client+month
+ * Body: { item_id?: string, month?: string, action?: 'approve' | 'revise' | 'discard', notes?: string }
  *
- * Auth: client session. Ownership verified via clients.client_user_id.
+ * Modes:
+ *   item_id + action='approve'  → POST /api/content/items/[id]/approve-brief
+ *   item_id + action='revise'   → POST /api/content/items/[id]/revise-brief (notes required)
+ *   item_id + action='discard'  → POST /api/content/items/[id]/discard
+ *   item_id alone (no action)   → defaults to 'approve' (backward compat)
+ *   no item_id + month          → bulk approve all drafts for the month
  *
- * Body: { item_id?: string, month?: string, action?: 'approve' | 'reject' }
- * Default action is 'approve'.
- *
- * THESIS NOTE: This is the first human-in-the-loop gate. The client sees
- * topic titles and creative briefs, not finished content. This preserves
- * brand direction while removing manual production work.
+ * Auth: client session (Clerk). The downstream endpoints verify ownership;
+ * this route forwards the user's email-derived authentication.
  */
 
 import { currentUser } from '@clerk/nextjs/server'
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse, type NextRequest } from 'next/server'
 
+function appUrl() {
+  return process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app'
+}
+
+async function callItem(itemId: string, suffix: string, body: Record<string, any> = {}) {
+  return fetch(`${appUrl()}/api/content/items/${itemId}/${suffix}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-webhook-secret': process.env.WEBHOOK_SECRET || '',
+    },
+    body: JSON.stringify(body),
+  })
+}
+
 export async function POST(req: NextRequest) {
   const clerkUser = await currentUser()
   if (!clerkUser) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
-
   const email = clerkUser.emailAddresses[0]?.emailAddress
   if (!email) {
     return NextResponse.json({ error: 'No email' }, { status: 400 })
@@ -37,14 +48,14 @@ export async function POST(req: NextRequest) {
 
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
   )
 
   const { data: client } = await supabase
     .from('clients')
     .select('id')
     .eq('email', email)
-    .single()
+    .maybeSingle()
 
   if (!client) {
     return NextResponse.json({ error: 'Client not found' }, { status: 404 })
@@ -53,57 +64,73 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}))
   const item_id = String(body.item_id || '').trim()
   const month = String(body.month || '').trim()
-  const action = body.action === 'reject' ? 'reject' : 'approve'
-  const now = new Date().toISOString()
+  const action = ['approve', 'revise', 'discard', 'reject'].includes(body.action)
+    ? (body.action === 'reject' ? 'discard' : body.action)
+    : 'approve'
+  const notes = String(body.notes || '').trim().slice(0, 1500)
 
   if (item_id) {
-    // Single-item approve or reject
-    const newStatus = action === 'reject' ? 'rejected' : 'pending_generation'
-    const { error } = await supabase
+    // Verify ownership before dispatch
+    const { data: ownItem } = await supabase
       .from('content_items')
-      .update({ status: newStatus, updated_at: now })
+      .select('id')
       .eq('id', item_id)
       .eq('client_id', client.id)
-      .eq('status', 'draft')
-
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      .maybeSingle()
+    if (!ownItem) {
+      return NextResponse.json({ error: 'Item not found' }, { status: 404 })
     }
 
-    return NextResponse.json({ success: true, item_id, action })
+    if (action === 'revise') {
+      if (!notes) {
+        return NextResponse.json({ error: 'notes required for revise' }, { status: 400 })
+      }
+      const r = await callItem(item_id, 'revise-brief', { notes })
+      const data = await r.json().catch(() => ({}))
+      if (!r.ok) return NextResponse.json({ error: data.error || 'Revise failed' }, { status: r.status })
+      return NextResponse.json({ ok: true, action: 'revise', revision_count: data.revision_count })
+    }
+
+    if (action === 'discard') {
+      const r = await callItem(item_id, 'discard', { reason: notes })
+      const data = await r.json().catch(() => ({}))
+      if (!r.ok) return NextResponse.json({ error: data.error || 'Discard failed' }, { status: r.status })
+      return NextResponse.json({ ok: true, action: 'discard' })
+    }
+
+    // approve
+    const r = await callItem(item_id, 'approve-brief')
+    const data = await r.json().catch(() => ({}))
+    if (!r.ok) return NextResponse.json({ error: data.error || 'Approve failed' }, { status: r.status })
+    return NextResponse.json({ ok: true, action: 'approve', status: data.status })
   }
 
-  // Bulk approve — all drafts for client in this month
+  // Bulk approve all drafts for the month
   if (!month) {
     return NextResponse.json({ error: 'month is required for bulk approval (YYYY-MM)' }, { status: 400 })
   }
-
   const [y, m] = month.split('-').map(Number)
   if (isNaN(y) || isNaN(m)) {
     return NextResponse.json({ error: 'Invalid month format. Use YYYY-MM' }, { status: 400 })
   }
-
   const firstDay = new Date(y, m - 1, 1).toISOString()
   const lastDay = new Date(y, m, 0, 23, 59, 59, 999).toISOString()
 
-  const { error, count } = await supabase
+  const { data: drafts } = await supabase
     .from('content_items')
-    .update({ status: 'pending_generation', updated_at: now })
+    .select('id')
     .eq('client_id', client.id)
     .eq('status', 'draft')
     .gte('scheduled_at', firstDay)
     .lte('scheduled_at', lastDay)
 
-  if (error) {
-    return NextResponse.json({ error: error.message }, { status: 500 })
-  }
+  let count = 0
+  await Promise.all(
+    (drafts ?? []).map(async (d: any) => {
+      const r = await callItem(d.id, 'approve-brief')
+      if (r.ok) count++
+    })
+  )
 
-  // Mark calendar summary as approved
-  await supabase
-    .from('content_calendars')
-    .update({ status: 'approved', approved_at: now, updated_at: now })
-    .eq('client_id', client.id)
-    .eq('month', month)
-
-  return NextResponse.json({ success: true, month, approved: count ?? 'all drafts' })
+  return NextResponse.json({ ok: true, month, approved: count })
 }

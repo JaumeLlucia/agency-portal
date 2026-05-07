@@ -51,6 +51,7 @@ type Item = {
   direction?: string
   rationale?: string
   calendar_id?: string
+  brief_revision_count?: number
 }
 
 type Calendar = {
@@ -64,7 +65,7 @@ type Calendar = {
   generation_triggered_at?: string
 }
 
-type ItemAction = 'idle' | 'approving' | 'approved' | 'discarding' | 'discarded'
+type ItemAction = 'idle' | 'approving' | 'approved' | 'discarding' | 'discarded' | 'revising' | 'revised'
 
 type Props = {
   clientId: string
@@ -79,11 +80,13 @@ type Props = {
   onDiscardItem: (itemId: string, note: string) => Promise<{ success: boolean; error?: string }>
   onRejectCalendar: (feedback: string) => Promise<{ success: boolean; error?: string }>
   onGenerateCalendar: (brief: string) => Promise<{ success: boolean; error?: string; items_created?: number }>
+  onReviseItemBrief?: (itemId: string, notes: string) => Promise<{ success: boolean; error?: string }>
 }
 
 export default function CalendarShell({
   clientId, client, items, calendar, year, month, monthKey,
   onActivateAll, onApproveItem, onDiscardItem, onRejectCalendar, onGenerateCalendar,
+  onReviseItemBrief,
 }: Props) {
   const router = useRouter()
 
@@ -100,6 +103,8 @@ export default function CalendarShell({
   const [itemActions, setItemActions] = useState<Record<string, ItemAction>>({})
   const [itemNotes, setItemNotes] = useState<Record<string, string>>({})
   const [discardOpen, setDiscardOpen] = useState<string | null>(null)
+  const [reviseOpen, setReviseOpen] = useState<string | null>(null)
+  const [reviseNotes, setReviseNotes] = useState<Record<string, string>>({})
 
   // Bulk activate
   const [activatingAll, setActivatingAll] = useState(false)
@@ -209,6 +214,22 @@ export default function CalendarShell({
       setItemActions(prev => ({ ...prev, [itemId]: 'discarded' }))
       setDiscardOpen(null)
       if (selectedItem?.id === itemId) setSelectedItem(null)
+    } else {
+      setItemActions(prev => ({ ...prev, [itemId]: 'idle' }))
+    }
+  }
+
+  async function handleReviseItemBrief(itemId: string) {
+    if (!onReviseItemBrief) return
+    const notes = (reviseNotes[itemId] || '').trim()
+    if (!notes) return
+    setItemActions(prev => ({ ...prev, [itemId]: 'revising' }))
+    const result = await onReviseItemBrief(itemId, notes)
+    if (result.success) {
+      setReviseOpen(null)
+      setReviseNotes(prev => ({ ...prev, [itemId]: '' }))
+      // Refresh to show new brief
+      setTimeout(() => router.refresh(), 400)
     } else {
       setItemActions(prev => ({ ...prev, [itemId]: 'idle' }))
     }
@@ -607,9 +628,14 @@ export default function CalendarShell({
                   note={itemNotes[panelItem.id] || ''}
                   discardOpen={discardOpen}
                   setDiscardOpen={setDiscardOpen}
+                  reviseOpen={reviseOpen}
+                  setReviseOpen={setReviseOpen}
+                  reviseNote={reviseNotes[panelItem.id] || ''}
+                  onReviseNoteChange={v => setReviseNotes(prev => ({ ...prev, [panelItem.id]: v }))}
                   onNoteChange={v => setItemNotes(prev => ({ ...prev, [panelItem.id]: v }))}
                   onApprove={() => handleApproveItem(panelItem.id)}
                   onDiscard={() => handleDiscardItem(panelItem.id)}
+                  onRevise={onReviseItemBrief ? () => handleReviseItemBrief(panelItem.id) : undefined}
                 />
               )}
 
@@ -674,9 +700,14 @@ export default function CalendarShell({
                   note={itemNotes[item.id] || ''}
                   discardOpen={discardOpen}
                   setDiscardOpen={setDiscardOpen}
+                  reviseOpen={reviseOpen}
+                  setReviseOpen={setReviseOpen}
+                  reviseNote={reviseNotes[item.id] || ''}
+                  onReviseNoteChange={v => setReviseNotes(prev => ({ ...prev, [item.id]: v }))}
                   onNoteChange={v => setItemNotes(prev => ({ ...prev, [item.id]: v }))}
                   onApprove={() => handleApproveItem(item.id)}
                   onDiscard={() => handleDiscardItem(item.id)}
+                  onRevise={onReviseItemBrief ? () => handleReviseItemBrief(item.id) : undefined}
                 />
               ))}
             </div>
@@ -805,7 +836,9 @@ export default function CalendarShell({
 function ItemDetailPanel({
   item, clientId, localAction, note,
   discardOpen, setDiscardOpen,
-  onNoteChange, onApprove, onDiscard,
+  reviseOpen, setReviseOpen,
+  reviseNote, onReviseNoteChange,
+  onNoteChange, onApprove, onDiscard, onRevise,
 }: {
   item: Item
   clientId: string
@@ -813,9 +846,14 @@ function ItemDetailPanel({
   note: string
   discardOpen: string | null
   setDiscardOpen: (v: string | null) => void
+  reviseOpen: string | null
+  setReviseOpen: (v: string | null) => void
+  reviseNote: string
+  onReviseNoteChange: (v: string) => void
   onNoteChange: (v: string) => void
   onApprove: () => Promise<void>
   onDiscard: () => Promise<void>
+  onRevise?: () => Promise<void>
 }) {
   const isDone = localAction === 'approved' || localAction === 'discarded'
 
@@ -866,21 +904,58 @@ function ItemDetailPanel({
         </div>
       )}
 
+      {!!item.brief_revision_count && item.brief_revision_count > 0 && (
+        <div style={{ marginBottom: '10px', fontSize: '10px', color: '#C4956A', letterSpacing: '1px' }}>
+          REVISED ×{item.brief_revision_count}
+        </div>
+      )}
+
       {!isDone && item.status === 'draft' && (
-        <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
+        <div style={{ display: 'flex', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
           <button
             onClick={onApprove}
             disabled={localAction === 'approving'}
-            style={{ flex: 1, padding: '8px 12px', background: '#0a1a0a', border: '1px solid #8DB4A033', borderRadius: '8px', color: '#8DB4A0', fontSize: '12px', cursor: 'pointer', opacity: localAction === 'approving' ? 0.6 : 1 }}
+            style={{ flex: 1, minWidth: '120px', padding: '8px 12px', background: '#0a1a0a', border: '1px solid #8DB4A033', borderRadius: '8px', color: '#8DB4A0', fontSize: '12px', cursor: 'pointer', opacity: localAction === 'approving' ? 0.6 : 1 }}
           >
             {localAction === 'approving' ? 'Approving…' : 'Approve brief ✓'}
           </button>
+          {onRevise && (
+            <button
+              onClick={() => setReviseOpen(reviseOpen === item.id ? null : item.id)}
+              style={{ padding: '8px 12px', background: 'transparent', border: '1px solid #C4956A33', borderRadius: '8px', color: '#C4956A', fontSize: '12px', cursor: 'pointer' }}
+            >
+              💬 Revise
+            </button>
+          )}
           <button
             onClick={() => setDiscardOpen(discardOpen === item.id ? null : item.id)}
             style={{ padding: '8px 12px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#444', fontSize: '12px', cursor: 'pointer' }}
           >
             Discard
           </button>
+        </div>
+      )}
+
+      {reviseOpen === item.id && !isDone && onRevise && (
+        <div style={{ background: '#111', border: '1px solid #2a2a2a', borderRadius: '8px', padding: '12px', marginBottom: '12px' }}>
+          <div style={{ fontSize: '12px', color: '#555', marginBottom: '8px' }}>What should change in this brief?</div>
+          <textarea
+            value={reviseNote}
+            onChange={e => onReviseNoteChange(e.target.value)}
+            placeholder="e.g. Make it about Sunday family rituals instead of weeknight cooking. Less promotional, more storytelling."
+            rows={3}
+            style={{ width: '100%', background: '#0f0f0f', border: '1px solid #2a2a2a', borderRadius: '6px', color: '#e0ddd8', fontSize: '12px', padding: '7px 10px', boxSizing: 'border-box', resize: 'vertical' }}
+          />
+          <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+            <button onClick={() => setReviseOpen(null)} style={{ flex: 1, padding: '7px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '6px', color: '#555', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
+            <button
+              onClick={onRevise}
+              disabled={localAction === 'revising' || !reviseNote.trim()}
+              style={{ flex: 1, padding: '7px', background: '#1a1409', border: '1px solid #C4956A33', borderRadius: '6px', color: '#C4956A', fontSize: '12px', cursor: 'pointer', opacity: !reviseNote.trim() ? 0.5 : 1 }}
+            >
+              {localAction === 'revising' ? 'Rewriting…' : 'Rewrite brief'}
+            </button>
+          </div>
         </div>
       )}
 
@@ -915,7 +990,9 @@ function ItemDetailPanel({
 function DraftCard({
   item, clientId, localAction, note,
   discardOpen, setDiscardOpen,
-  onNoteChange, onApprove, onDiscard,
+  reviseOpen, setReviseOpen,
+  reviseNote, onReviseNoteChange,
+  onNoteChange, onApprove, onDiscard, onRevise,
 }: {
   item: Item
   clientId: string
@@ -923,9 +1000,14 @@ function DraftCard({
   note: string
   discardOpen: string | null
   setDiscardOpen: (v: string | null) => void
+  reviseOpen: string | null
+  setReviseOpen: (v: string | null) => void
+  reviseNote: string
+  onReviseNoteChange: (v: string) => void
   onNoteChange: (v: string) => void
   onApprove: () => Promise<void>
   onDiscard: () => Promise<void>
+  onRevise?: () => Promise<void>
 }) {
   const isApproved = localAction === 'approved'
   const isDiscarded = localAction === 'discarded'
@@ -981,7 +1063,7 @@ function DraftCard({
 
         {/* Action column */}
         {!isDone && (
-          <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: '8px', minWidth: '110px' }}>
+          <div style={{ flexShrink: 0, display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '120px' }}>
             <button
               onClick={onApprove}
               disabled={localAction === 'approving'}
@@ -995,6 +1077,15 @@ function DraftCard({
             >
               {localAction === 'approving' ? 'Approving…' : 'Approve ✓'}
             </button>
+            {onRevise && (
+              <button
+                onClick={() => setReviseOpen(reviseOpen === item.id ? null : item.id)}
+                disabled={localAction === 'revising'}
+                style={{ padding: '8px 14px', background: 'transparent', border: '1px solid #C4956A33', borderRadius: '7px', color: '#C4956A', fontSize: '12px', cursor: 'pointer' }}
+              >
+                💬 Revise
+              </button>
+            )}
             <button
               onClick={() => setDiscardOpen(discardOpen === item.id ? null : item.id)}
               style={{ padding: '8px 14px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '7px', color: '#444', fontSize: '12px', cursor: 'pointer' }}
@@ -1004,6 +1095,36 @@ function DraftCard({
           </div>
         )}
       </div>
+
+      {/* Revise note */}
+      {reviseOpen === item.id && !isDone && onRevise && (
+        <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #1e1e1e' }}>
+          <div style={{ fontSize: '12px', color: '#C4956A', marginBottom: '8px' }}>What should change in this brief? Claude rewrites it from your notes + brand DNA.</div>
+          <textarea
+            value={reviseNote}
+            onChange={e => onReviseNoteChange(e.target.value)}
+            placeholder="e.g. Make this about the family ritual angle, not the recipe steps. Mention the wood-fired oven."
+            rows={3}
+            style={{ width: '100%', background: '#111', border: '1px solid #2a2a2a', borderRadius: '7px', color: '#e0ddd8', fontSize: '12px', padding: '8px 12px', resize: 'vertical', boxSizing: 'border-box' }}
+          />
+          <div style={{ display: 'flex', gap: '8px', marginTop: '8px', justifyContent: 'flex-end' }}>
+            <button onClick={() => setReviseOpen(null)} style={{ padding: '7px 12px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '7px', color: '#555', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
+            <button
+              onClick={onRevise}
+              disabled={localAction === 'revising' || !reviseNote.trim()}
+              style={{ padding: '7px 14px', background: '#1a1409', border: '1px solid #C4956A33', borderRadius: '7px', color: '#C4956A', fontSize: '12px', cursor: 'pointer', opacity: !reviseNote.trim() ? 0.5 : 1 }}
+            >
+              {localAction === 'revising' ? 'Rewriting…' : 'Rewrite brief'}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {(item.brief_revision_count ?? 0) > 0 && (
+        <div style={{ marginTop: '10px', fontSize: '10px', color: '#C4956A', letterSpacing: '1px' }}>
+          REVISED ×{item.brief_revision_count}
+        </div>
+      )}
 
       {/* Discard note */}
       {discardOpen === item.id && !isDone && (

@@ -290,6 +290,87 @@ CRITICAL OUTPUT RULE: Your response must be ONLY a valid JSON object. No text be
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// BRIEF REVISION PROMPT BUILDER
+// Used by /api/content/items/[id]/revise-brief.
+// Takes a calendar item's original brief + reviewer feedback and produces a
+// fresh brief grounded in the brand DNA. The output stays in the same calendar
+// slot — same scheduled_at, platform, content_type — but the title, direction,
+// and rationale are rewritten to address the feedback.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function buildBriefRevisionPrompt(
+  current: {
+    title: string
+    direction: string
+    rationale: string
+    pillar: string
+    platform: string
+    content_type: string
+    scheduled_at?: string | null
+  },
+  reviewerNotes: string,
+  brand: Record<string, any>,
+): { system: string; user: string } {
+  const dnaCard = buildBrandDNACard(brand)
+  const reviewerLabel = 'reviewer'
+
+  const system = `You are a senior content strategist revising a single calendar brief based on ${reviewerLabel} feedback.
+
+You will be given:
+1. The brand brief (BRAND BRIEF section)
+2. The current draft brief for this calendar slot (CURRENT BRIEF)
+3. The reviewer's feedback (REVISION NOTES)
+
+Your job is to rewrite the brief so that it directly addresses the feedback, while still:
+- Staying inside this brand's voice, pillars, and constraints
+- Keeping the same platform, content type, and scheduled date
+- Producing something concrete enough that a copywriter and image generator can execute it without re-asking
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+BRAND BRIEF
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${dnaCard}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+WRITING STANDARDS FOR THE NEW BRIEF
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+• title: 5-10 words, internal label, scannable in a calendar grid
+• direction: 60-120 words. A creative brief — what to make, why, the angle, the visual feel. Specific, not generic. Should give the copywriter and image generator enough to act without further questions.
+• rationale: 1-2 sentences explaining why THIS post belongs in this brand's month strategy. Connects the brief back to the brand's content pillars or audience needs.
+
+CRITICAL OUTPUT RULE: Respond with ONLY a valid JSON object. No prose. No markdown. No code fences.
+
+{
+  "title": "...",
+  "direction": "...",
+  "rationale": "..."
+}`
+
+  const user = `CURRENT BRIEF
+Platform: ${current.platform}
+Content type: ${current.content_type}
+Pillar: ${current.pillar || '—'}
+${current.scheduled_at ? `Scheduled: ${current.scheduled_at}` : ''}
+
+Title: ${current.title || '(none)'}
+
+Direction:
+${current.direction || '(none)'}
+
+Rationale:
+${current.rationale || '(none)'}
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+REVISION NOTES FROM ${reviewerLabel.toUpperCase()}
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+${reviewerNotes}
+
+Rewrite the brief addressing this feedback. Output JSON only.`
+
+  return { system, user }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // CAROUSEL SYSTEM PROMPT BUILDER
 // Full brand-aware system prompt for multi-slide carousel generation.
 // Includes brand DNA, visual mood board, slide structure, and JSON schema.

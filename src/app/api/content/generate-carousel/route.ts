@@ -20,6 +20,7 @@ import {
   type Platform,
 } from '@/lib/brand-prompt'
 import { routeImageModel, estimateImageCost, toStandardAspectRatio, FAL_IMAGE_MODELS, type RoutingContext } from '@/lib/model-router'
+import { pickReferenceImages, hydrateReferenceImages } from '@/lib/image-picker'
 
 fal.config({ credentials: process.env.FAL_API_KEY! })
 
@@ -75,6 +76,9 @@ export async function POST(req: NextRequest) {
   const platform      = String(body.platform || 'instagram').trim() as Platform
   const client_tier   = String(body.client_tier || 'growth')
   const model_override = String(body.model_override || '').trim()
+  const provided_reference_ids: string[] = Array.isArray(body.reference_image_ids)
+    ? body.reference_image_ids.map((x: any) => String(x).trim()).filter(Boolean).slice(0, 3)
+    : []
 
   if (!client_id || !item_id) {
     return NextResponse.json({ error: 'client_id and item_id are required' }, { status: 400 })
@@ -98,8 +102,37 @@ export async function POST(req: NextRequest) {
   const systemPrompt = buildCarouselSystemPrompt(brand, slide_count, direction || undefined, pillar || undefined, platform)
   const userPrompt = `Create a ${slide_count}-slide carousel for ${platform}. Return only the JSON object.`
 
-  // Fetch brand images for vision — gives Claude actual visual reference for the series anchor
-  const brandImageUrls = getBrandImageUrls(brand)
+  // ── Reference image selection ─────────────────────────────────────────────
+  // For carousels, pick images ONCE (coherent visual series across slides) using
+  // the brief direction + pillar. The picked images are passed to fal.ai for
+  // every slide and to Claude as vision inputs for the series anchor.
+  let pickerResult: { ids: string[]; urls: string[]; reason: string } = {
+    ids: [], urls: [], reason: '',
+  }
+  const carouselBrief = `${pillar ? `Pillar: ${pillar}\n` : ''}${direction || 'general brand carousel'}`
+
+  if (provided_reference_ids.length > 0) {
+    const hydrated = await hydrateReferenceImages(client_id, provided_reference_ids)
+    pickerResult = { ...hydrated, reason: 'caller-provided ids' }
+  } else {
+    try {
+      pickerResult = await pickReferenceImages({
+        client_id,
+        brief: carouselBrief,
+        content_type: 'carousel',
+        platform,
+        max_picks: 3,
+      })
+    } catch (err: any) {
+      console.error('[generate-carousel] picker failed:', err.message)
+    }
+  }
+
+  // Use picked URLs as Claude vision inputs (better than legacy getBrandImageUrls)
+  const brandImageUrls = pickerResult.urls.length > 0
+    ? pickerResult.urls
+    : getBrandImageUrls(brand)
+
   const fetchedImages = brandImageUrls.length > 0
     ? await Promise.all(brandImageUrls.map(fetchImageAsBase64))
     : []
@@ -156,9 +189,12 @@ export async function POST(req: NextRequest) {
     platform,
     client_tier,
     has_brand_images: brandImageUrls.length > 0,
+    brand_image_count: brandImageUrls.length,
   }
   const slideRoute = routeImageModel(slideRoutingCtx)
   const imageModel = model_override || slideRoute.model
+  const slideReferenceUrl = brandImageUrls[0] || null
+  const usesReference = slideRoute.mode !== 'text-to-image' && Boolean(slideReferenceUrl)
 
   const imageResults = await Promise.allSettled(
     parsed.slides.map(async (slide: any, i: number) => {
@@ -174,26 +210,44 @@ export async function POST(req: NextRequest) {
 
       try {
         // Build model-specific input: nano-banana uses aspect_ratio + resolution,
-        // FLUX-family uses image_size + guidance params
+        // FLUX-family uses image_size + guidance params, Kontext requires image_url
         const isNanaBanana = imageModel.startsWith('fal-ai/nano-banana')
+        const isKontext = imageModel.includes('kontext')
         const slideAspect = toStandardAspectRatio(platform, 'carousel')
-        const slideInput = isNanaBanana
-          ? {
-              prompt: imagePrompt,
-              aspect_ratio: slideAspect,
-              resolution: (client_tier === 'pro') ? '4K' : '2K',
-              num_images: 1,
-              output_format: 'jpeg',
-            }
-          : {
-              prompt: imagePrompt,
-              negative_prompt: negativePrompt,
-              image_size: imageSize,
-              num_images: 1,
-              num_inference_steps: 25,
-              guidance_scale: 3.5,
-              enable_safety_checker: true,
-            }
+
+        let slideInput: Record<string, any>
+        if (isKontext && slideReferenceUrl) {
+          slideInput = {
+            prompt: imagePrompt,
+            image_url: slideReferenceUrl,
+            aspect_ratio: slideAspect,
+            guidance_scale: 3.5,
+            num_images: 1,
+            output_format: 'jpeg',
+          }
+        } else if (isNanaBanana) {
+          slideInput = {
+            prompt: imagePrompt,
+            aspect_ratio: slideAspect,
+            resolution: (client_tier === 'pro') ? '4K' : '2K',
+            num_images: 1,
+            output_format: 'jpeg',
+          }
+          // nano-banana edit accepts an image_url for the reference
+          if (imageModel.includes('/edit') && slideReferenceUrl) {
+            slideInput.image_url = slideReferenceUrl
+          }
+        } else {
+          slideInput = {
+            prompt: imagePrompt,
+            negative_prompt: negativePrompt,
+            image_size: imageSize,
+            num_images: 1,
+            num_inference_steps: 25,
+            guidance_scale: 3.5,
+            enable_safety_checker: true,
+          }
+        }
         const falResult: any = await fal.run(imageModel as any, { input: slideInput })
 
         const imageUrl = falResult?.data?.images?.[0]?.url ?? falResult?.images?.[0]?.url
@@ -262,7 +316,9 @@ export async function POST(req: NextRequest) {
       model: 'claude-opus-4-7',
       image_model: imageModel,
       image_mode: slideRoute.mode,
-      routing_reason: `tier=${client_tier} brand_images=${brandImageUrls.length} slides=${completedSlides.length}`,
+      routing_reason: `tier=${client_tier} brand_images=${brandImageUrls.length} slides=${completedSlides.length} reference=${usesReference}`,
+      reference_image_ids: pickerResult.ids.length > 0 ? pickerResult.ids : null,
+      image_picker_reason: pickerResult.reason || null,
       cost_eur: textCost + imageCost,
       status: 'completed',
       triggered_by: body.triggered_by || 'operator',
@@ -280,5 +336,9 @@ export async function POST(req: NextRequest) {
     total_slides:         completedSlides.length,
     failed_images:        failedImages,
     cost_eur:             textCost + imageCost,
+    image_model_used:     imageModel,
+    image_mode_used:      slideRoute.mode,
+    reference_image_ids:  pickerResult.ids,
+    picker_reason:        pickerResult.reason,
   })
 }

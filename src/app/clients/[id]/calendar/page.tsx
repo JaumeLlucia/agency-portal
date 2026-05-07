@@ -40,7 +40,7 @@ export default async function ClientCalendarPage({
   const [clientRes, itemsRes, calendarRes] = await Promise.all([
     supabase.from('clients').select('id, name, tier').eq('id', clientId).single(),
     supabase.from('content_items')
-      .select('id, platform, content_type, status, caption, scheduled_at, pillar, title, direction, rationale, calendar_id')
+      .select('id, platform, content_type, status, caption, scheduled_at, pillar, title, direction, rationale, calendar_id, brief_revision_count')
       .eq('client_id', clientId)
       .gte('scheduled_at', firstDay.toISOString())
       .lte('scheduled_at', lastDay.toISOString())
@@ -54,8 +54,30 @@ export default async function ClientCalendarPage({
 
   const calendarId = calendarRes.data?.id
 
+  // ── Helpers ──────────────────────────────────────────────────────────────
+  function appUrl() {
+    return process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app'
+  }
+
+  async function callItemEndpoint(itemId: string, suffix: string, body: Record<string, any> = {}): Promise<{ ok: boolean; error?: string; data?: any }> {
+    try {
+      const res = await fetch(`${appUrl()}/api/content/items/${itemId}/${suffix}`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-webhook-secret': process.env.WEBHOOK_SECRET || '',
+        },
+        body: JSON.stringify(body),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) return { ok: false, error: data.error || `HTTP ${res.status}` }
+      return { ok: true, data }
+    } catch (e: any) {
+      return { ok: false, error: e.message }
+    }
+  }
+
   // ── Server actions ────────────────────────────────────────────────────────
-  // These run on the server so they can use WEBHOOK_SECRET and service role key.
 
   async function activateCalendar(): Promise<{ success: boolean; error?: string; itemsActivated?: number }> {
     'use server'
@@ -66,111 +88,66 @@ export default async function ClientCalendarPage({
       process.env.SUPABASE_SERVICE_ROLE_KEY!,
       { cookies: { getAll: () => cs.getAll(), setAll: () => {} } }
     )
-    const ts = new Date().toISOString()
-    const { data: activated, error: itemsErr } = await db
+    const { data: drafts, error } = await db
       .from('content_items')
-      .update({ status: 'pending_generation', updated_at: ts })
+      .select('id')
       .eq('calendar_id', calendarId)
       .eq('status', 'draft')
-      .select('id')
-    if (itemsErr) return { success: false, error: itemsErr.message }
+    if (error) return { success: false, error: error.message }
 
-    await db.from('content_calendars')
-      .update({ status: 'approved', approved_at: ts, generation_triggered_at: ts, updated_at: ts })
-      .eq('id', calendarId)
-
-    // Fire-and-forget: kick off the first generation batch immediately
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app'
-    fetch(`${appUrl}/api/webhooks/process-queue`, {
-      method: 'POST',
-      headers: { 'x-webhook-secret': process.env.WEBHOOK_SECRET || '', 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    }).catch(() => {})
+    let count = 0
+    // Bulk approve = call approve-brief for each draft item.
+    // approve-brief idempotently fires WF-GEN per item.
+    await Promise.all(
+      (drafts ?? []).map(async (d) => {
+        const r = await callItemEndpoint(d.id, 'approve-brief')
+        if (r.ok) count++
+      })
+    )
 
     revalidatePath(`/clients/${clientId}/calendar`)
-    return { success: true, itemsActivated: activated?.length ?? 0 }
+    return { success: true, itemsActivated: count }
   }
 
   async function approveItem(itemId: string): Promise<{ success: boolean; error?: string; allDone?: boolean }> {
     'use server'
-    const cs = await cookies()
-    const db = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      { cookies: { getAll: () => cs.getAll(), setAll: () => {} } }
-    )
-    const ts = new Date().toISOString()
+    const r = await callItemEndpoint(itemId, 'approve-brief')
+    if (!r.ok) return { success: false, error: r.error }
 
-    const { error } = await db
-      .from('content_items')
-      .update({ status: 'pending_generation', updated_at: ts })
-      .eq('id', itemId)
-      .eq('status', 'draft')
-    if (error) return { success: false, error: error.message }
-
-    // Check whether all draft items for this calendar are now resolved
+    // Check whether any drafts remain on this calendar
     let allDone = false
     if (calendarId) {
+      const cs = await cookies()
+      const db = createServerClient(
+        process.env.NEXT_PUBLIC_SUPABASE_URL!,
+        process.env.SUPABASE_SERVICE_ROLE_KEY!,
+        { cookies: { getAll: () => cs.getAll(), setAll: () => {} } }
+      )
       const { count: remaining } = await db
         .from('content_items')
         .select('*', { count: 'exact', head: true })
         .eq('calendar_id', calendarId)
         .eq('status', 'draft')
-
-      if ((remaining ?? 1) === 0) {
-        allDone = true
-        await db.from('content_calendars')
-          .update({ status: 'approved', approved_at: ts, generation_triggered_at: ts, updated_at: ts })
-          .eq('id', calendarId)
-      }
+      allDone = (remaining ?? 1) === 0
     }
-
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app'
-    fetch(`${appUrl}/api/webhooks/process-queue`, {
-      method: 'POST',
-      headers: { 'x-webhook-secret': process.env.WEBHOOK_SECRET || '', 'Content-Type': 'application/json' },
-      body: JSON.stringify({}),
-    }).catch(() => {})
 
     revalidatePath(`/clients/${clientId}/calendar`)
     return { success: true, allDone }
   }
 
+  async function reviseItemBrief(itemId: string, notes: string): Promise<{ success: boolean; error?: string }> {
+    'use server'
+    if (!notes?.trim()) return { success: false, error: 'Notes required' }
+    const r = await callItemEndpoint(itemId, 'revise-brief', { notes })
+    if (!r.ok) return { success: false, error: r.error }
+    revalidatePath(`/clients/${clientId}/calendar`)
+    return { success: true }
+  }
+
   async function discardItem(itemId: string, note: string): Promise<{ success: boolean; error?: string }> {
     'use server'
-    const cs = await cookies()
-    const db = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      { cookies: { getAll: () => cs.getAll(), setAll: () => {} } }
-    )
-    const ts = new Date().toISOString()
-
-    const { error } = await db
-      .from('content_items')
-      .update({ status: 'rejected', revision_notes: note || 'Discarded from calendar', updated_at: ts })
-      .eq('id', itemId)
-    if (error) return { success: false, error: error.message }
-
-    // If no drafts remain but some are pending_generation, mark calendar as approved
-    if (calendarId) {
-      const [{ count: draftCount }, { count: pendingCount }] = await Promise.all([
-        db.from('content_items').select('*', { count: 'exact', head: true }).eq('calendar_id', calendarId).eq('status', 'draft'),
-        db.from('content_items').select('*', { count: 'exact', head: true }).eq('calendar_id', calendarId).eq('status', 'pending_generation'),
-      ])
-      if ((draftCount ?? 1) === 0 && (pendingCount ?? 0) > 0) {
-        await db.from('content_calendars')
-          .update({ status: 'approved', approved_at: ts, generation_triggered_at: ts, updated_at: ts })
-          .eq('id', calendarId)
-        const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app'
-        fetch(`${appUrl}/api/webhooks/process-queue`, {
-          method: 'POST',
-          headers: { 'x-webhook-secret': process.env.WEBHOOK_SECRET || '', 'Content-Type': 'application/json' },
-          body: JSON.stringify({}),
-        }).catch(() => {})
-      }
-    }
-
+    const r = await callItemEndpoint(itemId, 'discard', { reason: note })
+    if (!r.ok) return { success: false, error: r.error }
     revalidatePath(`/clients/${clientId}/calendar`)
     return { success: true }
   }
@@ -194,11 +171,9 @@ export default async function ClientCalendarPage({
 
   async function generateCalendar(brief: string): Promise<{ success: boolean; error?: string; items_created?: number }> {
     'use server'
-    // Call the generate endpoint internally — server actions run server-side so we use internal URL
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app'
     const secret = process.env.WEBHOOK_SECRET || ''
     try {
-      const res = await fetch(`${appUrl}/api/calendars/generate`, {
+      const res = await fetch(`${appUrl()}/api/calendars/generate`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-webhook-secret': secret },
         body: JSON.stringify({ client_id: clientId, month: monthKey, brief }),
@@ -226,6 +201,7 @@ export default async function ClientCalendarPage({
       onDiscardItem={discardItem}
       onRejectCalendar={rejectCalendar}
       onGenerateCalendar={generateCalendar}
+      onReviseItemBrief={reviseItemBrief}
     />
   )
 }

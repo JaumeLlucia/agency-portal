@@ -1,21 +1,80 @@
 # n8n Workflow Setup Guide — AI Content Agency Portal
-**Session 9 Professional Model Routing — Manual Implementation**
+**Session 10 Brief-Triggered Pipeline — Manual Implementation**
+
+## Pipeline shape (Session 10 redesign)
+
+```
+Calendar generation
+  → content_items: status='draft' (one per scheduled date, with title + direction + rationale)
+       │
+       ▼  [Brief gate: operator OR client can act]
+       ├── Approve  → POST /api/content/items/[id]/approve-brief
+       │              → status='pending_generation' → /api/webhooks/run-generation
+       │              → fires n8n WF-GEN immediately (no daily polling)
+       ├── Revise   → POST /api/content/items/[id]/revise-brief (Claude rewrites brief)
+       │              → status='draft' (back to gate, brief_revision_count++)
+       └── Discard  → POST /api/content/items/[id]/discard → status='discarded'
+       │
+       ▼  WF-GEN: status='generating' → WF-00 router → WF-04+05/WF-06/WF-07
+       │  → status='in_review'  → WF-09 notify operator
+       │
+       ▼  [Final review: operator decides per-item]
+       ├── Approve & schedule directly → /finalize → status='approved' (publish_path='operator_direct')
+       ├── Send to client              → /forward-to-client → status='client_review'
+       │       │
+       │       ▼  [Client final gate]
+       │       ├── Approve → /finalize → status='approved' (publish_path='client_approved')
+       │       ├── Revise content → status='revision_requested' (operator regen path)
+       │       └── Discard → status='discarded'
+       ├── Revise content (notes) → /api/content/generate* with feedback
+       └── Discard → status='discarded'
+       │
+       ▼  WF-12 publishing queue (every 15 min): publishes 'approved' items where scheduled_at ≤ now
+       │
+       ▼  status='published'
+```
 
 ## Prerequisites
 
 - All API routes deployed (Vercel live)
-- SQL migration run in Supabase
+- SQL migration run in Supabase (Session 10 block — see context.md)
 - n8n instance running (144.126.238.132:5678)
-- env vars configured in Docker: `APP_URL`, `WEBHOOK_SECRET`, `ANTHROPIC_API_KEY`, `RESEND_API_KEY` (optional)
+- env vars in Vercel: `WEBHOOK_SECRET`, `N8N_RUN_GENERATION_WEBHOOK` (the n8n WF-GEN webhook URL)
+- env vars in n8n Docker: `APP_URL`, `WEBHOOK_SECRET`, `ANTHROPIC_API_KEY`, `RESEND_API_KEY` (optional)
+
 ---
 
-## Import Order (Critical)
+## Session 10 changes — what to import / disable
+
+**NEW workflow to import:**
+- `WF-GEN — Brief Approval Generation Runner.json` — webhook-triggered (no schedule), replaces WF-03
+
+**Disable in n8n UI** (don't delete — switch off the active toggle):
+- `WF-03 — Daily Generation Queue` — replaced by WF-GEN
+- `WF-01 — Monthly Calendar Orchestrator` schedule trigger — calendar generation moves to operator-on-demand only (the workflow itself stays for any manual run)
+
+**Deprecated (no longer called by anything):**
+- `WF-02 — Calendar Approval Handler` — operator dashboard server actions and `/api/portal/calendar/approve` now talk to the brief lifecycle endpoints directly. The workflow file stays for reference; remove it from the active list.
+- `/api/webhooks/process-queue` — kept as an emergency manual "kick" endpoint, but no longer on the critical path.
+- `/api/webhooks/due-items` — kept for any out-of-band tooling.
+
+**Unchanged:** WF-00, WF-04, WF-05, WF-06, WF-07, WF-09, WF-12, WF-13, WF-14.
+
+**After Vercel deploy, set in Vercel env:**
+```
+N8N_RUN_GENERATION_WEBHOOK = http://144.126.238.132:5678/webhook/run-generation
+```
+If this env var is missing, `/api/webhooks/run-generation` falls back to running generation directly via Vercel functions (works for posts/stories; carousels/reels will exceed the 60s timeout).
+
+---
+
+## Import Order (legacy — pre-Session 10)
 
 1. **WF-00 — Model Router** (new sub-workflow, no trigger) — all other workflows will call this
 2. **WF-04, WF-05, WF-06, WF-07, WF-09** (sub-workflows, no trigger)
-3. **WF-03** (daily trigger, calls model router + other sub-workflows)
-4. **WF-01** (monthly trigger)
-5. **WF-02** (webhook)
+3. **~~WF-03~~** ← **DEPRECATED in Session 10. Replace with WF-GEN.**
+4. **WF-01** (manual run only — schedule disabled)
+5. **~~WF-02~~** ← **DEPRECATED in Session 10**
 6. **WF-08, WF-10, WF-11, WF-12, WF-13, WF-14** (remaining workflows)
 
 ---

@@ -226,11 +226,27 @@ export default function ClientContentPage() {
               }}>
                 {actionLoading === item.id ? '…' : 'Approve ✓'}
               </button>
-              <button onClick={() => { setShowRevisionForm(item.id); requestRevision(item.id) }} disabled={isLoading} style={{
-                padding: '7px 14px', background: 'transparent', border: '1px solid #2a2a2a',
-                borderRadius: '7px', color: '#555', fontSize: '12px', cursor: 'pointer',
+              <button onClick={() => setShowRevisionForm(item.id)} disabled={isLoading} style={{
+                padding: '7px 14px', background: 'transparent', border: '1px solid #C4956A33',
+                borderRadius: '7px', color: '#C4956A', fontSize: '12px', cursor: 'pointer',
               }}>
-                Request edit
+                💬 Request edit
+              </button>
+              <button
+                onClick={async () => {
+                  if (!confirm('Discard this piece? It will be removed from your queue.')) return
+                  await fetch('/api/portal/content/approve', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ item_id: item.id, action: 'discard' }),
+                  })
+                  // Trigger reload via parent — easiest: reload the page
+                  window.location.reload()
+                }}
+                disabled={isLoading}
+                style={{ padding: '7px 14px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '7px', color: '#555', fontSize: '12px', cursor: 'pointer' }}
+              >
+                Discard
               </button>
             </>
           ) : (

@@ -12,6 +12,7 @@ import {
   FAL_IMAGE_MODELS,
   type RoutingContext,
 } from '@/lib/model-router'
+import { pickReferenceImages, hydrateReferenceImages } from '@/lib/image-picker'
 
 fal.config({ credentials: process.env.FAL_API_KEY! })
 
@@ -128,6 +129,14 @@ export async function POST(req: NextRequest) {
   // Optional routing hints from operator or n8n
   const needs_text_overlay = Boolean(body.needs_text)
   const is_photorealistic  = Boolean(body.is_photorealistic)
+  // New: smart reference image injection
+  // - If caller provides reference_image_ids → hydrate them
+  // - If not, call the picker automatically using the brief
+  // - If the brand_image_assets table is empty → fall back to legacy brand_profiles.brand_images
+  const provided_reference_ids: string[] = Array.isArray(body.reference_image_ids)
+    ? body.reference_image_ids.map((x: any) => String(x).trim()).filter(Boolean).slice(0, 3)
+    : []
+  const skip_picker = body.skip_picker === true
 
   if (!client_id || !prompt) {
     return NextResponse.json({ error: 'client_id and prompt are required' }, { status: 400 })
@@ -141,10 +150,42 @@ export async function POST(req: NextRequest) {
     .eq('client_id', client_id)
     .single()
 
-  const brandImageUrls = brand ? getBrandImageUrls(brand) : []
-  const hasBrandImages = brandImageUrls.length > 0
-  const brandImageCount = brandImageUrls.length
-  const referenceImageUrl = brandImageUrls[0] || null
+  // ── Reference image selection ─────────────────────────────────────────────
+  // Prefer the new tagged brand_image_assets library. Fall back to legacy
+  // brand_profiles.brand_images if the library is empty.
+  let pickerResult: { ids: string[]; urls: string[]; reason: string } = {
+    ids: [], urls: [], reason: '',
+  }
+
+  if (provided_reference_ids.length > 0) {
+    const hydrated = await hydrateReferenceImages(client_id, provided_reference_ids)
+    pickerResult = { ...hydrated, reason: 'caller-provided ids' }
+  } else if (!skip_picker) {
+    try {
+      pickerResult = await pickReferenceImages({
+        client_id,
+        brief: prompt,
+        content_type,
+        platform,
+        max_picks: 3,
+      })
+    } catch (err: any) {
+      console.error('[generate-image] picker failed:', err.message)
+    }
+  }
+
+  // Legacy fallback when library is empty
+  const legacyUrls = (pickerResult.urls.length === 0 && brand)
+    ? getBrandImageUrls(brand)
+    : []
+
+  const finalReferenceUrls = pickerResult.urls.length > 0
+    ? pickerResult.urls
+    : legacyUrls
+
+  const hasBrandImages = finalReferenceUrls.length > 0
+  const brandImageCount = finalReferenceUrls.length
+  const referenceImageUrl = finalReferenceUrls[0] || null
 
   // Build routing context and select model
   const routingCtx: RoutingContext = {
@@ -266,6 +307,8 @@ export async function POST(req: NextRequest) {
         image_model: effectiveModel,
         image_mode: effectiveMode,
         routing_reason: `tier=${client_tier} brand_imgs=${brandImageCount} content=${content_type} text_overlay=${needs_text_overlay} photorealistic=${is_photorealistic}`,
+        reference_image_ids: pickerResult.ids.length > 0 ? pickerResult.ids : null,
+        image_picker_reason: pickerResult.reason || null,
         cost_eur: estimateImageCost(effectiveModel),
         status: 'completed',
         triggered_by: body.triggered_by || 'operator',
@@ -280,5 +323,7 @@ export async function POST(req: NextRequest) {
     prompt_used: enrichedPrompt,
     negative_prompt_used: negativePrompt,
     reference_image_used: effectiveMode !== 'text-to-image' ? referenceImageUrl : null,
+    reference_image_ids: pickerResult.ids,
+    picker_reason: pickerResult.reason,
   })
 }

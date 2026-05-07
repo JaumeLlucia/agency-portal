@@ -21,6 +21,7 @@ async function getSupabase() {
 const ALLOWED_STATUSES = [
   'draft',
   'pending_generation',
+  'generating',         // n8n WF-GEN actively producing the asset
   'scheduled',
   'in_review',
   'client_review',
@@ -32,6 +33,7 @@ const ALLOWED_STATUSES = [
   'assembling_complete',
   'generated',
   'rejected',
+  'discarded',          // either party killed the item; UI treats same as 'rejected'
 ]
 export async function DELETE(
   _req: NextRequest,

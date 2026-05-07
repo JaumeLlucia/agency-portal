@@ -42,6 +42,8 @@ export default function ClientCalendarPage() {
   const [approving, setApproving] = useState<string | null>(null)
   const [bulkApproving, setBulkApproving] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const [reviseOpenId, setReviseOpenId] = useState<string | null>(null)
+  const [reviseNotes, setReviseNotes] = useState<Record<string, string>>({})
 
   useEffect(() => {
     loadData()
@@ -60,14 +62,14 @@ export default function ClientCalendarPage() {
 
     const { data: allItems } = await supabase
       .from('content_items')
-      .select('id, platform, platforms, content_type, status, caption, image_url, scheduled_at, title, pillar, direction')
+      .select('id, platform, platforms, content_type, status, caption, image_url, scheduled_at, title, pillar, direction, rationale, brief_revision_count')
       .eq('client_id', clientData.id)
       .gte('scheduled_at', firstDay)
       .lte('scheduled_at', lastDay)
       .order('scheduled_at', { ascending: true })
 
     const drafts  = (allItems || []).filter(i => i.status === 'draft')
-    const actives = (allItems || []).filter(i => i.status !== 'draft' && i.status !== 'rejected')
+    const actives = (allItems || []).filter(i => i.status !== 'draft' && i.status !== 'rejected' && i.status !== 'discarded')
 
     setDraftItems(drafts)
     setActiveItems(actives)
@@ -97,9 +99,30 @@ export default function ClientCalendarPage() {
       await fetch('/api/portal/calendar/approve', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ item_id, action: 'reject' }),
+        body: JSON.stringify({ item_id, action: 'discard' }),
       })
       setDraftItems(prev => prev.filter(i => i.id !== item_id))
+    } finally {
+      setApproving(null)
+    }
+  }
+
+  async function reviseItem(item_id: string) {
+    const notes = (reviseNotes[item_id] || '').trim()
+    if (!notes) return
+    setApproving(item_id + '_revise')
+    try {
+      const res = await fetch('/api/portal/calendar/approve', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ item_id, action: 'revise', notes }),
+      })
+      if (res.ok) {
+        setReviseOpenId(null)
+        setReviseNotes(prev => ({ ...prev, [item_id]: '' }))
+        // Reload to show the rewritten brief
+        await loadData()
+      }
     } finally {
       setApproving(null)
     }
@@ -294,8 +317,8 @@ export default function ClientCalendarPage() {
                       )}
                     </div>
 
-                    {/* Approve / reject */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: '100px' }}>
+                    {/* Approve / revise / discard */}
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '120px' }}>
                       <button
                         onClick={() => approveItem(item.id)}
                         disabled={!!approving}
@@ -310,6 +333,18 @@ export default function ClientCalendarPage() {
                         {approving === item.id ? '…' : 'Approve ✓'}
                       </button>
                       <button
+                        onClick={() => setReviseOpenId(reviseOpenId === item.id ? null : item.id)}
+                        disabled={!!approving}
+                        style={{
+                          padding: '7px 14px',
+                          background: 'transparent', border: '1px solid #C4956A33',
+                          borderRadius: '7px', color: '#C4956A',
+                          fontSize: '12px', cursor: 'pointer',
+                        }}
+                      >
+                        💬 Revise
+                      </button>
+                      <button
                         onClick={() => rejectItem(item.id)}
                         disabled={!!approving}
                         style={{
@@ -320,9 +355,42 @@ export default function ClientCalendarPage() {
                           opacity: approving === item.id + '_reject' ? 0.6 : 1,
                         }}
                       >
-                        Skip
+                        Discard
                       </button>
                     </div>
+
+                    {/* Revise pop-out */}
+                    {reviseOpenId === item.id && (
+                      <div style={{ gridColumn: '1 / -1', marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #1e1e1e' }}>
+                        <div style={{ fontSize: '12px', color: '#C4956A', marginBottom: '8px' }}>
+                          Tell us what should change. We'll rewrite the brief — same date, new direction.
+                        </div>
+                        <textarea
+                          value={reviseNotes[item.id] || ''}
+                          onChange={e => setReviseNotes(prev => ({ ...prev, [item.id]: e.target.value }))}
+                          placeholder="e.g. Less promotional, more storytelling. Mention the wood-fired oven."
+                          rows={3}
+                          style={{ width: '100%', background: '#0f0f0f', border: '1px solid #2a2a2a', borderRadius: '7px', color: '#e0ddd8', fontSize: '12px', padding: '8px 10px', resize: 'vertical', boxSizing: 'border-box' }}
+                        />
+                        <div style={{ display: 'flex', gap: '8px', marginTop: '8px', justifyContent: 'flex-end' }}>
+                          <button onClick={() => setReviseOpenId(null)} style={{ padding: '6px 12px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '6px', color: '#555', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
+                          <button
+                            onClick={() => reviseItem(item.id)}
+                            disabled={!(reviseNotes[item.id] || '').trim() || approving === item.id + '_revise'}
+                            style={{ padding: '6px 14px', background: '#1a1409', border: '1px solid #C4956A66', borderRadius: '6px', color: '#C4956A', fontSize: '12px', cursor: 'pointer', opacity: !(reviseNotes[item.id] || '').trim() ? 0.5 : 1 }}
+                          >
+                            {approving === item.id + '_revise' ? 'Rewriting…' : 'Rewrite brief'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Revised badge */}
+                    {(item.brief_revision_count ?? 0) > 0 && (
+                      <div style={{ gridColumn: '1 / -1', marginTop: '8px', fontSize: '10px', color: '#C4956A', letterSpacing: '1px' }}>
+                        REVISED ×{item.brief_revision_count}
+                      </div>
+                    )}
                   </div>
                 ))}
               </div>

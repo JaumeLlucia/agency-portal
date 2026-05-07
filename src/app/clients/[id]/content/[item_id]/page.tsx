@@ -159,21 +159,40 @@ export default function ContentDetailPage() {
   async function sendToClient() {
     setSaving(true)
     setError('')
+    // Save any inline edits first
     await patch({ caption: caption.trim(), hashtags: hashtagList })
-    const ok = await patch({ status: 'client_review' })
-    if (ok) setSuccess('Sent to client ✓')
-    else setError('Failed to send to client')
+    const res = await fetch(`/api/content/items/${itemId}/forward-to-client`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (res.ok) {
+      setItem((prev: any) => ({ ...prev, status: 'client_review' }))
+      setSuccess('Sent to client ✓')
+    } else {
+      setError(data.error || 'Failed to send to client')
+    }
     setSaving(false)
   }
 
-  // Skip client review — approve directly and schedule (for use when client is not set up)
+  // Skip client review — approve directly and schedule
   async function approveDirectly() {
     setSaving(true)
     setError('')
     await patch({ caption: caption.trim(), hashtags: hashtagList })
-    const ok = await patch({ status: 'approved' })
-    if (ok) setSuccess('Approved ✓')
-    else setError('Approve failed')
+    const res = await fetch(`/api/content/items/${itemId}/finalize`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({}),
+    })
+    const data = await res.json().catch(() => ({}))
+    if (res.ok) {
+      setItem((prev: any) => ({ ...prev, status: 'approved', publish_path: 'operator_direct' }))
+      setSuccess('Approved & scheduled ✓')
+    } else {
+      setError(data.error || 'Approve failed')
+    }
     setSaving(false)
   }
 
@@ -225,9 +244,13 @@ export default function ContentDetailPage() {
   }
 
   async function discard() {
-    if (!confirm('Discard this content permanently? This cannot be undone.')) return
+    if (!confirm('Discard this content? It will be hidden from queues but kept for audit.')) return
     setDiscarding(true)
-    const res = await fetch(`/api/content/items/${itemId}`, { method: 'DELETE' })
+    const res = await fetch(`/api/content/items/${itemId}/discard`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ reason: revisionNotes?.trim() || '' }),
+    })
     if (res.ok) {
       window.location.href = `/clients/${clientId}`
     } else {
