@@ -79,13 +79,12 @@ type Props = {
   onApproveItem: (itemId: string) => Promise<{ success: boolean; error?: string; allDone?: boolean }>
   onDiscardItem: (itemId: string, note: string) => Promise<{ success: boolean; error?: string }>
   onRejectCalendar: (feedback: string) => Promise<{ success: boolean; error?: string }>
-  onGenerateCalendar: (brief: string) => Promise<{ success: boolean; error?: string; items_created?: number }>
   onReviseItemBrief?: (itemId: string, notes: string) => Promise<{ success: boolean; error?: string }>
 }
 
 export default function CalendarShell({
   clientId, client, items, calendar, year, month, monthKey,
-  onActivateAll, onApproveItem, onDiscardItem, onRejectCalendar, onGenerateCalendar,
+  onActivateAll, onApproveItem, onDiscardItem, onRejectCalendar,
   onReviseItemBrief,
 }: Props) {
   const router = useRouter()
@@ -250,11 +249,21 @@ export default function CalendarShell({
   async function handleGenerateCalendar() {
     setGeneratingCalendar(true)
     setGenerateError(null)
-    const result = await onGenerateCalendar(generateBrief)
-    if (result.success) {
-      setTimeout(() => router.refresh(), 500)
-    } else {
-      setGenerateError(result.error || 'Calendar generation failed')
+    try {
+      const res = await fetch('/api/calendars/generate', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ client_id: clientId, month: monthKey, brief: generateBrief }),
+      })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) {
+        setGenerateError(data.error || `Error ${res.status}`)
+        setGeneratingCalendar(false)
+      } else {
+        setTimeout(() => router.refresh(), 500)
+      }
+    } catch (e: any) {
+      setGenerateError(e.message || 'Network error')
       setGeneratingCalendar(false)
     }
   }

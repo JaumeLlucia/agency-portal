@@ -25,6 +25,8 @@ import { createClient } from '@supabase/supabase-js'
 import { NextResponse, type NextRequest } from 'next/server'
 import { timingSafeEqual } from 'crypto'
 
+export const maxDuration = 60
+
 function verifyWebhookSecret(req: NextRequest): boolean {
   const secret = process.env.WEBHOOK_SECRET
   if (!secret) return process.env.NODE_ENV === 'development'

@@ -22,6 +22,8 @@ import {
 import { routeImageModel, estimateImageCost, toStandardAspectRatio, FAL_IMAGE_MODELS, type RoutingContext } from '@/lib/model-router'
 import { pickReferenceImages, hydrateReferenceImages } from '@/lib/image-picker'
 
+export const maxDuration = 60
+
 fal.config({ credentials: process.env.FAL_API_KEY! })
 
 async function getSupabase() {

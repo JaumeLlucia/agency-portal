@@ -2,8 +2,6 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import CalendarShell from './CalendarShell'
-import { generateCalendarForClient } from '@/lib/generate-calendar'
-
 export const maxDuration = 60
 
 export default async function ClientCalendarPage({
@@ -172,17 +170,7 @@ export default async function ClientCalendarPage({
     return { success: true }
   }
 
-  async function generateCalendar(brief: string): Promise<{ success: boolean; error?: string; items_created?: number }> {
-    'use server'
-    try {
-      const result = await generateCalendarForClient({ client_id: clientId, month: monthKey, brief })
-      if (!result.success) return { success: false, error: result.error }
-      revalidatePath(`/clients/${clientId}/calendar`)
-      return { success: true, items_created: result.items_created }
-    } catch (e: any) {
-      return { success: false, error: e.message }
-    }
-  }
+  // generateCalendar is now handled client-side in CalendarShell via fetch('/api/calendars/generate')
 
   return (
     <CalendarShell
@@ -197,7 +185,6 @@ export default async function ClientCalendarPage({
       onApproveItem={approveItem}
       onDiscardItem={discardItem}
       onRejectCalendar={rejectCalendar}
-      onGenerateCalendar={generateCalendar}
       onReviseItemBrief={reviseItemBrief}
     />
   )

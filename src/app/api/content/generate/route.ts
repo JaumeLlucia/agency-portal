@@ -5,6 +5,8 @@ import Anthropic from '@anthropic-ai/sdk'
 import { buildSystemPrompt, estimateCost, getBrandImageUrls, buildBrandHooks, VALID_PLATFORMS, VALID_CONTENT_TYPES, type Platform, type ContentType } from '@/lib/brand-prompt'
 import { routeTextModel, type RoutingContext } from '@/lib/model-router'
 
+export const maxDuration = 60
+
 const rateLimitMap = new Map<string, { count: number; reset: number }>()
 const RATE_LIMIT = 20
 const RATE_WINDOW = 60_000

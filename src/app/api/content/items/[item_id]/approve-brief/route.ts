@@ -72,8 +72,9 @@ export async function POST(
       .eq('status', 'draft')
   }
 
-  // Fire the generation runner asynchronously
-  fireRunGeneration(item_id)
+  // Await the fire so Vercel doesn't terminate before the HTTP trigger is sent.
+  // run-generation returns immediately (200) then does work in its own 60s window.
+  await fireRunGeneration(item_id)
 
   return NextResponse.json({
     ok: true,

@@ -9,23 +9,11 @@
  */
 
 import { NextResponse, type NextRequest } from 'next/server'
-import { timingSafeEqual } from 'crypto'
 import { generateCalendarForClient } from '@/lib/generate-calendar'
 
 export const maxDuration = 60
 
-function verifySecret(req: NextRequest): boolean {
-  const secret = process.env.WEBHOOK_SECRET
-  if (!secret) return true
-  const incoming = req.headers.get('x-webhook-secret') || ''
-  try { return timingSafeEqual(Buffer.from(incoming), Buffer.from(secret)) } catch { return false }
-}
-
 export async function POST(req: NextRequest) {
-  if (!verifySecret(req)) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
-  }
-
   const body = await req.json().catch(() => ({}))
   const { client_id, month, brief } = body
 

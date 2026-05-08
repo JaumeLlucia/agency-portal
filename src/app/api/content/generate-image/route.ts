@@ -14,6 +14,8 @@ import {
 } from '@/lib/model-router'
 import { pickReferenceImages, hydrateReferenceImages } from '@/lib/image-picker'
 
+export const maxDuration = 60
+
 fal.config({ credentials: process.env.FAL_API_KEY! })
 
 async function getSupabase() {
