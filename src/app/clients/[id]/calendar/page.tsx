@@ -2,6 +2,9 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import CalendarShell from './CalendarShell'
+import { generateCalendarForClient } from '@/lib/generate-calendar'
+
+export const maxDuration = 60
 
 export default async function ClientCalendarPage({
   params,
@@ -171,17 +174,11 @@ export default async function ClientCalendarPage({
 
   async function generateCalendar(brief: string): Promise<{ success: boolean; error?: string; items_created?: number }> {
     'use server'
-    const secret = process.env.WEBHOOK_SECRET || ''
     try {
-      const res = await fetch(`${appUrl()}/api/calendars/generate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-webhook-secret': secret },
-        body: JSON.stringify({ client_id: clientId, month: monthKey, brief }),
-      })
-      const data = await res.json()
-      if (!res.ok) return { success: false, error: data.error || 'Generation failed' }
+      const result = await generateCalendarForClient({ client_id: clientId, month: monthKey, brief })
+      if (!result.success) return { success: false, error: result.error }
       revalidatePath(`/clients/${clientId}/calendar`)
-      return { success: true, items_created: data.items_created }
+      return { success: true, items_created: result.items_created }
     } catch (e: any) {
       return { success: false, error: e.message }
     }
