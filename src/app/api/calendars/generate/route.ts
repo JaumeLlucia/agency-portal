@@ -1,13 +1,15 @@
 /**
  * POST /api/calendars/generate
  *
- * HTTP wrapper around generateCalendarForClient() for external callers (n8n, curl).
- * The calendar page server action calls the lib function directly to avoid
- * the self-referencing HTTP timeout issue.
+ * Fire-and-forget calendar generation. Returns 202 immediately so the
+ * browser never sees a timeout. The actual Claude call runs inside after()
+ * which Next.js 15+/Vercel guarantees will complete (up to maxDuration)
+ * even after the response has been sent.
  *
  * Body: { client_id: string, month?: string (YYYY-MM), brief?: string }
  */
 
+import { after } from 'next/server'
 import { NextResponse, type NextRequest } from 'next/server'
 import { generateCalendarForClient } from '@/lib/generate-calendar'
 
@@ -21,16 +23,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'client_id is required' }, { status: 400 })
   }
 
-  const result = await generateCalendarForClient({ client_id, month, brief })
-
-  if (!result.success) {
-    return NextResponse.json({ error: result.error }, { status: 500 })
-  }
-
-  return NextResponse.json({
-    calendar_id: result.calendar_id,
-    month: result.month,
-    items_created: result.items_created,
-    themes: result.themes,
+  // Schedule generation to run AFTER the response is sent. after() is backed
+  // by Vercel's waitUntil — the function stays alive until this promise
+  // settles even though the HTTP response already went out.
+  after(async () => {
+    try {
+      await generateCalendarForClient({ client_id, month, brief })
+    } catch (err: any) {
+      console.error('[calendars/generate] generation failed:', err?.message)
+    }
   })
+
+  // Return immediately — the browser stops waiting and the UI starts polling.
+  return NextResponse.json({ ok: true, status: 'generating' }, { status: 202 })
 }

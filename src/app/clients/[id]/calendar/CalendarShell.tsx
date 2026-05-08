@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
@@ -118,6 +118,15 @@ export default function CalendarShell({
   const [generatingCalendar, setGeneratingCalendar] = useState(false)
   const [generateError, setGenerateError] = useState<string | null>(null)
   const [generateBrief, setGenerateBrief] = useState('')
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
+
+  // Stop polling as soon as server-side items land (props update via router.refresh)
+  useEffect(() => {
+    if (generatingCalendar && items.length > 0) {
+      if (pollRef.current) clearInterval(pollRef.current)
+      setGeneratingCalendar(false)
+    }
+  }, [items.length, generatingCalendar])
 
   // Calendar grid
   const today = new Date()
@@ -256,12 +265,22 @@ export default function CalendarShell({
         body: JSON.stringify({ client_id: clientId, month: monthKey, brief: generateBrief }),
       })
       const data = await res.json().catch(() => ({}))
-      if (!res.ok) {
+      // 202 = fire-and-forget accepted; 200 = completed synchronously (legacy)
+      if (!res.ok && res.status !== 202) {
         setGenerateError(data.error || `Error ${res.status}`)
         setGeneratingCalendar(false)
-      } else {
-        setTimeout(() => router.refresh(), 500)
+        return
       }
+      // Poll every 5s until items appear (max 90s — useEffect clears early)
+      let attempts = 0
+      pollRef.current = setInterval(() => {
+        attempts++
+        router.refresh()
+        if (attempts >= 18) {
+          clearInterval(pollRef.current!)
+          setGeneratingCalendar(false)
+        }
+      }, 5000)
     } catch (e: any) {
       setGenerateError(e.message || 'Network error')
       setGeneratingCalendar(false)

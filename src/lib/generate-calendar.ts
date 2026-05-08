@@ -89,7 +89,7 @@ export async function generateCalendarForClient(params: {
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
     const msg = await anthropic.messages.create({
       model: 'claude-sonnet-4-6',
-      max_tokens: 16000,
+      max_tokens: 4096,
       system: 'You are a senior content strategist. Generate a monthly content calendar as valid JSON. Include no text outside the JSON object.',
       messages: [{ role: 'user', content: userPrompt }],
     })
