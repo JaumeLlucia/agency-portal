@@ -120,14 +120,6 @@ export default function CalendarShell({
   const [generateBrief, setGenerateBrief] = useState('')
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
-  // Stop polling as soon as server-side items land (props update via router.refresh)
-  useEffect(() => {
-    if (generatingCalendar && items.length > 0) {
-      if (pollRef.current) clearInterval(pollRef.current)
-      setGeneratingCalendar(false)
-    }
-  }, [items.length, generatingCalendar])
-
   // Calendar grid
   const today = new Date()
   const firstDay = new Date(year, month, 1)
@@ -271,14 +263,28 @@ export default function CalendarShell({
         setGeneratingCalendar(false)
         return
       }
-      // Poll every 5s until items appear (max 90s — useEffect clears early)
+      // Poll the lightweight JSON endpoint every 5s instead of router.refresh().
+      // Only do one RSC refresh once we know items are actually in the DB.
       let attempts = 0
-      pollRef.current = setInterval(() => {
+      pollRef.current = setInterval(async () => {
         attempts++
-        router.refresh()
+        try {
+          const check = await fetch(
+            `/api/calendars/generate?client_id=${clientId}&month=${monthKey}`
+          )
+          const data = await check.json().catch(() => ({}))
+          if (data.ready) {
+            clearInterval(pollRef.current!)
+            router.refresh()  // single RSC refresh now items are confirmed
+            return
+          }
+        } catch {
+          // network blip — keep polling
+        }
         if (attempts >= 18) {
           clearInterval(pollRef.current!)
           setGeneratingCalendar(false)
+          setGenerateError('Generation timed out — check Vercel logs')
         }
       }, 5000)
     } catch (e: any) {

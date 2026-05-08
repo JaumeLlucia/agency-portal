@@ -1,19 +1,47 @@
 /**
  * POST /api/calendars/generate
+ * Fire-and-forget. Returns 202 immediately; generation runs inside after()
+ * so Vercel keeps the function alive without the browser waiting.
  *
- * Fire-and-forget calendar generation. Returns 202 immediately so the
- * browser never sees a timeout. The actual Claude call runs inside after()
- * which Next.js 15+/Vercel guarantees will complete (up to maxDuration)
- * even after the response has been sent.
+ * GET /api/calendars/generate?client_id=X&month=Y
+ * Lightweight poll endpoint. Returns { ready: boolean, count: number } so
+ * the client can check whether items have landed without triggering an RSC
+ * refresh on every poll cycle.
  *
- * Body: { client_id: string, month?: string (YYYY-MM), brief?: string }
+ * Body (POST): { client_id: string, month?: string (YYYY-MM), brief?: string }
  */
 
 import { after } from 'next/server'
 import { NextResponse, type NextRequest } from 'next/server'
+import { createClient } from '@supabase/supabase-js'
 import { generateCalendarForClient } from '@/lib/generate-calendar'
 
 export const maxDuration = 60
+
+export async function GET(req: NextRequest) {
+  const { searchParams } = new URL(req.url)
+  const client_id = searchParams.get('client_id')
+  const month = searchParams.get('month')
+
+  if (!client_id || !month) {
+    return NextResponse.json({ error: 'client_id and month required' }, { status: 400 })
+  }
+
+  const supabase = createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+  )
+
+  const { count } = await supabase
+    .from('content_items')
+    .select('id', { count: 'exact', head: true })
+    .eq('client_id', client_id)
+    .eq('status', 'draft')
+    .not('calendar_id', 'is', null)
+
+  const itemCount = count ?? 0
+  return NextResponse.json({ ready: itemCount > 0, count: itemCount })
+}
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}))
@@ -23,9 +51,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'client_id is required' }, { status: 400 })
   }
 
-  // Schedule generation to run AFTER the response is sent. after() is backed
-  // by Vercel's waitUntil — the function stays alive until this promise
-  // settles even though the HTTP response already went out.
   after(async () => {
     try {
       await generateCalendarForClient({ client_id, month, brief })
@@ -34,6 +59,5 @@ export async function POST(req: NextRequest) {
     }
   })
 
-  // Return immediately — the browser stops waiting and the UI starts polling.
   return NextResponse.json({ ok: true, status: 'generating' }, { status: 202 })
 }
