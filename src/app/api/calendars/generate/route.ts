@@ -14,6 +14,8 @@ import Anthropic from '@anthropic-ai/sdk'
 import { timingSafeEqual } from 'crypto'
 import { buildBrandDNACard } from '@/lib/brand-prompt'
 
+export const maxDuration = 60
+
 const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
 
 function verifySecret(req: NextRequest): boolean {
@@ -48,7 +50,7 @@ async function getSupabase() {
   )
 }
 
-const POSTS_BY_TIER: Record<string, number> = { pro: 40, growth: 20, starter: 8 }
+const POSTS_BY_TIER: Record<string, number> = { pro: 12, growth: 12, starter: 8 }
 
 export async function POST(req: NextRequest) {
   if (!verifySecret(req)) {

@@ -35,6 +35,28 @@
     },
     {
       "parameters": {
+        "method": "PATCH",
+        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $json.item.id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "USE_HEADER_AUTH_CREDENTIAL" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "{\"status\":\"generating\"}",
+        "options": {}
+      },
+      "id": "wfgen-mark-generating",
+      "name": "Mark as Generating",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [576, 480]
+    },
+    {
+      "parameters": {
         "workflowId": "WF-00",
         "workflowInputs": {
           "value": {
@@ -49,7 +71,7 @@
       "name": "Call WF-00 Model Router",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [688, 480]
+      "position": [800, 480]
     },
     {
       "parameters": {
@@ -153,16 +175,37 @@
     },
     {
       "parameters": {
+        "assignments": {
+          "assignments": [
+            { "name": "image_prompt", "value": "={{ $('Call WF-04 Caption').item.json.image_prompt }}" },
+            { "name": "client_id", "value": "={{ $('Fetch Item').item.json.item.client_id }}" },
+            { "name": "item_id", "value": "={{ $('Fetch Item').item.json.item.id }}" },
+            { "name": "platform", "value": "={{ $('Fetch Item').item.json.item.platform }}" },
+            { "name": "content_type", "value": "={{ $('Fetch Item').item.json.item.content_type }}" },
+            { "name": "quality", "value": "={{ $('Call WF-00 Model Router').item.json.quality_tier }}" },
+            { "name": "image_model", "value": "={{ $('Call WF-00 Model Router').item.json.image_model }}" }
+          ]
+        },
+        "options": {}
+      },
+      "id": "wfgen-extract-prompt",
+      "name": "Extract Image Prompt",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [1264, 304]
+    },
+    {
+      "parameters": {
         "workflowId": "WF-05",
         "workflowInputs": {
           "value": {
-            "item_id": "={{ $('Fetch Item').item.json.item.id }}",
-            "client_id": "={{ $('Fetch Item').item.json.item.client_id }}",
-            "prompt": "={{ $('Call WF-04 Caption').item.json.image_prompt }}",
-            "platform": "={{ $('Fetch Item').item.json.item.platform }}",
-            "content_type": "={{ $('Fetch Item').item.json.item.content_type }}",
-            "quality": "={{ $('Call WF-00 Model Router').item.json.quality_tier }}",
-            "model_override": "={{ $('Call WF-00 Model Router').item.json.image_model }}"
+            "item_id": "={{ $json.item_id }}",
+            "client_id": "={{ $json.client_id }}",
+            "prompt": "={{ $json.image_prompt }}",
+            "platform": "={{ $json.platform }}",
+            "content_type": "={{ $json.content_type }}",
+            "quality": "={{ $json.quality }}",
+            "model_override": "={{ $json.image_model }}"
           }
         },
         "options": {}
@@ -171,7 +214,7 @@
       "name": "Call WF-05 Image",
       "type": "n8n-nodes-base.executeWorkflow",
       "typeVersion": 1.2,
-      "position": [1376, 304]
+      "position": [1488, 304]
     },
     {
       "parameters": {
@@ -287,6 +330,9 @@
       "main": [[{ "node": "Fetch Item", "type": "main", "index": 0 }]]
     },
     "Fetch Item": {
+      "main": [[{ "node": "Mark as Generating", "type": "main", "index": 0 }]]
+    },
+    "Mark as Generating": {
       "main": [[{ "node": "Call WF-00 Model Router", "type": "main", "index": 0 }]]
     },
     "Call WF-00 Model Router": {
@@ -301,16 +347,23 @@
       ]
     },
     "Call WF-04 Caption": {
+      "main": [[{ "node": "Extract Image Prompt", "type": "main", "index": 0 }]],
+      "error": [[{ "node": "Mark Failed (error branch)", "type": "main", "index": 0 }]]
+    },
+    "Extract Image Prompt": {
       "main": [[{ "node": "Call WF-05 Image", "type": "main", "index": 0 }]]
     },
     "Call WF-05 Image": {
-      "main": [[{ "node": "Mark In Review", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Mark In Review", "type": "main", "index": 0 }]],
+      "error": [[{ "node": "Mark Failed (error branch)", "type": "main", "index": 0 }]]
     },
     "Call WF-06 Carousel": {
-      "main": [[{ "node": "Mark In Review", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Mark In Review", "type": "main", "index": 0 }]],
+      "error": [[{ "node": "Mark Failed (error branch)", "type": "main", "index": 0 }]]
     },
     "Call WF-07 Reel": {
-      "main": [[{ "node": "Mark In Review", "type": "main", "index": 0 }]]
+      "main": [[{ "node": "Mark In Review", "type": "main", "index": 0 }]],
+      "error": [[{ "node": "Mark Failed (error branch)", "type": "main", "index": 0 }]]
     },
     "Mark In Review": {
       "main": [[{ "node": "Notify Operator", "type": "main", "index": 0 }]]

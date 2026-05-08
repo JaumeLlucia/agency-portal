@@ -1,5 +1,5 @@
 # AI Content Agency Portal — Claude Code Context
-**Version:** 2.1 — April 2026
+**Version:** 2.2 — May 2026 (Session 10 — Brief-Triggered Pipeline)
 **Use:** Upload this file at the start of every Claude Code session.
 
 ---
@@ -87,32 +87,50 @@ src/
       content-ready/route.ts
       daily-generate/route.ts
     calendars/
-      approve/route.ts                          → per-item and bulk approve (draft → pending_generation)
+      approve/route.ts                          → ⭐ UPDATED (Session 10) — dispatches to approve-brief / revise-brief / discard
       reject/route.ts                           → discard item
       [id]/route.ts                             → GET + PATCH calendar record
       [id]/items/route.ts                       → GET items for a calendar
-      [id]/activate/route.ts                    → ⭐ NEW — approve calendar + activate items + trigger generation
-      [id]/reject/route.ts                      → ⭐ NEW — proxy rejection feedback to WF-02 webhook
+      [id]/activate/route.ts                    → bulk approve via approve-brief loop
+      [id]/reject/route.ts                      → proxy rejection feedback
+    content/items/
+      [item_id]/route.ts                        → ⭐ UPDATED (Session 10) — added 'generating', 'discarded' statuses
+      [item_id]/approve-brief/route.ts          → ⭐ NEW (Session 10) — sets pending_generation, fires run-generation webhook
+      [item_id]/revise-brief/route.ts           → ⭐ NEW (Session 10) — Claude rewrites brief, pushes history, returns to draft
+      [item_id]/discard/route.ts                → ⭐ NEW (Session 10) — sets status=discarded
+      [item_id]/forward-to-client/route.ts      → ⭐ NEW (Session 10) — operator sends to client (status=client_review)
+      [item_id]/finalize/route.ts               → ⭐ NEW (Session 10) — operator or client final approval (status=approved)
+    brand/
+      images/route.ts                           → ⭐ NEW (Session 10) — CRUD brand_image_assets, file upload
+      images/[id]/route.ts                      → ⭐ NEW (Session 10) — PATCH tags/description, DELETE asset
+      images/browse/route.ts                    → ⭐ NEW (Session 10) — list assets (internal helper)
     webhooks/
+      run-generation/route.ts                   → ⭐ NEW (Session 10) — fire-and-forget entry point, forwards to n8n or runs direct
       ...
       client-brief/route.ts                     → ⭐ NEW — returns campaign_direction + monthly_brief for WF-01/WF-02
       save-calendar/route.ts                    → ⭐ UPDATED — items now created as status=draft (not scheduled)
     portal/
+      calendar/approve/route.ts                 → ⭐ UPDATED (Session 10) — dispatches to approve-brief / revise-brief / discard
+      content/approve/route.ts                  → ⭐ UPDATED (Session 10) — dispatches to finalize / discard / revision_requested
       campaign-direction/route.ts               → ⭐ UPDATED — also accepts/returns monthly_brief field
       ...
     health/route.ts
   lib/
+    brand-prompt.ts                             → ⭐ UPDATED (Session 10) — added buildBriefRevisionPrompt()
     brand-prompt.ts                             → ⭐ UPDATED — shared brand DNA + image art direction + buildBrandHooks()
     model-router.ts                             → ⭐ NEW — professional fal.ai model registry + routing logic (all endpoints import from here)
+    image-picker.ts                             → ⭐ NEW (Session 10) — smart reference image selector (Claude Sonnet picks per brief)
+    item-auth.ts                                → ⭐ NEW (Session 10) — unified auth module (identifyActor, loadItemForActor, fireRunGeneration)
     brand-context.ts                            → original brand context lib (being superseded)
     types.ts                                    → shared TypeScript types
 supabase/
   schema-additions.sql
   schema-video.sql
 n8n/
-  WF-01 — Monthly Calendar Orchestrator.json   → ⭐ UPGRADED — reads brief, improved prompt, title+rationale per item
-  WF-02 — Calendar Approval Handler.json       → ⭐ UPGRADED — auth bug fixed, new approval/rejection flow
-  WF-03 — Daily Generation Queue.json
+  WF-GEN — Brief Approval Generation Runner.json → ⭐ NEW (Session 10) — webhook-triggered, replaces WF-03
+  WF-01 — Monthly Calendar Orchestrator.json   → ⭐ DEPRECATED (Session 10) — schedule disabled (operator on-demand only)
+  WF-02 — Calendar Approval Handler.json       → ⭐ DEPRECATED (Session 10) — replaced by /api/content/items/[id]/approve-brief
+  WF-03 — Daily Generation Queue.json          → ⭐ DEPRECATED (Session 10) — replaced by WF-GEN webhook trigger
   WF-04 — Caption Generation Sub-Workflow.json
   WF-05 — Image Generation Sub-Workflow.json
   WF-06 — Carousel Generation Sub-Workflow.json
@@ -179,9 +197,9 @@ calendar_id       uuid  -- ⭐ NEW — links item to its source content_calendar
 platform          text   -- instagram / linkedin / tiktok / facebook
 content_type      text   -- post / story / reel / carousel
 pillar            text
-title             text   -- ⭐ NEW — short topic title from calendar generation (5-10 words)
+title             text   -- short topic title from calendar generation (5-10 words)
 direction         text   -- operator brief, up to 2000 chars
-rationale         text   -- ⭐ NEW — why this piece in the month strategy (from calendar generation)
+rationale         text   -- why this piece in the month strategy (from calendar generation)
 caption           text
 hashtags          text[]
 image_prompt      text
@@ -190,9 +208,18 @@ video_url         text
 ai_model          text
 image_model       text
 metadata          jsonb  -- slides[] for carousels (includes visual_series_anchor), script{} for reels
-status            text   -- draft / pending_generation / in_review / approved / published / revision_requested / failed / rejected
-                         -- draft = calendar item awaiting operator/client review (NEW initial state)
+status            text   -- draft / pending_generation / generating / in_review / client_review / approved / published / revision_requested / failed / discarded
+                         -- draft = calendar item awaiting operator/client brief approval (Session 10)
+                         -- pending_generation = brief approved, waiting for generation webhook (Session 10)
+                         -- generating = n8n WF-GEN running (Session 10)
+                         -- in_review = operator reviewing rendered content (Session 10)
+                         -- client_review = operator sent to client for final sign-off (Session 10)
 revision_notes    text
+brief_revision_count integer DEFAULT 0        -- ⭐ NEW (Session 10) — increments each time brief is revised
+brief_revision_history jsonb DEFAULT '[]'::jsonb  -- ⭐ NEW (Session 10) — array of prior brief versions
+approved_by       text                        -- ⭐ NEW (Session 10) — 'operator' | 'client'
+brief_approved_at timestamptz                 -- ⭐ NEW (Session 10) — when brief was approved
+publish_path      text                        -- ⭐ NEW (Session 10) — 'operator_direct' | 'client_approved' (for thesis metrics)
 scheduled_at      timestamptz
 published_at      timestamptz
 assembly_manifest jsonb
@@ -216,6 +243,20 @@ updated_at        timestamptz
 }
 ```
 
+### brand_image_assets (NEW — Session 10)
+```sql
+id                uuid PRIMARY KEY DEFAULT gen_random_uuid()
+client_id         uuid REFERENCES clients(id) ON DELETE CASCADE
+url               text NOT NULL
+storage_path      text                     -- Supabase storage path
+tags              text[] DEFAULT ARRAY[]   -- ['product','founder','space','food','logo','lifestyle','team',...]
+description       text                     -- 1-line caption used by Claude image picker
+is_default        boolean DEFAULT false     -- always-included anchor images (e.g., logo)
+created_at        timestamptz DEFAULT now()
+updated_at        timestamptz DEFAULT now()
+```
+**Purpose:** Replaces flat `brand_profiles.brand_images` JSONB. Smart image picker (Claude) selects 0-3 images per brief from tagged library.
+
 ### generation_jobs
 ```sql
 client_id     uuid
@@ -227,6 +268,11 @@ output_tokens integer
 cost_eur      numeric
 status        text   -- completed / failed
 triggered_by  text   -- operator / n8n / client
+image_model   text   -- e.g., 'fal-ai/nano-banana-pro', 'fal-ai/flux-pro/kontext'
+image_mode    text   -- 'text-to-image' | 'reference-composite' | 'reference-edit'
+routing_reason text  -- debug: why this model was chosen
+reference_image_ids uuid[]  -- ⭐ NEW (Session 10) — image assets selected by picker for this generation
+image_picker_reason text     -- ⭐ NEW (Session 10) — Claude's reasoning for image selection
 ```
 
 ### content_calendars (expanded)
@@ -310,6 +356,32 @@ ALTER TABLE content_calendars ADD COLUMN IF NOT EXISTS generation_triggered_at t
 ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS image_model text;
 ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS image_mode text;      -- text-to-image | reference-composite | reference-edit
 ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS routing_reason text;  -- debug: why this model was chosen
+
+-- ⭐ Session 10 (2026-05-07) — Brief-triggered pipeline, smart image picker, brief revisions
+ALTER TABLE content_items ADD COLUMN IF NOT EXISTS brief_revision_count integer DEFAULT 0;
+ALTER TABLE content_items ADD COLUMN IF NOT EXISTS brief_revision_history jsonb DEFAULT '[]'::jsonb;
+ALTER TABLE content_items ADD COLUMN IF NOT EXISTS approved_by text;        -- 'operator' | 'client'
+ALTER TABLE content_items ADD COLUMN IF NOT EXISTS brief_approved_at timestamptz;
+ALTER TABLE content_items ADD COLUMN IF NOT EXISTS publish_path text;       -- 'operator_direct' | 'client_approved'
+
+-- Create brand_image_assets table (replaces flat brand_images JSONB)
+CREATE TABLE IF NOT EXISTS brand_image_assets (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  client_id     uuid NOT NULL REFERENCES clients(id) ON DELETE CASCADE,
+  url           text NOT NULL,
+  storage_path  text,
+  tags          text[]  NOT NULL DEFAULT ARRAY[]::text[],
+  description   text,
+  is_default    boolean NOT NULL DEFAULT false,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  updated_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS brand_image_assets_client_id_idx ON brand_image_assets(client_id);
+ALTER TABLE brand_image_assets DISABLE ROW LEVEL SECURITY;
+
+-- Track image picker decisions
+ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS reference_image_ids uuid[];
+ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS image_picker_reason text;
 ```
 
 ---
@@ -325,10 +397,11 @@ ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS routing_reason text;  -- de
 | FAL_API_KEY | ✅ Set |
 | ELEVENLABS_API_KEY | ✅ Set |
 | DEEPSEEK_API_KEY | ⚠️ Empty — code falls back to Claude |
-| WEBHOOK_SECRET | 🔲 Must set — use same value in Vercel + n8n |
+| WEBHOOK_SECRET | ✅ Must set (Session 10) — same value in Vercel + n8n Docker, used for inter-service auth |
+| N8N_RUN_GENERATION_WEBHOOK | 🔲 NEW (Session 10) — Set to n8n WF-GEN webhook URL for brief approval trigger |
 | N8N_VIDEO_ASSEMBLY_WEBHOOK | 🔲 Set to Railway n8n URL |
-| NEXT_PUBLIC_APP_URL | 🔲 Set to https://agency-portal-chi.vercel.app |
-| N8N_CALENDAR_WEBHOOK | 🔲 Set to http://144.126.238.132:5678/webhook/calendar-approval (needed for rejection path) |
+| NEXT_PUBLIC_APP_URL | ✅ Set to https://agency-portal-chi.vercel.app |
+| N8N_CALENDAR_WEBHOOK | ⚠️ Deprecated (Session 10) — replaced by /api/webhooks/run-generation |
 
 ---
 
@@ -516,9 +589,10 @@ All 14 workflows are in `n8n/` directory as JSON files. WF-01 through WF-14.
 
 | WF | File | Status | Notes |
 |---|---|---|---|
-| WF-01 | `WF-01 — Monthly Calendar Orchestrator.json` | Ready | Upgraded: reads campaign brief, improved Claude prompt |
-| WF-02 | `WF-02 — Calendar Approval Handler.json` | Ready | Upgraded: auth bug fixed, approval/rejection reworked |
-| WF-03 | `WF-03 — Daily Generation Queue.json` | Ready | Unchanged |
+| WF-GEN | `WF-GEN — Brief Approval Generation Runner.json` | ⭐ NEW (Session 10) | Webhook-triggered, replaces WF-03 daily polling |
+| WF-01 | `WF-01 — Monthly Calendar Orchestrator.json` | Ready | ⭐ DEPRECATED (Session 10) — disable schedule trigger, keep for operator manual run |
+| WF-02 | `WF-02 — Calendar Approval Handler.json` | Ready | ⭐ DEPRECATED (Session 10) — replaced by /api/content/items/[id]/approve-brief, keep for reference |
+| WF-03 | `WF-03 — Daily Generation Queue.json` | ⭐ DISABLED (Session 10) | Replaced by WF-GEN webhook trigger — do NOT delete, just disable toggle |
 | WF-04 | `WF-04 — Caption Generation Sub-Workflow.json` | Ready | Sub-workflow |
 | WF-05 | `WF-05 — Image Generation Sub-Workflow.json` | Ready | Sub-workflow |
 | WF-06 | `WF-06 — Carousel Generation Sub-Workflow.json` | Ready | Sub-workflow |
@@ -571,15 +645,22 @@ Instagram and LinkedIn publishing are built but blocked on OAuth tokens.
 | Save brand profile | ✅ Working | Rebuilt with new fields |
 | Brand website enrichment | ✅ Built | Needs testing |
 | Brand learning extraction | ✅ Built | Auto-triggered every 5 approvals |
+| Brand image library | ⭐ NEW (Session 10) | Upload + tag images, mark as default, smart picker UI |
 | Generate post caption | ✅ Working | Opus 4.7 (complex) / Sonnet 4.6 + buildBrandHooks injected |
-| Generate image (fal.ai) | ✅ Working | Professional model routing: Nano Banana Pro default, Kontext/Edit with brand image_url |
+| Generate image (fal.ai) | ✅ Working | Professional model routing: Nano Banana Pro default, Kontext/Edit with smart image picker |
+| Smart image picker | ⭐ NEW (Session 10) | Claude Sonnet selects 0-3 tagged images per brief |
 | Generate carousel (5 slides) | ✅ Working | Opus 4.7 + brand vision inputs in Step 1; Nano Banana Pro slides |
 | Per-slide carousel images | ✅ Rebuilt | Nano Banana Pro 4K, aspect_ratio-based params |
+| Brief lifecycle (approve/revise/discard) | ⭐ NEW (Session 10) | Operator + client can approve/revise at brief stage (before generation) |
+| Brief revision with auto-regen | ⭐ NEW (Session 10) | Claude rewrites brief from notes + brand DNA, returns to draft |
 | Review & approve | ✅ Working | Approval triggers learning loop |
-| Calendar generation (WF-01) | ✅ Upgraded | Reads campaign brief + monthly notes; title+rationale per item |
-| Calendar approval (WF-02) | ✅ Upgraded | Auth bug fixed; immediate generation on approval; brand context on regen |
-| Calendar UI (operator) | ✅ Upgraded | Monthly brief, title+rationale cards, Approve & start generation button |
-| Calendar UI (client portal) | ✅ Upgraded | Title + rationale shown in draft cards |
+| Calendar generation (WF-01) | ✅ Upgraded | Reads campaign brief + monthly notes; title+rationale per item; schedule disabled (operator on-demand) |
+| Event-driven generation (WF-GEN) | ⭐ NEW (Session 10) | Webhook-triggered on brief approval, replaces WF-03 daily polling |
+| Operator dashboard | ⭐ REBUILT (Session 10) | Three queues: briefs awaiting review, content for review, awaiting client final |
+| Calendar UI (operator) | ✅ Upgraded | Monthly brief, title+rationale cards, approve/revise/discard per brief |
+| Calendar UI (client portal) | ✅ Upgraded | Approve/revise/discard at brief stage, revision history badge |
+| Content detail UI (operator) | ⭐ REBUILT (Session 10) | State-aware buttons: approve & schedule / send to client / revise content / discard |
+| Client portal content tab | ⭐ UPDATED (Session 10) | Three states: awaiting approval, approved, published; discard button added |
 | Generate reel script | 🔲 Not tested | |
 | Publish to Instagram | 🔲 Blocked | Needs OAuth tokens |
 | Publish to LinkedIn | 🔲 Blocked | Needs OAuth tokens |
@@ -666,25 +747,27 @@ The correct field is `brand_voice` (text[]), not `voice_adjectives`. Use `brand-
 
 ---
 
-## 16. PRIORITY BACKLOG (in order)
+## 16. PRIORITY BACKLOG (Session 10 completion, then next phases)
 
-### Immediate
-1. **Run the SQL block** from section 5 — specifically the Session 5 block (calendar_id, title, rationale, monthly_brief, generation_triggered_at)
-2. **Set N8N_CALENDAR_WEBHOOK** in Vercel env vars = `http://144.126.238.132:5678/webhook/calendar-approval`
-3. **Re-import WF-01 and WF-02** into n8n from the updated JSON files
-4. **Test the full calendar flow** — trigger WF-01 manually for Grosso → verify items arrive as `status=draft` with title/rationale → open `/clients/[id]/calendar` → click "Approve & start generation"
+### Immediate (Session 10 deployment)
+1. **Run SQL migration** from section 5 — Session 10 block (brief_revision_*, approved_by, brand_image_assets table, reference_image_ids)
+2. **Set env vars in Vercel:** WEBHOOK_SECRET, N8N_RUN_GENERATION_WEBHOOK
+3. **Deploy to Vercel** — git push triggers automatic deploy
+4. **Import WF-GEN** into n8n and wire up workflow IDs in the JSON
+5. **Disable WF-03** — toggle "Active" OFF in n8n UI
+6. **Test end-to-end** with Grosso Napoletano per workflow_plan.md checklist
 
 ### Next
-5. **Activate WF-13** (weekly brand learning) — import wf-13-brand-learning.json and enable
-6. **Instagram OAuth** — demo account → Graph API → store token in social_accounts → test WF-12 publish flow
-7. **Test reel script generation**
-8. **Test brand website enrichment** — Grosso Napoletano at https://grossonapoletano.com
+7. **Activate WF-13** (weekly brand learning) — import and enable
+8. **Instagram OAuth** — setup demo account, test WF-12 publish
+9. **Test reel script generation**
+10. **Test brand website enrichment**
 
 ### Later
-9. Complete video pipeline async rewrite (Kling via fal.queue) + deploy Remotion
-10. Stripe subscriptions
-11. Sentry error tracking
-12. Re-enable auth middleware and RLS once multi-client auth needed
+11. Complete video pipeline async rewrite (Kling via fal.queue) + deploy Remotion
+12. Stripe subscriptions
+13. Sentry error tracking
+14. Re-enable RLS once multi-client auth ready
 
 ---
 
