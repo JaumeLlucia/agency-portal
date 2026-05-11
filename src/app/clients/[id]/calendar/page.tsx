@@ -99,7 +99,7 @@ export default async function ClientCalendarPage({
         .from('content_items')
         .select('id')
         .eq('calendar_id', calendarId)
-        .eq('status', 'draft')
+        .in('status', ['draft', 'pending_generation'])
       if (error) return { success: false, error: error.message }
 
       let count = 0

@@ -119,23 +119,28 @@ export function getServiceSupabase() {
 }
 
 /**
- * Fires a fire-and-forget POST to /api/webhooks/run-generation so n8n
- * (or our local runner) starts producing the asset for the just-approved
- * brief. Never blocks the caller; errors are logged.
+ * Fires a POST to /api/webhooks/run-generation to start content generation
+ * for a just-approved brief. Throws on any non-2xx response so the caller
+ * can surface the error to the user instead of silently leaving the item
+ * stuck at pending_generation.
  */
 export async function fireRunGeneration(item_id: string): Promise<void> {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app'
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app').replace(/\/$/, '')
   const secret = process.env.WEBHOOK_SECRET || ''
-  try {
-    await fetch(`${appUrl}/api/webhooks/run-generation`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-webhook-secret': secret,
-      },
-      body: JSON.stringify({ item_id }),
-    })
-  } catch (err: any) {
-    console.error('[fireRunGeneration] failed:', err.message)
+  console.log(`[fireRunGeneration] triggering for item ${item_id} via ${appUrl}`)
+  const res = await fetch(`${appUrl}/api/webhooks/run-generation`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'x-webhook-secret': secret,
+    },
+    body: JSON.stringify({ item_id }),
+  })
+  const data = await res.json().catch(() => ({}))
+  if (!res.ok) {
+    const msg = (data as any).error || `HTTP ${res.status}`
+    console.error(`[fireRunGeneration] run-generation returned ${res.status}: ${msg}`)
+    throw new Error(`Generation trigger failed (${res.status}): ${msg}`)
   }
+  console.log(`[fireRunGeneration] ok — dispatched_to=${(data as any).dispatched_to}`)
 }

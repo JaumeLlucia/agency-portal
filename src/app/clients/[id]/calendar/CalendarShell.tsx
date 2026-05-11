@@ -138,7 +138,8 @@ export default function CalendarShell({
     itemsByDay[day].push(item)
   })
 
-  const draftItems = items.filter(i => i.status === 'draft')
+  // Include pending_generation items so stuck items can be retried from the UI
+  const draftItems = items.filter(i => i.status === 'draft' || i.status === 'pending_generation')
   const generatedItems = items.filter(i => ['in_review', 'approved', 'published'].includes(i.status))
   const calendarApproved = calendar?.status === 'approved'
   const generationTriggered = !!calendar?.generation_triggered_at
@@ -1074,6 +1075,11 @@ function DraftCard({
                 {isApproved ? '✓ Brief approved' : '✕ Discarded'}
               </span>
             )}
+            {!isDone && item.status === 'pending_generation' && (
+              <span style={{ fontSize: '10px', marginLeft: 'auto', color: '#8AA8D4', padding: '2px 8px', background: '#8AA8D415', borderRadius: '4px', border: '1px solid #8AA8D433' }}>
+                ⏳ Generation stuck
+              </span>
+            )}
           </div>
 
           {item.title && (
@@ -1102,14 +1108,17 @@ function DraftCard({
               onClick={onApprove}
               disabled={localAction === 'approving'}
               style={{
-                padding: '8px 14px', background: '#0a1a0a',
-                border: '1px solid #8DB4A033', borderRadius: '7px',
-                color: '#8DB4A0', fontSize: '12px', cursor: 'pointer',
+                padding: '8px 14px',
+                background: item.status === 'pending_generation' ? '#0a1220' : '#0a1a0a',
+                border: `1px solid ${item.status === 'pending_generation' ? '#8AA8D433' : '#8DB4A033'}`,
+                borderRadius: '7px',
+                color: item.status === 'pending_generation' ? '#8AA8D4' : '#8DB4A0',
+                fontSize: '12px', cursor: 'pointer',
                 opacity: localAction === 'approving' ? 0.6 : 1,
                 whiteSpace: 'nowrap',
               }}
             >
-              {localAction === 'approving' ? 'Approving…' : 'Approve ✓'}
+              {localAction === 'approving' ? 'Retrying…' : item.status === 'pending_generation' ? '↺ Retry' : 'Approve ✓'}
             </button>
             {onRevise && (
               <button

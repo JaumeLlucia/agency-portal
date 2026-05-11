@@ -43,7 +43,10 @@ function verifyWebhookSecret(req: NextRequest): boolean {
 }
 
 export async function POST(req: NextRequest) {
+  console.log('[run-generation] received request')
+
   if (!verifyWebhookSecret(req)) {
+    console.error('[run-generation] unauthorized — check WEBHOOK_SECRET env var')
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
@@ -53,24 +56,34 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'item_id required' }, { status: 400 })
   }
 
+  console.log(`[run-generation] processing item ${item_id}`)
+
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
   )
 
-  const { data: item } = await supabase
+  const { data: item, error: fetchError } = await supabase
     .from('content_items')
     .select('*')
     .eq('id', item_id)
     .maybeSingle()
 
+  if (fetchError) {
+    console.error('[run-generation] DB fetch error:', fetchError.message)
+    return NextResponse.json({ error: fetchError.message }, { status: 500 })
+  }
+
   if (!item) {
+    console.error(`[run-generation] item ${item_id} not found`)
     return NextResponse.json({ error: 'Item not found' }, { status: 404 })
   }
 
-  // Idempotency — only run if pending_generation. If already generating or
-  // beyond, return success (no-op).
+  console.log(`[run-generation] item status=${item.status} type=${item.content_type} platform=${item.platform}`)
+
+  // Idempotency — only run if pending_generation.
   if (item.status !== 'pending_generation') {
+    console.log(`[run-generation] skipping — already at ${item.status}`)
     return NextResponse.json({
       ok: true,
       item_id,
@@ -82,20 +95,25 @@ export async function POST(req: NextRequest) {
   const n8nWebhook = process.env.N8N_RUN_GENERATION_WEBHOOK?.trim()
 
   // Mark as generating immediately so duplicate webhooks become no-ops
-  await supabase
+  const { error: updateError } = await supabase
     .from('content_items')
     .update({ status: 'generating', updated_at: new Date().toISOString() })
     .eq('id', item_id)
 
+  if (updateError) {
+    console.error('[run-generation] failed to update status to generating:', updateError.message)
+    return NextResponse.json({ error: updateError.message }, { status: 500 })
+  }
+
+  console.log(`[run-generation] item ${item_id} set to generating, dispatching to ${n8nWebhook ? 'n8n' : 'direct'}`)
+
   if (n8nWebhook) {
-    // Production path — fire to n8n WF-GEN
     triggerN8N(n8nWebhook, item).catch((err) => {
       console.error('[run-generation] n8n trigger failed:', err.message)
     })
     return NextResponse.json({ ok: true, item_id, dispatched_to: 'n8n' })
   }
 
-  // Fallback path — run direct (only viable for posts/stories on Vercel)
   runDirect(item).catch((err) => {
     console.error('[run-generation] direct execution failed:', err.message)
   })

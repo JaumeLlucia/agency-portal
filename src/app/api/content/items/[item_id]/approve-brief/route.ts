@@ -36,8 +36,24 @@ export async function POST(
   }
   const item = itemRes.item
 
-  // Idempotency: only act if the brief is in 'draft'. If already approved or
-  // generating, treat as success (no-op) so duplicate clicks don't error.
+  const actorKind = auth.actor.kind === 'webhook' ? 'webhook' : auth.actor.kind
+  const now = new Date().toISOString()
+  const supabase = getServiceSupabase()
+
+  // If item is stuck at pending_generation (generation trigger previously failed),
+  // skip the DB update and just re-fire run-generation.
+  if (item.status === 'pending_generation') {
+    console.log(`[approve-brief] item ${item_id} already pending_generation — re-triggering run-generation`)
+    try {
+      await fireRunGeneration(item_id)
+      return NextResponse.json({ ok: true, item_id, status: 'pending_generation', message: 'Generation re-triggered' })
+    } catch (err: any) {
+      console.error(`[approve-brief] re-trigger failed for ${item_id}:`, err.message)
+      return NextResponse.json({ error: err.message }, { status: 502 })
+    }
+  }
+
+  // For any other non-draft status, no-op.
   if (item.status !== 'draft') {
     return NextResponse.json({
       ok: true,
@@ -47,10 +63,6 @@ export async function POST(
     })
   }
 
-  const actorKind = auth.actor.kind === 'webhook' ? 'webhook' : auth.actor.kind
-  const now = new Date().toISOString()
-
-  const supabase = getServiceSupabase()
   const { error } = await supabase
     .from('content_items')
     .update({
@@ -66,8 +78,6 @@ export async function POST(
   }
 
   // Mark calendar approved and record when generation was first triggered.
-  // Remove the status filter so generation_triggered_at is always set, even
-  // on subsequent individual approvals after the calendar is already 'approved'.
   if (item.calendar_id) {
     await supabase
       .from('content_calendars')
@@ -82,7 +92,18 @@ export async function POST(
 
   // Await the fire so Vercel doesn't terminate before the HTTP trigger is sent.
   // run-generation returns immediately (200) then does work in its own 60s window.
-  await fireRunGeneration(item_id)
+  try {
+    await fireRunGeneration(item_id)
+  } catch (err: any) {
+    // Brief IS approved in the DB but generation trigger failed.
+    // Return a 502 so the UI shows the error — user can retry by clicking Approve again.
+    console.error(`[approve-brief] fireRunGeneration failed for ${item_id}:`, err.message)
+    return NextResponse.json({
+      error: `Brief approved but generation trigger failed: ${err.message}. Click Approve again to retry.`,
+      item_id,
+      status: 'pending_generation',
+    }, { status: 502 })
+  }
 
   return NextResponse.json({
     ok: true,
