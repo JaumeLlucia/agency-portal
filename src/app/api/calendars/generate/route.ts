@@ -15,7 +15,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generateCalendarForClient } from '@/lib/generate-calendar'
 
-export const maxDuration = 60
+export const maxDuration = 120
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url)

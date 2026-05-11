@@ -77,7 +77,7 @@ export async function generateCalendarForClient(params: {
     '- Distribute pillars evenly — no pillar should exceed 40% of pieces',
     '- Vary formats (posts, carousels, reels) — do not repeat the same format more than 3 consecutive days',
     '- Each piece must feel like part of a series that communicates a unified brand story, not standalone noise',
-    '- Write the direction as a creative brief (tone, visual angle, what to convey) in 60-100 words',
+    '- Write the direction as a creative brief (tone, visual angle, what to convey) in 40-60 words',
     '- If a campaign direction was provided, weave it throughout without making every piece explicitly about it',
     `- Spread scheduled_at dates evenly across the month (${month})`,
     '',
@@ -87,10 +87,14 @@ export async function generateCalendarForClient(params: {
   let calendarData: any
   try {
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
+    // Haiku is used here intentionally: calendar planning is a structural task
+    // (what post, when, what pillar) — not final creative copy. Haiku generates
+    // 200+ tokens/sec so the full response arrives in <10s, well within Vercel's
+    // 60s limit. Creative quality comes from caption generation (Sonnet/Opus).
     const msg = await anthropic.messages.create({
-      model: 'claude-sonnet-4-6',
-      max_tokens: 4096,
-      system: 'You are a senior content strategist. Generate a monthly content calendar as valid JSON. Include no text outside the JSON object.',
+      model: 'claude-haiku-4-5-20251001',
+      max_tokens: 2000,
+      system: 'You are a senior content strategist. Generate a monthly content calendar as valid JSON. Include no text outside the JSON object. Be concise — keep direction fields under 60 words.',
       messages: [{ role: 'user', content: userPrompt }],
     })
     const textBlock = msg.content.find((c) => c.type === 'text') as { type: 'text'; text: string } | undefined
