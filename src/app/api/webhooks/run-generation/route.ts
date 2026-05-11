@@ -161,7 +161,7 @@ async function runDirect(item: any): Promise<void> {
 
   try {
     if (item.content_type === 'carousel') {
-      // Single endpoint produces caption + slides + images
+      console.log(`[runDirect] generating carousel for ${item.id}`)
       const res = await fetch(`${appUrl}/api/content/generate-carousel`, {
         method: 'POST',
         headers,
@@ -174,12 +174,13 @@ async function runDirect(item: any): Promise<void> {
           triggered_by: 'webhook',
         }),
       })
-      if (!res.ok) throw new Error(`carousel failed: ${res.status}`)
+      const carouselData: any = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(`carousel failed (${res.status}): ${carouselData?.error || 'unknown'}`)
+      console.log(`[runDirect] carousel ok for ${item.id}`)
       // generate-carousel sets status='in_review' itself
     } else if (item.content_type === 'reel' || item.content_type === 'video') {
-      // Reel pipeline is multi-step (script → voiceover → video) and async.
-      // For now, generate just the script + caption; operator finishes the rest.
-      await fetch(`${appUrl}/api/content/generate`, {
+      console.log(`[runDirect] generating reel/video script for ${item.id}`)
+      const reelRes = await fetch(`${appUrl}/api/content/generate`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
@@ -192,13 +193,17 @@ async function runDirect(item: any): Promise<void> {
           triggered_by: 'webhook',
         }),
       })
-      // Mark in_review so operator can pick up the rest manually
+      if (!reelRes.ok) {
+        const reelErr: any = await reelRes.json().catch(() => ({}))
+        throw new Error(`reel script failed (${reelRes.status}): ${reelErr?.error || 'unknown'}`)
+      }
       await supabase
         .from('content_items')
         .update({ status: 'in_review', updated_at: new Date().toISOString() })
         .eq('id', item.id)
+      console.log(`[runDirect] reel ${item.id} → in_review`)
     } else {
-      // post / story — caption + image
+      // post / story — caption then image
       const captionRes = await fetch(`${appUrl}/api/content/generate`, {
         method: 'POST',
         headers,
@@ -213,9 +218,13 @@ async function runDirect(item: any): Promise<void> {
         }),
       })
       const captionData: any = await captionRes.json()
+      if (!captionRes.ok) {
+        throw new Error(`caption generation failed (${captionRes.status}): ${captionData?.error || 'unknown'}`)
+      }
+      console.log(`[runDirect] caption ok for ${item.id}, image_prompt=${!!captionData?.image_prompt}`)
 
       if (captionData?.image_prompt) {
-        await fetch(`${appUrl}/api/content/generate-image`, {
+        const imgRes = await fetch(`${appUrl}/api/content/generate-image`, {
           method: 'POST',
           headers,
           body: JSON.stringify({
@@ -227,12 +236,18 @@ async function runDirect(item: any): Promise<void> {
             triggered_by: 'webhook',
           }),
         })
+        if (!imgRes.ok) {
+          const imgErr: any = await imgRes.json().catch(() => ({}))
+          console.error(`[runDirect] image generation failed (${imgRes.status}):`, imgErr?.error)
+          // Non-fatal: item still goes to in_review so operator can regenerate the image manually
+        }
       }
 
       await supabase
         .from('content_items')
         .update({ status: 'in_review', updated_at: new Date().toISOString() })
         .eq('id', item.id)
+      console.log(`[runDirect] ${item.id} → in_review`)
     }
   } catch (err: any) {
     console.error('[run-generation/direct] failed:', err.message)
