@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
@@ -118,7 +118,6 @@ export default function CalendarShell({
   const [generatingCalendar, setGeneratingCalendar] = useState(false)
   const [generateError, setGenerateError] = useState<string | null>(null)
   const [generateBrief, setGenerateBrief] = useState('')
-  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
 
   // Calendar grid
   const today = new Date()
@@ -257,36 +256,14 @@ export default function CalendarShell({
         body: JSON.stringify({ client_id: clientId, month: monthKey, brief: generateBrief }),
       })
       const data = await res.json().catch(() => ({}))
-      // 202 = fire-and-forget accepted; 200 = completed synchronously (legacy)
-      if (!res.ok && res.status !== 202) {
-        setGenerateError(data.error || `Error ${res.status}`)
+      if (!res.ok) {
+        setGenerateError(data.error || `Generation failed (${res.status})`)
         setGeneratingCalendar(false)
         return
       }
-      // Poll the lightweight JSON endpoint every 5s instead of router.refresh().
-      // Only do one RSC refresh once we know items are actually in the DB.
-      let attempts = 0
-      pollRef.current = setInterval(async () => {
-        attempts++
-        try {
-          const check = await fetch(
-            `/api/calendars/generate?client_id=${clientId}&month=${monthKey}`
-          )
-          const data = await check.json().catch(() => ({}))
-          if (data.ready) {
-            clearInterval(pollRef.current!)
-            router.refresh()  // single RSC refresh now items are confirmed
-            return
-          }
-        } catch {
-          // network blip — keep polling
-        }
-        if (attempts >= 18) {
-          clearInterval(pollRef.current!)
-          setGeneratingCalendar(false)
-          setGenerateError('Generation timed out — check Vercel logs')
-        }
-      }, 5000)
+      // Generation succeeded — items are already in the DB. One RSC refresh
+      // to load them into the page. No polling needed.
+      router.refresh()
     } catch (e: any) {
       setGenerateError(e.message || 'Network error')
       setGeneratingCalendar(false)

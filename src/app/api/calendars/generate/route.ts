@@ -1,17 +1,16 @@
 /**
  * POST /api/calendars/generate
- * Fire-and-forget. Returns 202 immediately; generation runs inside after()
- * so Vercel keeps the function alive without the browser waiting.
+ * Synchronous generation — awaits Claude and returns 200 with the result.
+ * max_tokens:4096 keeps Claude Sonnet at ~20-30s, well within maxDuration:60.
+ * Errors surface immediately as 500 with a readable message.
  *
  * GET /api/calendars/generate?client_id=X&month=Y
- * Lightweight poll endpoint. Returns { ready: boolean, count: number } so
- * the client can check whether items have landed without triggering an RSC
- * refresh on every poll cycle.
+ * Lightweight status check — returns { ready, count } without triggering
+ * an RSC refresh. Used by the UI if it ever needs async polling.
  *
- * Body (POST): { client_id: string, month?: string (YYYY-MM), brief?: string }
+ * Body (POST): { client_id, month? (YYYY-MM), brief? }
  */
 
-import { after } from 'next/server'
 import { NextResponse, type NextRequest } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generateCalendarForClient } from '@/lib/generate-calendar'
@@ -51,13 +50,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'client_id is required' }, { status: 400 })
   }
 
-  after(async () => {
-    try {
-      await generateCalendarForClient({ client_id, month, brief })
-    } catch (err: any) {
-      console.error('[calendars/generate] generation failed:', err?.message)
-    }
-  })
+  const result = await generateCalendarForClient({ client_id, month, brief })
 
-  return NextResponse.json({ ok: true, status: 'generating' }, { status: 202 })
+  if (!result.success) {
+    return NextResponse.json({ error: result.error }, { status: 500 })
+  }
+
+  return NextResponse.json({
+    ok: true,
+    calendar_id: result.calendar_id,
+    month: result.month,
+    items_created: result.items_created,
+    themes: result.themes,
+  })
 }
