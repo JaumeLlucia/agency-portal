@@ -23,7 +23,12 @@ function extractJSON(text: string): any {
   if (start !== -1 && end !== -1 && end > start) {
     try { return JSON.parse(clean.slice(start, end + 1)) } catch {}
   }
-  throw new Error('No valid JSON in Claude response')
+  // Log a snippet for debugging (first 300 chars + last 100 chars)
+  const snippet = clean.length > 400
+    ? `${clean.slice(0, 300)}…[${clean.length} chars total]…${clean.slice(-100)}`
+    : clean
+  console.error('[generate-calendar] JSON parse failed. Raw response snippet:', snippet)
+  throw new Error(`No valid JSON in Claude response (${clean.length} chars). Check Vercel logs for snippet.`)
 }
 
 export type GenerateCalendarResult =
@@ -77,7 +82,7 @@ export async function generateCalendarForClient(params: {
     '- Distribute pillars evenly — no pillar should exceed 40% of pieces',
     '- Vary formats (posts, carousels, reels) — do not repeat the same format more than 3 consecutive days',
     '- Each piece must feel like part of a series that communicates a unified brand story, not standalone noise',
-    '- Write the direction as a creative brief (tone, visual angle, what to convey) in 40-60 words',
+    '- Write the direction as a creative brief (tone, visual angle, what to convey) in 60-100 words',
     '- If a campaign direction was provided, weave it throughout without making every piece explicitly about it',
     `- Spread scheduled_at dates evenly across the month (${month})`,
     '',
@@ -93,8 +98,8 @@ export async function generateCalendarForClient(params: {
     // 60s limit. Creative quality comes from caption generation (Sonnet/Opus).
     const msg = await anthropic.messages.create({
       model: 'claude-haiku-4-5-20251001',
-      max_tokens: 2000,
-      system: 'You are a senior content strategist. Generate a monthly content calendar as valid JSON. Include no text outside the JSON object. Be concise — keep direction fields under 60 words.',
+      max_tokens: 4096,
+      system: 'You are a senior content strategist. Generate a monthly content calendar as valid JSON. Output ONLY the JSON object — no prose, no markdown code fences, no explanatory text before or after.',
       messages: [{ role: 'user', content: userPrompt }],
     })
     const textBlock = msg.content.find((c) => c.type === 'text') as { type: 'text'; text: string } | undefined
@@ -160,7 +165,7 @@ export async function generateCalendarForClient(params: {
     await supabase.from('generation_jobs').insert({
       client_id,
       job_type: 'calendar_generation',
-      model: 'claude-sonnet-4-6',
+      model: 'claude-haiku-4-5-20251001',
       status: 'completed',
       triggered_by: 'operator',
     })
