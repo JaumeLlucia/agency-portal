@@ -18,6 +18,8 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { identifyActor, loadItemForActor, getServiceSupabase, fireRunGeneration } from '@/lib/item-auth'
 
+export const maxDuration = 60
+
 export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ item_id: string }> }
@@ -63,13 +65,19 @@ export async function POST(
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 
-  // Mark calendar 'approved' once any item gets first approval
+  // Mark calendar approved and record when generation was first triggered.
+  // Remove the status filter so generation_triggered_at is always set, even
+  // on subsequent individual approvals after the calendar is already 'approved'.
   if (item.calendar_id) {
     await supabase
       .from('content_calendars')
-      .update({ status: 'approved', approved_at: now, updated_at: now })
+      .update({
+        status: 'approved',
+        approved_at: now,
+        generation_triggered_at: now,
+        updated_at: now,
+      })
       .eq('id', item.calendar_id)
-      .eq('status', 'draft')
   }
 
   // Await the fire so Vercel doesn't terminate before the HTTP trigger is sent.

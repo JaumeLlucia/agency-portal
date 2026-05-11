@@ -251,7 +251,7 @@ export async function POST(req: NextRequest) {
   // Tier enforcement — check post limits and platform/content_type access
   const { data: clientRow } = await supabase
     .from('clients')
-    .select('tier, subscription_status')
+    .select('tier')
     .eq('id', client_id)
     .single()
 

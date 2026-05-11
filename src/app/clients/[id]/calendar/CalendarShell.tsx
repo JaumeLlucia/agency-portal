@@ -196,24 +196,37 @@ export default function CalendarShell({
 
   async function handleApproveItem(itemId: string) {
     setItemActions(prev => ({ ...prev, [itemId]: 'approving' }))
-    const result = await onApproveItem(itemId)
-    if (result.success) {
-      setItemActions(prev => ({ ...prev, [itemId]: 'approved' }))
-      if (selectedItem?.id === itemId) setSelectedItem(null)
-    } else {
+    setActivateError(null)
+    try {
+      const result = await onApproveItem(itemId)
+      if (result.success) {
+        setItemActions(prev => ({ ...prev, [itemId]: 'approved' }))
+        if (selectedItem?.id === itemId) setSelectedItem(null)
+      } else {
+        setItemActions(prev => ({ ...prev, [itemId]: 'idle' }))
+        if (result.error) setActivateError(result.error)
+      }
+    } catch (err: unknown) {
+      console.error('Approve error:', err)
       setItemActions(prev => ({ ...prev, [itemId]: 'idle' }))
+      setActivateError((err as Error).message || 'Approval failed — please try again')
     }
   }
 
   async function handleDiscardItem(itemId: string) {
     const note = itemNotes[itemId] || ''
     setItemActions(prev => ({ ...prev, [itemId]: 'discarding' }))
-    const result = await onDiscardItem(itemId, note)
-    if (result.success) {
-      setItemActions(prev => ({ ...prev, [itemId]: 'discarded' }))
-      setDiscardOpen(null)
-      if (selectedItem?.id === itemId) setSelectedItem(null)
-    } else {
+    try {
+      const result = await onDiscardItem(itemId, note)
+      if (result.success) {
+        setItemActions(prev => ({ ...prev, [itemId]: 'discarded' }))
+        setDiscardOpen(null)
+        if (selectedItem?.id === itemId) setSelectedItem(null)
+      } else {
+        setItemActions(prev => ({ ...prev, [itemId]: 'idle' }))
+      }
+    } catch (err: unknown) {
+      console.error('Discard error:', err)
       setItemActions(prev => ({ ...prev, [itemId]: 'idle' }))
     }
   }
@@ -223,13 +236,17 @@ export default function CalendarShell({
     const notes = (reviseNotes[itemId] || '').trim()
     if (!notes) return
     setItemActions(prev => ({ ...prev, [itemId]: 'revising' }))
-    const result = await onReviseItemBrief(itemId, notes)
-    if (result.success) {
-      setReviseOpen(null)
-      setReviseNotes(prev => ({ ...prev, [itemId]: '' }))
-      // Refresh to show new brief
-      setTimeout(() => router.refresh(), 400)
-    } else {
+    try {
+      const result = await onReviseItemBrief(itemId, notes)
+      if (result.success) {
+        setReviseOpen(null)
+        setReviseNotes(prev => ({ ...prev, [itemId]: '' }))
+        setTimeout(() => router.refresh(), 400)
+      } else {
+        setItemActions(prev => ({ ...prev, [itemId]: 'idle' }))
+      }
+    } catch (err: unknown) {
+      console.error('Revise error:', err)
       setItemActions(prev => ({ ...prev, [itemId]: 'idle' }))
     }
   }
@@ -237,11 +254,17 @@ export default function CalendarShell({
   async function handleActivateAll() {
     setActivatingAll(true)
     setActivateError(null)
-    const result = await onActivateAll()
-    if (result.success) {
-      setTimeout(() => router.refresh(), 800)
-    } else {
-      setActivateError(result.error || 'Failed to start generation')
+    try {
+      const result = await onActivateAll()
+      if (result.success) {
+        setTimeout(() => router.refresh(), 800)
+      } else {
+        setActivateError(result.error || 'Failed to start generation')
+        setActivatingAll(false)
+      }
+    } catch (err: unknown) {
+      console.error('Activate all error:', err)
+      setActivateError((err as Error).message || 'Failed to start generation — please try again')
       setActivatingAll(false)
     }
   }

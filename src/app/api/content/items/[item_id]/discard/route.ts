@@ -14,6 +14,8 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { identifyActor, loadItemForActor, getServiceSupabase } from '@/lib/item-auth'
 
+export const maxDuration = 60
+
 const TERMINAL_STATUSES = new Set(['published', 'discarded', 'rejected'])
 
 export async function POST(
