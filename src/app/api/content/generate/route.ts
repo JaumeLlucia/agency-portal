@@ -423,11 +423,35 @@ export async function POST(req: NextRequest) {
     })
   } catch { /* non-critical */ }
 
+  // When triggered by webhook with auto_image=true and an existing item, fire
+  // generate-image as a separate independent Vercel function call so it doesn't
+  // block this response or share this function's 60s timeout window.
+  const autoImage = Boolean(body.auto_image)
+  const imagePrompt = String(parsed.image_prompt || '').trim()
+  if (autoImage && existingItemId && imagePrompt && !dbError) {
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app').replace(/\/$/, '')
+    fetch(`${appUrl}/api/content/generate-image`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-webhook-secret': process.env.WEBHOOK_SECRET || '',
+      },
+      body: JSON.stringify({
+        client_id,
+        item_id: existingItemId,
+        prompt: imagePrompt,
+        platform,
+        content_type,
+        triggered_by: 'webhook',
+      }),
+    }).catch(err => console.error('[generate] auto_image fire failed:', err.message))
+  }
+
   return NextResponse.json({
     item_id: dbError ? null : finalItemId,
     caption: String(parsed.caption || '').trim().slice(0, 2200),
     hashtags: Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
-    image_prompt: String(parsed.image_prompt || parsed.slides?.[0]?.image_prompt || '').trim().slice(0, 1000),
+    image_prompt: imagePrompt.slice(0, 1000),
     pillar: String(parsed.pillar || pillar || '').trim().slice(0, 100),
     model_used: modelName,
     estimated_cost_eur: cost,
