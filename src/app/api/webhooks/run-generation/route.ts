@@ -162,11 +162,11 @@ function runDirect(item: any): void {
 
   const markFailed = (msg: string) => {
     console.error(`[runDirect] ${msg}`)
-    supabase.from('content_items').update({
+    void supabase.from('content_items').update({
       status: 'failed',
       revision_notes: msg.slice(0, 500),
       updated_at: new Date().toISOString(),
-    }).eq('id', item.id).then(() => {}).catch(() => {})
+    }).eq('id', item.id)
   }
 
   if (item.content_type === 'carousel') {
