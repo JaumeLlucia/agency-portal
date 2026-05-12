@@ -61,7 +61,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ success: true, processed: 0, message: 'No active clients' })
   }
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app').replace(/\/$/, '')
   const secret = process.env.WEBHOOK_SECRET || ''
 
   const results: { client_id: string; name: string; success: boolean; skipped: boolean; detail: unknown }[] = []

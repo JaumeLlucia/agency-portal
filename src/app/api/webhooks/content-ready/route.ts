@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
 
   if (itemError) return NextResponse.json({ error: itemError.message }, { status: 500 })
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app').replace(/\/$/, '')
 
   const generateRes = await fetch(`${appUrl}/api/content/generate`, {
     method: 'POST',

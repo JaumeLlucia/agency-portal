@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
   }
 
   const supabase = await getSupabase()
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app').replace(/\/$/, '')
 
   // Find all approved items whose scheduled time has passed
   const { data: dueItems, error } = await supabase

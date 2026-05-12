@@ -149,7 +149,7 @@ export async function PATCH(
       // Every 5 approvals, trigger learning extraction asynchronously
       // Fire-and-forget: don't block the PATCH response
       if (newCount % 5 === 0) {
-        const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'http://localhost:3000'
+        const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app').replace(/\/$/, '')
         fetch(`${appUrl}/api/brand/extract-learnings`, {
           method: 'POST',
           headers: {
