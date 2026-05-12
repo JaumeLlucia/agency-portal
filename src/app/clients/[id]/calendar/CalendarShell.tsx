@@ -23,6 +23,7 @@ const TYPE_ICONS: Record<string, string> = {
 const STATUS_COLORS: Record<string, string> = {
   draft:              '#3a3a3a',
   pending_generation: '#6B8A7A',
+  generating:         '#8AA8D4',
   in_review:          '#C4956A',
   client_review:      '#8AA8D4',
   approved:           '#8DB4A0',
@@ -140,6 +141,8 @@ export default function CalendarShell({
 
   // Include pending_generation items so stuck items can be retried from the UI
   const draftItems = items.filter(i => i.status === 'draft' || i.status === 'pending_generation')
+  const inFlightItems = items.filter(i => i.status === 'generating')
+  const failedItems = items.filter(i => i.status === 'failed')
   const generatedItems = items.filter(i => ['in_review', 'approved', 'published'].includes(i.status))
   const calendarApproved = calendar?.status === 'approved'
   const generationTriggered = !!calendar?.generation_triggered_at
@@ -757,6 +760,81 @@ export default function CalendarShell({
                 </div>
               </div>
             )}
+          </div>
+        )}
+
+        {/* ── Generating (in-flight) ───────────────────────────────────────── */}
+        {inFlightItems.length > 0 && (
+          <div style={{ marginTop: '32px' }}>
+            <div style={{ fontSize: '11px', letterSpacing: '1.5px', color: '#444', marginBottom: '12px' }}>
+              GENERATING — IN PROGRESS
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {inFlightItems.map(item => (
+                <div key={item.id} style={{
+                  display: 'flex', alignItems: 'center', gap: '14px',
+                  padding: '14px 18px', background: '#0d1520',
+                  border: '1px solid #8AA8D422', borderRadius: '10px',
+                }}>
+                  <div style={{
+                    width: '8px', height: '8px', borderRadius: '50%',
+                    background: '#8AA8D4', flexShrink: 0,
+                    animation: 'pulse 1.5s ease-in-out infinite',
+                  }} />
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '4px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '10px', padding: '2px 7px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#555'}22`, color: PLATFORM_COLORS[item.platform] || '#666', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`, textTransform: 'capitalize' }}>
+                        {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
+                      </span>
+                      {item.scheduled_at && <span style={{ fontSize: '10px', color: '#3a3a3a' }}>{formatShort(item.scheduled_at)}</span>}
+                    </div>
+                    {item.title && <div style={{ fontSize: '13px', color: '#8AA8D4', fontWeight: '500' }}>{item.title}</div>}
+                  </div>
+                  <span style={{ fontSize: '11px', color: '#8AA8D4', whiteSpace: 'nowrap' }}>Generating…</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* ── Failed items ──────────────────────────────────────────────────── */}
+        {failedItems.length > 0 && (
+          <div style={{ marginTop: '24px' }}>
+            <div style={{ fontSize: '11px', letterSpacing: '1.5px', color: '#e87461', marginBottom: '12px' }}>
+              FAILED — CLICK RETRY TO REGENERATE
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {failedItems.map(item => (
+                <div key={item.id} style={{
+                  display: 'flex', alignItems: 'center', gap: '14px',
+                  padding: '14px 18px', background: '#1a0d0d',
+                  border: '1px solid #e8746122', borderRadius: '10px',
+                }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '4px', flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: '10px', padding: '2px 7px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#555'}22`, color: PLATFORM_COLORS[item.platform] || '#666', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`, textTransform: 'capitalize' }}>
+                        {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
+                      </span>
+                      {item.scheduled_at && <span style={{ fontSize: '10px', color: '#3a3a3a' }}>{formatShort(item.scheduled_at)}</span>}
+                    </div>
+                    {item.title && <div style={{ fontSize: '13px', color: '#e87461', marginBottom: '2px' }}>{item.title}</div>}
+                    <div style={{ fontSize: '11px', color: '#555' }}>Generation failed — click Retry to try again</div>
+                  </div>
+                  <button
+                    onClick={() => handleApproveItem(item.id)}
+                    disabled={itemActions[item.id] === 'approving'}
+                    style={{
+                      padding: '7px 14px', background: '#2a1414', border: '1px solid #e8746144',
+                      borderRadius: '7px', color: '#e87461', fontSize: '12px',
+                      cursor: 'pointer', whiteSpace: 'nowrap',
+                      opacity: itemActions[item.id] === 'approving' ? 0.6 : 1,
+                    }}
+                  >
+                    {itemActions[item.id] === 'approving' ? 'Retrying…' : '↺ Retry'}
+                  </button>
+                </div>
+              ))}
+            </div>
           </div>
         )}
 

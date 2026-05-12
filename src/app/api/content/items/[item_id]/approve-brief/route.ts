@@ -40,10 +40,19 @@ export async function POST(
   const now = new Date().toISOString()
   const supabase = getServiceSupabase()
 
-  // If item is stuck at pending_generation (generation trigger previously failed),
-  // skip the DB update and just re-fire run-generation.
-  if (item.status === 'pending_generation') {
-    console.log(`[approve-brief] item ${item_id} already pending_generation — re-triggering run-generation`)
+  // Retry: item stuck at pending_generation, generating, or failed.
+  // Reset to pending_generation and re-fire run-generation.
+  const RETRY_STATUSES = ['pending_generation', 'generating', 'failed']
+  if (RETRY_STATUSES.includes(item.status)) {
+    console.log(`[approve-brief] item ${item_id} at ${item.status} — resetting to pending_generation and re-triggering`)
+    const now = new Date().toISOString()
+    // Reset so run-generation's idempotency check doesn't skip it.
+    if (item.status !== 'pending_generation') {
+      await supabase
+        .from('content_items')
+        .update({ status: 'pending_generation', revision_notes: null, updated_at: now })
+        .eq('id', item_id)
+    }
     try {
       await fireRunGeneration(item_id)
       return NextResponse.json({ ok: true, item_id, status: 'pending_generation', message: 'Generation re-triggered' })

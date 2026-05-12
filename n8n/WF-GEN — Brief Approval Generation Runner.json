@@ -1,6 +1,5 @@
 {
-  "_authenticationNote": "Webhook trigger has no auth (security enforced on Vercel side). All outgoing HTTP calls use x-webhook-secret with the n8n Header Auth credential. Replaces WF-03 (daily polling) — fires immediately on brief approval.",
-  "_documentation": "WF-GEN — Brief Approval Generation Runner. Webhook-triggered orchestrator for the new pipeline. Body: { item_id, client_id, content_type, platform, pillar, direction, title }. Calls WF-00 model router, then dispatches to WF-04+05 (post/story), WF-06 (carousel), or WF-07 (reel/video). Marks item in_review on success, failed on error. Calls WF-09 to notify operator.",
+  "_documentation": "WF-GEN v2 — Simplified: replaced Execute Workflow nodes (WF-00..09) with direct HTTP calls to the Vercel API routes. No sub-workflow IDs to wire up. Body from Vercel run-generation: { item_id, client_id, content_type, platform, pillar, direction, title }. The Vercel routes handle model selection internally. Each generation route sets status=in_review on success.",
   "name": "WF-GEN — Brief Approval Generation Runner",
   "nodes": [
     {
@@ -18,127 +17,40 @@
     },
     {
       "parameters": {
-        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $json.body.item_id }}",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            { "name": "x-webhook-secret", "value": "USE_HEADER_AUTH_CREDENTIAL" }
-          ]
-        },
-        "options": {}
-      },
-      "id": "wfgen-fetch-item",
-      "name": "Fetch Item",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [464, 480]
-    },
-    {
-      "parameters": {
-        "method": "PATCH",
-        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $json.item.id }}",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            { "name": "x-webhook-secret", "value": "USE_HEADER_AUTH_CREDENTIAL" },
-            { "name": "content-type", "value": "application/json" }
-          ]
-        },
-        "sendBody": true,
-        "contentType": "raw",
-        "body": "{\"status\":\"generating\"}",
-        "options": {}
-      },
-      "id": "wfgen-mark-generating",
-      "name": "Mark as Generating",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [576, 480]
-    },
-    {
-      "parameters": {
-        "workflowId": "WF-00",
-        "workflowInputs": {
-          "value": {
-            "client_id": "={{ $json.item.client_id }}",
-            "content_type": "={{ $json.item.content_type }}",
-            "platform": "={{ $json.item.platform }}"
-          }
-        },
-        "options": {}
-      },
-      "id": "wfgen-call-router",
-      "name": "Call WF-00 Model Router",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.2,
-      "position": [800, 480]
-    },
-    {
-      "parameters": {
         "rules": {
           "values": [
             {
               "conditions": {
-                "options": { "version": 2, "leftValue": "", "caseSensitive": true, "typeValidation": "loose" },
+                "options": { "version": 2, "caseSensitive": true, "typeValidation": "loose" },
                 "conditions": [
-                  {
-                    "id": "rule-post",
-                    "leftValue": "={{ $('Fetch Item').item.json.item.content_type }}",
-                    "rightValue": "post",
-                    "operator": { "type": "string", "operation": "equals" }
-                  }
+                  { "id": "rule-post",  "leftValue": "={{ $json.body.content_type }}", "rightValue": "post",  "operator": { "type": "string", "operation": "equals" } },
+                  { "id": "rule-story", "leftValue": "={{ $json.body.content_type }}", "rightValue": "story", "operator": { "type": "string", "operation": "equals" } }
                 ],
                 "combinator": "or"
               },
-              "renameOutput": false,
-              "outputKey": "post"
+              "renameOutput": true,
+              "outputKey": "post_story"
             },
             {
               "conditions": {
-                "options": { "version": 2, "leftValue": "", "caseSensitive": true, "typeValidation": "loose" },
+                "options": { "version": 2, "caseSensitive": true, "typeValidation": "loose" },
                 "conditions": [
-                  {
-                    "id": "rule-story",
-                    "leftValue": "={{ $('Fetch Item').item.json.item.content_type }}",
-                    "rightValue": "story",
-                    "operator": { "type": "string", "operation": "equals" }
-                  }
+                  { "id": "rule-carousel", "leftValue": "={{ $json.body.content_type }}", "rightValue": "carousel", "operator": { "type": "string", "operation": "equals" } }
                 ],
                 "combinator": "or"
               },
-              "renameOutput": false,
-              "outputKey": "story"
-            },
-            {
-              "conditions": {
-                "options": { "version": 2, "leftValue": "", "caseSensitive": true, "typeValidation": "loose" },
-                "conditions": [
-                  {
-                    "id": "rule-carousel",
-                    "leftValue": "={{ $('Fetch Item').item.json.item.content_type }}",
-                    "rightValue": "carousel",
-                    "operator": { "type": "string", "operation": "equals" }
-                  }
-                ],
-                "combinator": "or"
-              },
-              "renameOutput": false,
+              "renameOutput": true,
               "outputKey": "carousel"
             },
             {
               "conditions": {
-                "options": { "version": 2, "leftValue": "", "caseSensitive": true, "typeValidation": "loose" },
+                "options": { "version": 2, "caseSensitive": true, "typeValidation": "loose" },
                 "conditions": [
-                  {
-                    "id": "rule-reel",
-                    "leftValue": "={{ $('Fetch Item').item.json.item.content_type }}",
-                    "rightValue": "reel",
-                    "operator": { "type": "string", "operation": "equals" }
-                  }
+                  { "id": "rule-reel", "leftValue": "={{ $json.body.content_type }}", "rightValue": "reel", "operator": { "type": "string", "operation": "equals" } }
                 ],
                 "combinator": "or"
               },
-              "renameOutput": false,
+              "renameOutput": true,
               "outputKey": "reel"
             }
           ]
@@ -149,124 +61,99 @@
       "name": "Switch Content Type",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
-      "position": [912, 480]
+      "position": [464, 480]
     },
     {
       "parameters": {
-        "workflowId": "WF-04",
-        "workflowInputs": {
-          "value": {
-            "item_id": "={{ $('Fetch Item').item.json.item.id }}",
-            "client_id": "={{ $('Fetch Item').item.json.item.client_id }}",
-            "platform": "={{ $('Fetch Item').item.json.item.platform }}",
-            "content_type": "={{ $('Fetch Item').item.json.item.content_type }}",
-            "pillar": "={{ $('Fetch Item').item.json.item.pillar }}",
-            "direction": "={{ $('Fetch Item').item.json.item.direction }}",
-            "model_override": "={{ $('Call WF-00 Model Router').item.json.caption_model }}"
-          }
-        },
-        "options": {}
-      },
-      "id": "wfgen-call-wf04",
-      "name": "Call WF-04 Caption",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.2,
-      "position": [1152, 304]
-    },
-    {
-      "parameters": {
-        "assignments": {
-          "assignments": [
-            { "name": "image_prompt", "value": "={{ $('Call WF-04 Caption').item.json.image_prompt }}" },
-            { "name": "client_id", "value": "={{ $('Fetch Item').item.json.item.client_id }}" },
-            { "name": "item_id", "value": "={{ $('Fetch Item').item.json.item.id }}" },
-            { "name": "platform", "value": "={{ $('Fetch Item').item.json.item.platform }}" },
-            { "name": "content_type", "value": "={{ $('Fetch Item').item.json.item.content_type }}" },
-            { "name": "quality", "value": "={{ $('Call WF-00 Model Router').item.json.quality_tier }}" },
-            { "name": "image_model", "value": "={{ $('Call WF-00 Model Router').item.json.image_model }}" }
+        "method": "POST",
+        "url": "https://agency-portal-chi.vercel.app/api/content/generate",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "content-type", "value": "application/json" }
           ]
         },
-        "options": {}
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, platform: $('Webhook Trigger').item.json.body.platform, content_type: $('Webhook Trigger').item.json.body.content_type, pillar: $('Webhook Trigger').item.json.body.pillar || '', direction: $('Webhook Trigger').item.json.body.direction || '', triggered_by: 'webhook', auto_image: false }) }}",
+        "options": { "timeout": 120000 }
       },
-      "id": "wfgen-extract-prompt",
-      "name": "Extract Image Prompt",
-      "type": "n8n-nodes-base.set",
-      "typeVersion": 3.4,
-      "position": [1264, 304]
+      "id": "wfgen-generate-caption",
+      "name": "Generate Caption",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [688, 304]
     },
     {
       "parameters": {
-        "workflowId": "WF-05",
-        "workflowInputs": {
-          "value": {
-            "item_id": "={{ $json.item_id }}",
-            "client_id": "={{ $json.client_id }}",
-            "prompt": "={{ $json.image_prompt }}",
-            "platform": "={{ $json.platform }}",
-            "content_type": "={{ $json.content_type }}",
-            "quality": "={{ $json.quality }}",
-            "model_override": "={{ $json.image_model }}"
-          }
+        "method": "POST",
+        "url": "https://agency-portal-chi.vercel.app/api/content/generate-image",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "content-type", "value": "application/json" }
+          ]
         },
-        "options": {}
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, prompt: $('Generate Caption').item.json.image_prompt, platform: $('Webhook Trigger').item.json.body.platform, content_type: $('Webhook Trigger').item.json.body.content_type, triggered_by: 'webhook' }) }}",
+        "options": { "timeout": 120000 }
       },
-      "id": "wfgen-call-wf05",
-      "name": "Call WF-05 Image",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.2,
-      "position": [1488, 304]
+      "id": "wfgen-generate-image",
+      "name": "Generate Image",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [912, 304]
     },
     {
       "parameters": {
-        "workflowId": "WF-06",
-        "workflowInputs": {
-          "value": {
-            "item_id": "={{ $('Fetch Item').item.json.item.id }}",
-            "client_id": "={{ $('Fetch Item').item.json.item.client_id }}",
-            "platform": "={{ $('Fetch Item').item.json.item.platform }}",
-            "pillar": "={{ $('Fetch Item').item.json.item.pillar }}",
-            "direction": "={{ $('Fetch Item').item.json.item.direction }}",
-            "client_tier": "={{ $('Call WF-00 Model Router').item.json.client_tier }}",
-            "model_override": "={{ $('Call WF-00 Model Router').item.json.image_model }}"
-          }
+        "method": "POST",
+        "url": "https://agency-portal-chi.vercel.app/api/content/generate-carousel",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "content-type", "value": "application/json" }
+          ]
         },
-        "options": {}
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, platform: $('Webhook Trigger').item.json.body.platform, pillar: $('Webhook Trigger').item.json.body.pillar || '', direction: $('Webhook Trigger').item.json.body.direction || '', triggered_by: 'webhook' }) }}",
+        "options": { "timeout": 180000 }
       },
-      "id": "wfgen-call-wf06",
-      "name": "Call WF-06 Carousel",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.2,
-      "position": [1152, 480]
+      "id": "wfgen-generate-carousel",
+      "name": "Generate Carousel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [688, 480]
     },
     {
       "parameters": {
-        "workflowId": "WF-07",
-        "workflowInputs": {
-          "value": {
-            "item_id": "={{ $('Fetch Item').item.json.item.id }}",
-            "client_id": "={{ $('Fetch Item').item.json.item.client_id }}",
-            "platform": "={{ $('Fetch Item').item.json.item.platform }}",
-            "pillar": "={{ $('Fetch Item').item.json.item.pillar }}",
-            "direction": "={{ $('Fetch Item').item.json.item.direction }}",
-            "video_style": "artistic"
-          }
+        "method": "POST",
+        "url": "https://agency-portal-chi.vercel.app/api/content/generate",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "content-type", "value": "application/json" }
+          ]
         },
-        "options": {}
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, platform: $('Webhook Trigger').item.json.body.platform, content_type: 'reel', pillar: $('Webhook Trigger').item.json.body.pillar || '', direction: $('Webhook Trigger').item.json.body.direction || '', triggered_by: 'webhook', auto_image: true }) }}",
+        "options": { "timeout": 120000 }
       },
-      "id": "wfgen-call-wf07",
-      "name": "Call WF-07 Reel",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.2,
-      "position": [1152, 656]
+      "id": "wfgen-generate-reel",
+      "name": "Generate Reel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [688, 656]
     },
     {
       "parameters": {
         "method": "PATCH",
-        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $('Fetch Item').item.json.item.id }}",
+        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $('Webhook Trigger').item.json.body.item_id }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "x-webhook-secret", "value": "USE_HEADER_AUTH_CREDENTIAL" },
             { "name": "content-type", "value": "application/json" }
           ]
         },
@@ -279,98 +166,61 @@
       "name": "Mark In Review",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1632, 480]
-    },
-    {
-      "parameters": {
-        "workflowId": "WF-09",
-        "workflowInputs": {
-          "value": {
-            "item_id": "={{ $('Fetch Item').item.json.item.id }}",
-            "client_id": "={{ $('Fetch Item').item.json.item.client_id }}",
-            "content_type": "={{ $('Fetch Item').item.json.item.content_type }}",
-            "platform": "={{ $('Fetch Item').item.json.item.platform }}"
-          }
-        },
-        "options": {}
-      },
-      "id": "wfgen-notify",
-      "name": "Notify Operator",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 1.2,
-      "position": [1856, 480]
+      "position": [1136, 480]
     },
     {
       "parameters": {
         "method": "PATCH",
-        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $('Fetch Item').item.json.item.id }}",
+        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $('Webhook Trigger').item.json.body.item_id }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            { "name": "x-webhook-secret", "value": "USE_HEADER_AUTH_CREDENTIAL" },
             { "name": "content-type", "value": "application/json" }
           ]
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={\"status\":\"failed\",\"revision_notes\":\"Generation error: {{ $json.error?.message || 'unknown' }}\"}",
+        "body": "={\"status\":\"failed\",\"revision_notes\":\"Generation error: {{ $json.message || 'n8n workflow error' }}\"}",
         "options": {}
       },
       "id": "wfgen-mark-failed",
-      "name": "Mark Failed (error branch)",
+      "name": "Mark Failed",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1632, 800],
+      "position": [1136, 800],
       "notesInFlow": true,
-      "notes": "Connect this node from the error output of any generation node above."
+      "notes": "Connect from error outputs of Generate Caption, Generate Carousel, Generate Reel."
     }
   ],
   "connections": {
     "Webhook Trigger": {
-      "main": [[{ "node": "Fetch Item", "type": "main", "index": 0 }]]
-    },
-    "Fetch Item": {
-      "main": [[{ "node": "Mark as Generating", "type": "main", "index": 0 }]]
-    },
-    "Mark as Generating": {
-      "main": [[{ "node": "Call WF-00 Model Router", "type": "main", "index": 0 }]]
-    },
-    "Call WF-00 Model Router": {
       "main": [[{ "node": "Switch Content Type", "type": "main", "index": 0 }]]
     },
     "Switch Content Type": {
       "main": [
-        [{ "node": "Call WF-04 Caption", "type": "main", "index": 0 }],
-        [{ "node": "Call WF-04 Caption", "type": "main", "index": 0 }],
-        [{ "node": "Call WF-06 Carousel", "type": "main", "index": 0 }],
-        [{ "node": "Call WF-07 Reel", "type": "main", "index": 0 }]
+        [{ "node": "Generate Caption",   "type": "main", "index": 0 }],
+        [{ "node": "Generate Carousel",  "type": "main", "index": 0 }],
+        [{ "node": "Generate Reel",      "type": "main", "index": 0 }]
       ]
     },
-    "Call WF-04 Caption": {
-      "main": [[{ "node": "Extract Image Prompt", "type": "main", "index": 0 }]],
-      "error": [[{ "node": "Mark Failed (error branch)", "type": "main", "index": 0 }]]
+    "Generate Caption": {
+      "main": [[{ "node": "Generate Image", "type": "main", "index": 0 }]],
+      "error": [[{ "node": "Mark Failed",  "type": "main", "index": 0 }]]
     },
-    "Extract Image Prompt": {
-      "main": [[{ "node": "Call WF-05 Image", "type": "main", "index": 0 }]]
+    "Generate Image": {
+      "main": [[{ "node": "Mark In Review", "type": "main", "index": 0 }]]
     },
-    "Call WF-05 Image": {
+    "Generate Carousel": {
       "main": [[{ "node": "Mark In Review", "type": "main", "index": 0 }]],
-      "error": [[{ "node": "Mark Failed (error branch)", "type": "main", "index": 0 }]]
+      "error": [[{ "node": "Mark Failed",   "type": "main", "index": 0 }]]
     },
-    "Call WF-06 Carousel": {
+    "Generate Reel": {
       "main": [[{ "node": "Mark In Review", "type": "main", "index": 0 }]],
-      "error": [[{ "node": "Mark Failed (error branch)", "type": "main", "index": 0 }]]
-    },
-    "Call WF-07 Reel": {
-      "main": [[{ "node": "Mark In Review", "type": "main", "index": 0 }]],
-      "error": [[{ "node": "Mark Failed (error branch)", "type": "main", "index": 0 }]]
-    },
-    "Mark In Review": {
-      "main": [[{ "node": "Notify Operator", "type": "main", "index": 0 }]]
+      "error": [[{ "node": "Mark Failed",   "type": "main", "index": 0 }]]
     }
   },
   "active": false,
   "settings": { "executionOrder": "v1" },
-  "versionId": "1",
+  "versionId": "2",
   "meta": { "templateCredsSetupCompleted": true }
 }
