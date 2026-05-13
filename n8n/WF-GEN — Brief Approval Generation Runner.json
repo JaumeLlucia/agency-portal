@@ -12,7 +12,10 @@
       "name": "Webhook Trigger",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 1.1,
-      "position": [912, 1456],
+      "position": [
+        912,
+        1456
+      ],
       "webhookId": "wfgen-run-generation"
     },
     {
@@ -21,10 +24,31 @@
           "values": [
             {
               "conditions": {
-                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
                 "conditions": [
-                  { "id": "rule-post",  "leftValue": "={{ $json.body.content_type }}", "rightValue": "post",  "operator": { "type": "string", "operation": "equals" } },
-                  { "id": "rule-story", "leftValue": "={{ $json.body.content_type }}", "rightValue": "story", "operator": { "type": "string", "operation": "equals" } }
+                  {
+                    "id": "rule-post",
+                    "leftValue": "={{ $json.body.content_type }}",
+                    "rightValue": "post",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  },
+                  {
+                    "id": "rule-story",
+                    "leftValue": "={{ $json.body.content_type }}",
+                    "rightValue": "story",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
                 ],
                 "combinator": "or"
               },
@@ -33,9 +57,22 @@
             },
             {
               "conditions": {
-                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
                 "conditions": [
-                  { "id": "rule-carousel", "leftValue": "={{ $json.body.content_type }}", "rightValue": "carousel", "operator": { "type": "string", "operation": "equals" } }
+                  {
+                    "id": "rule-carousel",
+                    "leftValue": "={{ $json.body.content_type }}",
+                    "rightValue": "carousel",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
                 ],
                 "combinator": "or"
               },
@@ -44,9 +81,22 @@
             },
             {
               "conditions": {
-                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
                 "conditions": [
-                  { "id": "rule-reel", "leftValue": "={{ $json.body.content_type }}", "rightValue": "reel", "operator": { "type": "string", "operation": "equals" } }
+                  {
+                    "id": "rule-reel",
+                    "leftValue": "={{ $json.body.content_type }}",
+                    "rightValue": "reel",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
                 ],
                 "combinator": "or"
               },
@@ -61,82 +111,140 @@
       "name": "Switch Content Type",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
-      "position": [1136, 1456]
+      "position": [
+        1136,
+        1456
+      ]
     },
     {
       "parameters": {
         "method": "POST",
         "url": "https://agency-portal-chi.vercel.app/api/content/generate",
         "sendHeaders": true,
-        "headerParameters": { "parameters": [{ "name": "content-type", "value": "application/json" }] },
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
         "sendBody": true,
         "contentType": "raw",
         "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, platform: $('Webhook Trigger').item.json.body.platform, content_type: $('Webhook Trigger').item.json.body.content_type, pillar: $('Webhook Trigger').item.json.body.pillar || '', direction: $('Webhook Trigger').item.json.body.direction || '', triggered_by: 'webhook', auto_image: false }) }}",
-        "options": { "timeout": 120000 }
+        "options": {
+          "timeout": 120000
+        }
       },
       "id": "wfgen-generate-caption",
       "name": "Generate Caption",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1360, 1280]
+      "position": [
+        1360,
+        1280
+      ]
     },
     {
       "parameters": {
         "method": "POST",
         "url": "https://agency-portal-chi.vercel.app/api/content/generate-image",
         "sendHeaders": true,
-        "headerParameters": { "parameters": [{ "name": "content-type", "value": "application/json" }] },
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
         "sendBody": true,
         "contentType": "raw",
         "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, prompt: $('Generate Caption').item.json.image_prompt, platform: $('Webhook Trigger').item.json.body.platform, content_type: $('Webhook Trigger').item.json.body.content_type, triggered_by: 'webhook', reference_image_ids: $('Generate Caption').item.json.reference_image_ids || [] }) }}",
-        "options": { "timeout": 120000 }
+        "options": {
+          "timeout": 120000
+        }
       },
       "id": "wfgen-generate-image",
       "name": "Generate Image",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1584, 1280]
+      "position": [
+        1584,
+        1280
+      ]
     },
     {
       "parameters": {
         "method": "POST",
         "url": "https://agency-portal-chi.vercel.app/api/content/generate-carousel",
         "sendHeaders": true,
-        "headerParameters": { "parameters": [{ "name": "content-type", "value": "application/json" }] },
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
         "sendBody": true,
         "contentType": "raw",
         "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, platform: $('Webhook Trigger').item.json.body.platform, pillar: $('Webhook Trigger').item.json.body.pillar || '', direction: $('Webhook Trigger').item.json.body.direction || '', triggered_by: 'webhook' }) }}",
-        "options": { "timeout": 250000 }
+        "options": {
+          "timeout": 250000
+        }
       },
       "id": "wfgen-generate-carousel",
       "name": "Generate Carousel",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1360, 1472]
+      "position": [
+        1360,
+        1472
+      ]
     },
     {
       "parameters": {
         "method": "POST",
         "url": "https://agency-portal-chi.vercel.app/api/content/generate",
         "sendHeaders": true,
-        "headerParameters": { "parameters": [{ "name": "content-type", "value": "application/json" }] },
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
         "sendBody": true,
         "contentType": "raw",
         "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, platform: $('Webhook Trigger').item.json.body.platform, content_type: 'reel', pillar: $('Webhook Trigger').item.json.body.pillar || '', direction: $('Webhook Trigger').item.json.body.direction || '', triggered_by: 'webhook', auto_image: true }) }}",
-        "options": { "timeout": 120000 }
+        "options": {
+          "timeout": 120000
+        }
       },
       "id": "wfgen-generate-reel",
       "name": "Generate Reel",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1360, 1632]
+      "position": [
+        1360,
+        1632
+      ]
     },
     {
       "parameters": {
         "method": "PATCH",
         "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $('Webhook Trigger').item.json.body.item_id }}",
         "sendHeaders": true,
-        "headerParameters": { "parameters": [{ "name": "content-type", "value": "application/json" }] },
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
         "sendBody": true,
         "contentType": "raw",
         "body": "{\"status\":\"in_review\"}",
@@ -146,14 +254,24 @@
       "name": "Mark In Review",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1808, 1472]
+      "position": [
+        1808,
+        1472
+      ]
     },
     {
       "parameters": {
         "method": "PATCH",
         "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $('Webhook Trigger').item.json.body.item_id }}",
         "sendHeaders": true,
-        "headerParameters": { "parameters": [{ "name": "content-type", "value": "application/json" }] },
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "content-type",
+              "value": "application/json"
+            }
+          ]
+        },
         "sendBody": true,
         "contentType": "raw",
         "body": "={\"status\":\"failed\",\"revision_notes\":\"Generation error: {{ $json.message || 'check n8n execution log' }}\"}",
@@ -163,40 +281,129 @@
       "name": "Mark Failed",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1808, 1776],
+      "position": [
+        1808,
+        1776
+      ],
       "notesInFlow": true,
       "notes": "Wired to ERROR outputs only — not main outputs."
     }
   ],
   "connections": {
     "Webhook Trigger": {
-      "main": [[{ "node": "Switch Content Type", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Switch Content Type",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Switch Content Type": {
       "main": [
-        [{ "node": "Generate Caption",  "type": "main", "index": 0 }],
-        [{ "node": "Generate Carousel", "type": "main", "index": 0 }],
-        [{ "node": "Generate Reel",     "type": "main", "index": 0 }]
+        [
+          {
+            "node": "Generate Caption",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Generate Carousel",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Generate Reel",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
     "Generate Caption": {
-      "main":  [[{ "node": "Generate Image",  "type": "main", "index": 0 }]],
-      "error": [[{ "node": "Mark Failed",     "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Generate Image",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Mark Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Generate Image": {
-      "main": [[{ "node": "Mark In Review", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Mark In Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Generate Carousel": {
-      "main":  [[{ "node": "Mark In Review", "type": "main", "index": 0 }]],
-      "error": [[{ "node": "Mark Failed",    "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Mark In Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Mark Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Generate Reel": {
-      "main":  [[{ "node": "Mark In Review", "type": "main", "index": 0 }]],
-      "error": [[{ "node": "Mark Failed",    "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Mark In Review",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ],
+      "error": [
+        [
+          {
+            "node": "Mark Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "active": false,
-  "settings": { "executionOrder": "v1" },
+  "settings": {
+    "executionOrder": "v1"
+  },
   "versionId": "4",
-  "meta": { "templateCredsSetupCompleted": true }
+  "meta": {
+    "templateCredsSetupCompleted": true
+  }
 }
