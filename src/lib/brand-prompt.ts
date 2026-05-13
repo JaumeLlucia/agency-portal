@@ -597,9 +597,12 @@ Structure:
 • CTA (${ctaStart}s–end): One clear action. Low friction. Brand-appropriate.
 
 VOICEOVER RULES:
-• Read it aloud before writing — if it sounds like marketing copy, rewrite it
-• Short sentences with natural breath breaks
-• Contractions and real speech patterns over formal constructions
+• The "voiceover" field = ONLY the words a voice actor reads aloud. Nothing else.
+• DO NOT include: timestamps like [0:03–0:07], shot type labels (Corte, Plano, Close-up), camera directions, scene descriptions, or "Texto overlay:" annotations.
+• DO NOT describe what is happening visually — that belongs in visual_prompt.
+• Read it aloud before writing — if it sounds like a script breakdown, rewrite it as spoken speech.
+• Short sentences with natural breath breaks. Contractions and real speech patterns.
+• If a shot has no voiceover, the silence is handled automatically — do not add a placeholder.
 
 HOW TO WRITE visual_prompt FOR EACH SHOT:
 Same 8-element format — subject+action, setting+texture, lighting, color story, composition, mood, photographic/cinematic style, technical reference. Each shot should be visually distinct from the last.
@@ -607,7 +610,7 @@ Same 8-element format — subject+action, setting+texture, lighting, color story
 CRITICAL OUTPUT RULE: Your response must be ONLY a valid JSON object.
 
 {
-  "voiceover": "full narration as spoken — natural, not scripted",
+  "voiceover": "Only the spoken words. No timestamps. No camera directions. No scene descriptions.",
   "shots": [
     {
       "order": 1,

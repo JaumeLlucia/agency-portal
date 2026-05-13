@@ -46,6 +46,29 @@ function getVoiceSettings(language: string) {
   }
 }
 
+// Strips stage directions, timestamps, and camera notes that Claude sometimes
+// bleeds into the voiceover field. Keeps only the words meant to be spoken.
+function cleanVoiceoverForSpeech(raw: string): string {
+  let text = raw
+    // Remove timestamp markers like [0:03–0:07] or [0:03-0:07]
+    .replace(/\[\d{1,2}:\d{2}\s*[–\-]\s*\d{1,2}:\d{2}\]/g, '')
+    // Paragraph-level: remove lines that are purely shot direction (start with "—" after cleaning)
+    .replace(/^\s*—\s*[^\n]*/gm, '')
+    // Extract spoken text from on-screen text annotations
+    .replace(/Texto overlay:\s*['"]([^'"]*)['"]/gi, '$1')
+    .replace(/Texto:\s*['"]([^'"]*)['"]/gi, '$1')
+    // Remove "Sin texto. Solo el sonido." meta notes
+    .replace(/Sin texto\.\s*/gi, '')
+    .replace(/Solo el sonido\.\s*/gi, '')
+    // Remove inline visual direction phrases at start of sentences
+    .replace(/\b(Plano cenital|Plano rápido|Plano fijo|Corte rápido|Corte seco|Corte\.|Close-up extremo|Close-up|Cámara lenta|Quick cuts[^.]*|Beat sincronizado|Money shot|Luz cenital|Ritmo sube|Burbujeo|slow motion|fade-in)[^.!?]*[.!?]?\s*/gi, '')
+    // Collapse resulting whitespace
+    .replace(/\n{2,}/g, '\n')
+    .replace(/[ \t]+/g, ' ')
+    .trim()
+  return text
+}
+
 // Lightweight language detection — Catalan-specific markers
 function detectLanguage(text: string): string {
   const catalanWords = /\b(però|perquè|això|també|aquí|quan|amb|dels|les|molt|tots|podem|volem|tenim|avui|ahir|demà|mercat|cuina|taula|pagès|sabor|verdura|feina|portes|casa|ametller|botifarra|mongetes|escalivada)\b/i
@@ -63,7 +86,8 @@ export async function POST(req: NextRequest) {
   const body = await req.json()
   const client_id = String(body.client_id || '').trim().slice(0, 36)
   const item_id = String(body.item_id || '').trim().slice(0, 36)
-  const voiceover = String(body.voiceover || '').trim().slice(0, 5000)
+  const rawVoiceover = String(body.voiceover || '').trim().slice(0, 5000)
+  const voiceover = cleanVoiceoverForSpeech(rawVoiceover).slice(0, 5000)
   const voice_id = String(body.voice_id || DEFAULT_VOICE_ID).trim().slice(0, 100)
   const language = String(body.language || detectLanguage(voiceover)).trim().slice(0, 5)
 

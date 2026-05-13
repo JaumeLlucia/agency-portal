@@ -7,11 +7,13 @@ const STATUS_LABELS: Record<string, string> = {
   draft: 'Draft',
   scheduled: 'Scheduled',
   pending_generation: 'Generating…',
+  script_review: 'Script ready',
   in_review: 'Needs review',
   client_review: 'Sent to client',
   approved: 'Approved',
   published: 'Published',
   revision_requested: 'Revision requested',
+  assembling: 'Assembling video…',
   failed: 'Failed',
 }
 
@@ -19,11 +21,13 @@ const STATUS_COLORS: Record<string, string> = {
   draft: '#555',
   scheduled: '#8AA8D4',
   pending_generation: '#6B8A7A',
+  script_review: '#C4956A',
   in_review: '#C4956A',
   client_review: '#8AA8D4',
   approved: '#8DB4A0',
   published: '#8DB4A0',
   revision_requested: '#e87461',
+  assembling: '#8AA8D4',
   failed: '#e87461',
 }
 
@@ -937,8 +941,18 @@ export default function ContentDetailPage() {
             </div>
           )}
 
-          {/* Voiceover section — only when script exists or voiceover already saved */}
-          {isReel && (script || voiceoverUrl) && (
+          {/* Script review banner — guides operator on what to do next */}
+          {item.status === 'script_review' && (
+            <div style={{ marginBottom: '20px', padding: '14px 16px', background: '#1a1410', border: '1px solid #C4956A44', borderRadius: '8px' }}>
+              <div style={{ fontWeight: '500', fontSize: '13px', color: '#C4956A', marginBottom: '6px' }}>Script & voiceover ready for review</div>
+              <p style={{ margin: '0 0 10px', fontSize: '12px', color: '#888', lineHeight: 1.6 }}>
+                Listen to the voiceover below and review the shot list. When you're happy, click <strong style={{ color: '#8DB4A0' }}>Generate clips</strong> in the Video clips section to start rendering with Kling (~2–5 min per clip).
+              </p>
+            </div>
+          )}
+
+          {/* Voiceover section — when script exists, voiceover URL saved, or voiceover text populated */}
+          {isReel && (script || voiceoverUrl || voiceoverText) && (
             <div style={{ marginBottom: '24px' }}>
               <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>Voiceover</div>
 
