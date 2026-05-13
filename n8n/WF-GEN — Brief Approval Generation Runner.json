@@ -1,5 +1,5 @@
 {
-  "_documentation": "WF-GEN v2 — Simplified: replaced Execute Workflow nodes (WF-00..09) with direct HTTP calls to the Vercel API routes. No sub-workflow IDs to wire up. Body from Vercel run-generation: { item_id, client_id, content_type, platform, pillar, direction, title }. The Vercel routes handle model selection internally. Each generation route sets status=in_review on success.",
+  "_documentation": "WF-GEN v4 — Matches live n8n instance. Body uses field-by-field JSON.stringify (works with httpHeaderAuth credential). Mark Failed is wired to error outputs ONLY (not main). Credentials (httpHeaderAuth) must be added manually in n8n after import — they are instance-specific.",
   "name": "WF-GEN — Brief Approval Generation Runner",
   "nodes": [
     {
@@ -12,7 +12,7 @@
       "name": "Webhook Trigger",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 1.1,
-      "position": [240, 480],
+      "position": [912, 1456],
       "webhookId": "wfgen-run-generation"
     },
     {
@@ -21,7 +21,7 @@
           "values": [
             {
               "conditions": {
-                "options": { "version": 2, "caseSensitive": true, "typeValidation": "loose" },
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
                 "conditions": [
                   { "id": "rule-post",  "leftValue": "={{ $json.body.content_type }}", "rightValue": "post",  "operator": { "type": "string", "operation": "equals" } },
                   { "id": "rule-story", "leftValue": "={{ $json.body.content_type }}", "rightValue": "story", "operator": { "type": "string", "operation": "equals" } }
@@ -33,7 +33,7 @@
             },
             {
               "conditions": {
-                "options": { "version": 2, "caseSensitive": true, "typeValidation": "loose" },
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
                 "conditions": [
                   { "id": "rule-carousel", "leftValue": "={{ $json.body.content_type }}", "rightValue": "carousel", "operator": { "type": "string", "operation": "equals" } }
                 ],
@@ -44,7 +44,7 @@
             },
             {
               "conditions": {
-                "options": { "version": 2, "caseSensitive": true, "typeValidation": "loose" },
+                "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict", "version": 2 },
                 "conditions": [
                   { "id": "rule-reel", "leftValue": "={{ $json.body.content_type }}", "rightValue": "reel", "operator": { "type": "string", "operation": "equals" } }
                 ],
@@ -61,18 +61,14 @@
       "name": "Switch Content Type",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
-      "position": [464, 480]
+      "position": [1136, 1456]
     },
     {
       "parameters": {
         "method": "POST",
         "url": "https://agency-portal-chi.vercel.app/api/content/generate",
         "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            { "name": "content-type", "value": "application/json" }
-          ]
-        },
+        "headerParameters": { "parameters": [{ "name": "content-type", "value": "application/json" }] },
         "sendBody": true,
         "contentType": "raw",
         "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, platform: $('Webhook Trigger').item.json.body.platform, content_type: $('Webhook Trigger').item.json.body.content_type, pillar: $('Webhook Trigger').item.json.body.pillar || '', direction: $('Webhook Trigger').item.json.body.direction || '', triggered_by: 'webhook', auto_image: false }) }}",
@@ -82,18 +78,14 @@
       "name": "Generate Caption",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [688, 304]
+      "position": [1360, 1280]
     },
     {
       "parameters": {
         "method": "POST",
         "url": "https://agency-portal-chi.vercel.app/api/content/generate-image",
         "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            { "name": "content-type", "value": "application/json" }
-          ]
-        },
+        "headerParameters": { "parameters": [{ "name": "content-type", "value": "application/json" }] },
         "sendBody": true,
         "contentType": "raw",
         "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, prompt: $('Generate Caption').item.json.image_prompt, platform: $('Webhook Trigger').item.json.body.platform, content_type: $('Webhook Trigger').item.json.body.content_type, triggered_by: 'webhook' }) }}",
@@ -103,39 +95,31 @@
       "name": "Generate Image",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [912, 304]
+      "position": [1584, 1280]
     },
     {
       "parameters": {
         "method": "POST",
         "url": "https://agency-portal-chi.vercel.app/api/content/generate-carousel",
         "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            { "name": "content-type", "value": "application/json" }
-          ]
-        },
+        "headerParameters": { "parameters": [{ "name": "content-type", "value": "application/json" }] },
         "sendBody": true,
         "contentType": "raw",
         "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, platform: $('Webhook Trigger').item.json.body.platform, pillar: $('Webhook Trigger').item.json.body.pillar || '', direction: $('Webhook Trigger').item.json.body.direction || '', triggered_by: 'webhook' }) }}",
-        "options": { "timeout": 180000 }
+        "options": { "timeout": 250000 }
       },
       "id": "wfgen-generate-carousel",
       "name": "Generate Carousel",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [688, 480]
+      "position": [1360, 1472]
     },
     {
       "parameters": {
         "method": "POST",
         "url": "https://agency-portal-chi.vercel.app/api/content/generate",
         "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            { "name": "content-type", "value": "application/json" }
-          ]
-        },
+        "headerParameters": { "parameters": [{ "name": "content-type", "value": "application/json" }] },
         "sendBody": true,
         "contentType": "raw",
         "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, platform: $('Webhook Trigger').item.json.body.platform, content_type: 'reel', pillar: $('Webhook Trigger').item.json.body.pillar || '', direction: $('Webhook Trigger').item.json.body.direction || '', triggered_by: 'webhook', auto_image: true }) }}",
@@ -145,18 +129,14 @@
       "name": "Generate Reel",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [688, 656]
+      "position": [1360, 1632]
     },
     {
       "parameters": {
         "method": "PATCH",
         "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $('Webhook Trigger').item.json.body.item_id }}",
         "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            { "name": "content-type", "value": "application/json" }
-          ]
-        },
+        "headerParameters": { "parameters": [{ "name": "content-type", "value": "application/json" }] },
         "sendBody": true,
         "contentType": "raw",
         "body": "{\"status\":\"in_review\"}",
@@ -166,30 +146,26 @@
       "name": "Mark In Review",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1136, 480]
+      "position": [1808, 1472]
     },
     {
       "parameters": {
         "method": "PATCH",
         "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $('Webhook Trigger').item.json.body.item_id }}",
         "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            { "name": "content-type", "value": "application/json" }
-          ]
-        },
+        "headerParameters": { "parameters": [{ "name": "content-type", "value": "application/json" }] },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={\"status\":\"failed\",\"revision_notes\":\"Generation error: {{ $json.message || 'n8n workflow error' }}\"}",
+        "body": "={\"status\":\"failed\",\"revision_notes\":\"Generation error: {{ $json.message || 'check n8n execution log' }}\"}",
         "options": {}
       },
       "id": "wfgen-mark-failed",
       "name": "Mark Failed",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1136, 800],
+      "position": [1808, 1776],
       "notesInFlow": true,
-      "notes": "Connect from error outputs of Generate Caption, Generate Carousel, Generate Reel."
+      "notes": "Wired to ERROR outputs only — not main outputs."
     }
   ],
   "connections": {
@@ -198,29 +174,29 @@
     },
     "Switch Content Type": {
       "main": [
-        [{ "node": "Generate Caption",   "type": "main", "index": 0 }],
-        [{ "node": "Generate Carousel",  "type": "main", "index": 0 }],
-        [{ "node": "Generate Reel",      "type": "main", "index": 0 }]
+        [{ "node": "Generate Caption",  "type": "main", "index": 0 }],
+        [{ "node": "Generate Carousel", "type": "main", "index": 0 }],
+        [{ "node": "Generate Reel",     "type": "main", "index": 0 }]
       ]
     },
     "Generate Caption": {
-      "main": [[{ "node": "Generate Image", "type": "main", "index": 0 }]],
-      "error": [[{ "node": "Mark Failed",  "type": "main", "index": 0 }]]
+      "main":  [[{ "node": "Generate Image",  "type": "main", "index": 0 }]],
+      "error": [[{ "node": "Mark Failed",     "type": "main", "index": 0 }]]
     },
     "Generate Image": {
       "main": [[{ "node": "Mark In Review", "type": "main", "index": 0 }]]
     },
     "Generate Carousel": {
-      "main": [[{ "node": "Mark In Review", "type": "main", "index": 0 }]],
-      "error": [[{ "node": "Mark Failed",   "type": "main", "index": 0 }]]
+      "main":  [[{ "node": "Mark In Review", "type": "main", "index": 0 }]],
+      "error": [[{ "node": "Mark Failed",    "type": "main", "index": 0 }]]
     },
     "Generate Reel": {
-      "main": [[{ "node": "Mark In Review", "type": "main", "index": 0 }]],
-      "error": [[{ "node": "Mark Failed",   "type": "main", "index": 0 }]]
+      "main":  [[{ "node": "Mark In Review", "type": "main", "index": 0 }]],
+      "error": [[{ "node": "Mark Failed",    "type": "main", "index": 0 }]]
     }
   },
   "active": false,
   "settings": { "executionOrder": "v1" },
-  "versionId": "2",
+  "versionId": "4",
   "meta": { "templateCredsSetupCompleted": true }
 }

@@ -1,14 +1,12 @@
 // src/app/api/content/generate-carousel/route.ts
 //
-// Generates a complete branded carousel in one request:
-// 1. Claude generates structure (title, visual_series_anchor, caption, slides)
-// 2. Each slide's image is generated in parallel using the series anchor
-//    so all slides look like frames from the same photo essay
-// 3. Full metadata (series anchor + per-slide image URLs) stored in content_items
+// Phase 1 (synchronous, ~20s): Claude generates structure, text is stored, response returned.
+// Phase 2 (background via after()): Images generated in parallel, DB updated when done.
+// This split prevents n8n/Vercel timeouts — the caller gets a fast 200 OK.
 
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
-import { NextResponse, type NextRequest } from 'next/server'
+import { NextResponse, type NextRequest, after } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { fal } from '@fal-ai/client'
 import {
@@ -19,10 +17,10 @@ import {
   estimateCost,
   type Platform,
 } from '@/lib/brand-prompt'
-import { routeImageModel, estimateImageCost, toStandardAspectRatio, FAL_IMAGE_MODELS, type RoutingContext } from '@/lib/model-router'
+import { routeImageModel, estimateImageCost, toStandardAspectRatio, type RoutingContext } from '@/lib/model-router'
 import { pickReferenceImages, hydrateReferenceImages } from '@/lib/image-picker'
 
-export const maxDuration = 60
+export const maxDuration = 300
 
 fal.config({ credentials: process.env.FAL_API_KEY! })
 
@@ -179,13 +177,10 @@ export async function POST(req: NextRequest) {
   // Extract the visual series anchor — defines the shared visual world for all slides
   const visualSeriesAnchor: string = parsed.visual_series_anchor?.trim() || ''
 
-  // ── Step 2: Generate images in parallel using the series anchor ───────────
-  // Each slide prompt is anchored to the shared visual world so all 5 slides
-  // look like frames from the same photo essay, not 5 unrelated AI images.
+  // ── Image model routing (computed before response, used in background) ─────
   const negativePrompt = buildNegativePrompt(brand)
   const imageSize = platform === 'tiktok' ? 'portrait_16_9' : 'square_hd'
 
-  // Route image model — carousel slides always use flux-pro for consistency unless overridden
   const slideRoutingCtx: RoutingContext = {
     content_type: 'carousel',
     platform,
@@ -197,101 +192,19 @@ export async function POST(req: NextRequest) {
   const imageModel = model_override || slideRoute.model
   const slideReferenceUrl = brandImageUrls[0] || null
   const usesReference = slideRoute.mode !== 'text-to-image' && Boolean(slideReferenceUrl)
+  const textCost = estimateCost('claude', inputTokens, outputTokens)
 
-  const imageResults = await Promise.allSettled(
-    parsed.slides.map(async (slide: any, i: number) => {
-      if (!slide.image_prompt) return { ...slide, image_url: null }
-
-      const imagePrompt = buildCarouselSlidePrompt(
-        slide.image_prompt,
-        visualSeriesAnchor,
-        brand,
-        i + 1,
-        parsed.slides.length
-      )
-
-      try {
-        // Build model-specific input: nano-banana uses aspect_ratio + resolution,
-        // FLUX-family uses image_size + guidance params, Kontext requires image_url
-        const isNanaBanana = imageModel.startsWith('fal-ai/nano-banana')
-        const isKontext = imageModel.includes('kontext')
-        const slideAspect = toStandardAspectRatio(platform, 'carousel')
-
-        let slideInput: Record<string, any>
-        if (isKontext && slideReferenceUrl) {
-          slideInput = {
-            prompt: imagePrompt,
-            image_url: slideReferenceUrl,
-            aspect_ratio: slideAspect,
-            guidance_scale: 3.5,
-            num_images: 1,
-            output_format: 'jpeg',
-          }
-        } else if (isNanaBanana) {
-          slideInput = {
-            prompt: imagePrompt,
-            aspect_ratio: slideAspect,
-            resolution: (client_tier === 'pro') ? '4K' : '2K',
-            num_images: 1,
-            output_format: 'jpeg',
-          }
-          // nano-banana edit accepts an image_url for the reference
-          if (imageModel.includes('/edit') && slideReferenceUrl) {
-            slideInput.image_url = slideReferenceUrl
-          }
-        } else {
-          slideInput = {
-            prompt: imagePrompt,
-            negative_prompt: negativePrompt,
-            image_size: imageSize,
-            num_images: 1,
-            num_inference_steps: 25,
-            guidance_scale: 3.5,
-            enable_safety_checker: true,
-          }
-        }
-        const falResult: any = await fal.run(imageModel as any, { input: slideInput })
-
-        const imageUrl = falResult?.data?.images?.[0]?.url ?? falResult?.images?.[0]?.url
-        if (!imageUrl) return { ...slide, image_url: null }
-
-        // Persist to Supabase Storage (fal.ai URLs expire after ~1h)
-        const imageRes = await fetch(imageUrl)
-        const buffer = Buffer.from(await imageRes.arrayBuffer())
-        const filename = `${client_id}/${item_id}-slide-${i + 1}-${Date.now()}.jpg`
-
-        const { error: uploadErr } = await supabase.storage
-          .from('content-images')
-          .upload(filename, buffer, { contentType: 'image/jpeg', upsert: true })
-
-        if (uploadErr) return { ...slide, image_url: imageUrl }
-
-        const { data: pub } = supabase.storage
-          .from('content-images')
-          .getPublicUrl(filename)
-
-        return { ...slide, image_url: pub.publicUrl }
-      } catch {
-        return { ...slide, image_url: null }
-      }
-    })
-  )
-
-  const completedSlides = imageResults.map((r, i) =>
-    r.status === 'fulfilled' ? r.value : { ...parsed.slides[i], image_url: null }
-  )
-
-  // ── Step 3: Persist to content_items ─────────────────────────────────────
-  // Metadata shape matches context spec:
-  // { visual_series_anchor, slides: [{ slide_number, headline, body, image_prompt, image_url }] }
-  const metadata = {
+  // ── Step 2: Persist text structure immediately (status → in_review) ────────
+  // Images are generated in the background after the response is sent.
+  // The operator can review the carousel structure + captions while images load.
+  const initialMetadata = {
     visual_series_anchor: visualSeriesAnchor,
-    slides: completedSlides.map((slide: any) => ({
-      slide_number: slide.order,
+    slides: parsed.slides.map((slide: any) => ({
+      slide_number: slide.slide_number ?? slide.order,
       headline: slide.headline,
       body: slide.body || null,
       image_prompt: slide.image_prompt,
-      image_url: slide.image_url || null,
+      image_url: null,
       cta: slide.cta || null,
     })),
   }
@@ -301,43 +214,142 @@ export async function POST(req: NextRequest) {
     .update({
       caption:    parsed.caption?.trim().slice(0, 2200) || null,
       hashtags:   Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
-      image_url:  completedSlides[0]?.image_url || null,   // cover = slide 1
-      metadata:   metadata,
+      metadata:   initialMetadata,
       status:     'in_review',
       updated_at: new Date().toISOString(),
     })
     .eq('id', item_id)
 
-  const textCost = estimateCost('claude', inputTokens, outputTokens)
-  const successfulImages = completedSlides.filter((s: any) => s.image_url).length
-  const imageCost = successfulImages * estimateImageCost(imageModel)
-  try {
-    await supabase.from('generation_jobs').insert({
-      client_id, item_id,
-      job_type: 'carousel',
-      model: 'claude-opus-4-7',
-      image_model: imageModel,
-      image_mode: slideRoute.mode,
-      routing_reason: `tier=${client_tier} brand_images=${brandImageUrls.length} slides=${completedSlides.length} reference=${usesReference}`,
-      reference_image_ids: pickerResult.ids.length > 0 ? pickerResult.ids : null,
-      image_picker_reason: pickerResult.reason || null,
-      cost_eur: textCost + imageCost,
-      status: 'completed',
-      triggered_by: body.triggered_by || 'operator',
-    })
-  } catch { /* non-critical */ }
+  // ── Step 3: Generate images in background after response is sent ──────────
+  // `after()` runs after the HTTP response is flushed. The Vercel function keeps
+  // running (up to maxDuration) so images are generated and saved without the
+  // caller waiting. This keeps n8n round-trip time to ~20s instead of 3+ minutes.
+  after(async () => {
+    const imageResults = await Promise.allSettled(
+      parsed.slides.map(async (slide: any, i: number) => {
+        if (!slide.image_prompt) return { ...slide, image_url: null }
 
-  const failedImages = completedSlides.filter((s: any) => !s.image_url).length
+        const imagePrompt = buildCarouselSlidePrompt(
+          slide.image_prompt,
+          visualSeriesAnchor,
+          brand,
+          i + 1,
+          parsed.slides.length
+        )
 
+        try {
+          const isNanaBanana = imageModel.startsWith('fal-ai/nano-banana')
+          const isKontext = imageModel.includes('kontext')
+          const slideAspect = toStandardAspectRatio(platform, 'carousel')
+
+          let slideInput: Record<string, any>
+          if (isKontext && slideReferenceUrl) {
+            slideInput = {
+              prompt: imagePrompt,
+              image_url: slideReferenceUrl,
+              aspect_ratio: slideAspect,
+              guidance_scale: 3.5,
+              num_images: 1,
+              output_format: 'jpeg',
+            }
+          } else if (isNanaBanana) {
+            slideInput = {
+              prompt: imagePrompt,
+              aspect_ratio: slideAspect,
+              resolution: (client_tier === 'pro') ? '4K' : '2K',
+              num_images: 1,
+              output_format: 'jpeg',
+            }
+            if (imageModel.includes('/edit') && slideReferenceUrl) {
+              slideInput.image_url = slideReferenceUrl
+            }
+          } else {
+            slideInput = {
+              prompt: imagePrompt,
+              negative_prompt: negativePrompt,
+              image_size: imageSize,
+              num_images: 1,
+              num_inference_steps: 25,
+              guidance_scale: 3.5,
+              enable_safety_checker: true,
+            }
+          }
+
+          const falResult: any = await fal.run(imageModel as any, { input: slideInput })
+          const imageUrl = falResult?.data?.images?.[0]?.url ?? falResult?.images?.[0]?.url
+          if (!imageUrl) return { ...slide, image_url: null }
+
+          const imageRes = await fetch(imageUrl)
+          const buffer = Buffer.from(await imageRes.arrayBuffer())
+          const filename = `${client_id}/${item_id}-slide-${i + 1}-${Date.now()}.jpg`
+
+          const { error: uploadErr } = await supabase.storage
+            .from('content-images')
+            .upload(filename, buffer, { contentType: 'image/jpeg', upsert: true })
+
+          if (uploadErr) return { ...slide, image_url: imageUrl }
+
+          const { data: pub } = supabase.storage.from('content-images').getPublicUrl(filename)
+          return { ...slide, image_url: pub.publicUrl }
+        } catch {
+          return { ...slide, image_url: null }
+        }
+      })
+    )
+
+    const completedSlides = imageResults.map((r, i) =>
+      r.status === 'fulfilled' ? r.value : { ...parsed.slides[i], image_url: null }
+    )
+
+    const finalMetadata = {
+      visual_series_anchor: visualSeriesAnchor,
+      slides: completedSlides.map((slide: any) => ({
+        slide_number: slide.slide_number ?? slide.order,
+        headline: slide.headline,
+        body: slide.body || null,
+        image_prompt: slide.image_prompt,
+        image_url: slide.image_url || null,
+        cta: slide.cta || null,
+      })),
+    }
+
+    await supabase
+      .from('content_items')
+      .update({
+        image_url:  completedSlides[0]?.image_url || null,
+        metadata:   finalMetadata,
+        updated_at: new Date().toISOString(),
+      })
+      .eq('id', item_id)
+
+    const successfulImages = completedSlides.filter((s: any) => s.image_url).length
+    const imageCost = successfulImages * estimateImageCost(imageModel)
+    try {
+      await supabase.from('generation_jobs').insert({
+        client_id, item_id,
+        job_type: 'carousel',
+        model: 'claude-opus-4-7',
+        image_model: imageModel,
+        image_mode: slideRoute.mode,
+        routing_reason: `tier=${client_tier} brand_images=${brandImageUrls.length} slides=${completedSlides.length} reference=${usesReference}`,
+        reference_image_ids: pickerResult.ids.length > 0 ? pickerResult.ids : null,
+        image_picker_reason: pickerResult.reason || null,
+        cost_eur: textCost + imageCost,
+        status: 'completed',
+        triggered_by: body.triggered_by || 'operator',
+      })
+    } catch { /* non-critical */ }
+  })
+
+  // Return immediately — images will appear in the DB within the next 1-3 minutes
   return NextResponse.json({
     title:                parsed.title,
     visual_series_anchor: visualSeriesAnchor,
     caption:              parsed.caption,
     hashtags:             parsed.hashtags,
-    slides:               completedSlides,
-    total_slides:         completedSlides.length,
-    failed_images:        failedImages,
-    cost_eur:             textCost + imageCost,
+    slides:               parsed.slides,
+    total_slides:         parsed.slides.length,
+    cost_eur:             textCost,
     image_model_used:     imageModel,
     image_mode_used:      slideRoute.mode,
     reference_image_ids:  pickerResult.ids,
