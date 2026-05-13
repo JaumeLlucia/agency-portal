@@ -62,6 +62,7 @@ export default function ContentDetailPage() {
   const [revisionNotes, setRevisionNotes] = useState('')
   const [scheduledAt, setScheduledAt] = useState('')
   const [generatingImage, setGeneratingImage] = useState(false)
+  const [awaitingCarouselImages, setAwaitingCarouselImages] = useState(false)
 
   // Voiceover state
   const [voiceoverText, setVoiceoverText] = useState('')
@@ -80,6 +81,50 @@ export default function ContentDetailPage() {
   const [assemblingVideo, setAssemblingVideo] = useState(false)
   const [clipQuality,     setClipQuality]     = useState<'fast' | 'pro'>('fast')
 
+
+  // Poll the DB for carousel slide images after background generation starts.
+  // The after() task in generate-carousel writes image_url values asynchronously —
+  // this effect keeps the UI in sync without requiring a manual page refresh.
+  useEffect(() => {
+    if (!awaitingCarouselImages) return
+    let attempts = 0
+    const interval = setInterval(async () => {
+      attempts++
+      if (attempts > 30) { // 5-minute cap (30 × 10s)
+        setAwaitingCarouselImages(false)
+        return
+      }
+      try {
+        const res = await fetch(`/api/content/items/${itemId}`)
+        const data = await res.json()
+        if (!data.item) return
+        const freshMeta = typeof data.item.metadata === 'string'
+          ? JSON.parse(data.item.metadata || '{}')
+          : (data.item.metadata || {})
+        const freshSlides: any[] = freshMeta.slides || []
+        const allDone = freshSlides.length > 0 && freshSlides.every((s: any) => s.image_url)
+        // Merge: take the freshest image_url for each slide, keep new text structure
+        setItem((prev: any) => {
+          const prevMeta = typeof prev.metadata === 'string'
+            ? JSON.parse(prev.metadata || '{}')
+            : (prev.metadata || {})
+          const prevSlides: any[] = prevMeta.slides || []
+          const merged = freshSlides.map((s: any, i: number) => ({
+            ...prevSlides[i],
+            ...s,
+            image_url: s.image_url || prevSlides[i]?.image_url || null,
+          }))
+          return {
+            ...prev,
+            image_url: data.item.image_url || prev.image_url,
+            metadata: { ...prevMeta, slides: merged },
+          }
+        })
+        if (allDone) setAwaitingCarouselImages(false)
+      } catch { /* non-critical — keep polling */ }
+    }, 10000)
+    return () => clearInterval(interval)
+  }, [awaitingCarouselImages, itemId])
 
   useEffect(() => {
     async function load() {
@@ -264,8 +309,11 @@ export default function ContentDetailPage() {
     setSaving(true)
     setError('')
 
+    // Combine the original brief with revision feedback so the AI has full context.
+    // Replacing the brief with just the notes loses the original topic/direction.
     const combinedDirection = withNotes && revisionNotes.trim()
-      ? revisionNotes.trim()
+      ? [item.direction?.trim(), `Revision feedback: ${revisionNotes.trim()}`]
+          .filter(Boolean).join('\n\n')
       : item.direction
 
     const isCarousel = item.content_type === 'carousel'
@@ -287,20 +335,33 @@ export default function ContentDetailPage() {
       if (res.ok) {
         setCaption(data.caption || '')
         setHashtagList(Array.isArray(data.hashtags) ? data.hashtags : [])
-        setItem((prev: any) => ({
-          ...prev,
-          image_url: data.slides?.[0]?.image_url || prev.image_url,
-          status: 'in_review',
-          direction: combinedDirection,
-          metadata: {
-            visual_series_anchor: data.visual_series_anchor,
-            slides: data.slides,
-          },
-        }))
+        // The API returns slide text structure immediately but no image_url yet —
+        // images are generated in the background via after(). We preserve the
+        // old cover image and start a polling loop to pick up images as they land.
+        setItem((prev: any) => {
+          const prevMeta = typeof prev.metadata === 'string'
+            ? JSON.parse(prev.metadata || '{}')
+            : (prev.metadata || {})
+          const slidesWithoutImages = (data.slides || []).map((s: any) => ({
+            ...s,
+            image_url: null,
+          }))
+          return {
+            ...prev,
+            image_url: prev.image_url, // keep old cover until new one lands
+            status: 'in_review',
+            direction: combinedDirection,
+            metadata: {
+              visual_series_anchor: data.visual_series_anchor,
+              slides: slidesWithoutImages,
+            },
+          }
+        })
+        setAwaitingCarouselImages(true)
         if (withNotes) {
           setRevisionNotes('')
-          setSuccess('Carousel regenerated with your feedback ✓')
-          setTimeout(() => setSuccess(''), 3000)
+          setSuccess('Carousel regenerated — images generating in background ✓')
+          setTimeout(() => setSuccess(''), 5000)
         }
       } else {
         setError(data.error || 'Carousel regeneration failed')
@@ -826,6 +887,10 @@ export default function ContentDetailPage() {
                     )}
                     {slide.image_url ? (
                       <img src={slide.image_url} alt="" style={{ width: '100%', borderRadius: '6px', display: 'block' }} />
+                    ) : awaitingCarouselImages ? (
+                      <div style={{ aspectRatio: '1', background: '#1a1a1a', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <span style={{ fontSize: '11px', color: '#444' }}>generating...</span>
+                      </div>
                     ) : slide.image_prompt ? (
                       <p style={{ fontSize: '11px', color: '#444', fontStyle: 'italic' as const, margin: 0, lineHeight: 1.4 }}>
                         {slide.image_prompt.slice(0, 80)}{slide.image_prompt.length > 80 ? '…' : ''}
