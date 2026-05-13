@@ -39,12 +39,21 @@ async function getSupabase() {
   )
 }
 
+interface BrandAssetInfo {
+  id: string
+  url: string
+  tags: string[]
+  description: string | null
+  is_default: boolean
+}
+
 function buildUserPrompt(
   platform: Platform,
   content_type: ContentType,
   pillar: string,
   direction: string,
-  hasReferenceImages = false
+  hasReferenceImages = false,
+  brandAssets: BrandAssetInfo[] = []
 ): string {
   const parts: string[] = []
 
@@ -52,7 +61,17 @@ function buildUserPrompt(
 
   if (pillar) parts.push(`Content pillar: ${pillar}.`)
 
-  if (hasReferenceImages) {
+  if (brandAssets.length > 0) {
+    // Tell Claude exactly which images will be passed to fal.ai so it can write
+    // image_prompts that leverage the actual brand assets rather than generic text.
+    const assetLines = brandAssets.map((a) => {
+      const tag = (a.tags[0] || 'image').toUpperCase()
+      const flag = a.is_default ? ' [brand default — always included]' : ''
+      const desc = a.description ? ` — ${a.description.slice(0, 120)}` : ''
+      return `  • [${tag}]${flag}${desc}`
+    }).join('\n')
+    parts.push(`\nBRAND REFERENCE IMAGES — These exact images will be passed directly to the image generation model as visual references:\n${assetLines}\n\nFor the image_prompt: explicitly reference these assets by tag so the generation model uses the real brand visuals. For a logo: write "incorporate the provided [LOGO] reference, preserving its exact design". For a product: write "featuring the [PRODUCT] shown in the reference image". This is what makes generated content look like this specific brand — not a generic AI rendition.`)
+  } else if (hasReferenceImages) {
     parts.push(`\nIMPORTANT: Reference images are attached above. These are the actual visual subject for this post. Analyze them carefully — describe what you see in them when writing the image_prompt, and base the caption on what is actually shown. The image_prompt should guide generating a similar image with the same mood, composition, and visual character.`)
   }
 
@@ -288,12 +307,29 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Load brand reference images from the tagged library so Claude can see them
+  // when writing the image_prompt — this is what makes prompts brand-specific.
+  const { data: brandAssetsRaw } = await supabase
+    .from('brand_image_assets')
+    .select('id, url, tags, description, is_default')
+    .eq('client_id', client_id)
+    .order('is_default', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(5)
+
+  const brandAssets: BrandAssetInfo[] = (brandAssetsRaw as any[] | null) ?? []
+  const brandAssetUrls = brandAssets.map((a) => a.url)
+
+  // Fallback to legacy brand_profiles.brand_images when library is empty
+  const legacyBrandUrls = brandAssetUrls.length === 0 ? getBrandImageUrls(brand) : []
+  const allBrandUrls = brandAssetUrls.length > 0 ? brandAssetUrls : legacyBrandUrls
+
   // Model routing — select the best AI model for this content type and tier
   const routingCtx: RoutingContext = {
     content_type,
     platform,
     client_tier: tier,
-    has_brand_images: Array.isArray(brand.brand_images) && brand.brand_images.length > 0,
+    has_brand_images: allBrandUrls.length > 0,
     is_hero,
   }
   const hasDeepseekKey = Boolean(process.env.DEEPSEEK_API_KEY)
@@ -303,15 +339,14 @@ export async function POST(req: NextRequest) {
   const systemPrompt = buildSystemPrompt(brand, platform, content_type)
   // Inject brand hooks block at the top of the user prompt — forces brand execution, not just context
   const brandHooks = buildBrandHooks(brand, platform)
-  const baseUserPrompt = buildUserPrompt(platform, content_type, pillar, direction, referenceImages.length > 0)
+  const baseUserPrompt = buildUserPrompt(platform, content_type, pillar, direction, referenceImages.length > 0, brandAssets)
   const userPrompt = `${brandHooks}\n\n${baseUserPrompt}`
 
   // Collect image URLs for Claude vision:
-  // 1. Brand visual assets (uploaded logos/photos analyzed and stored in brand profile)
-  // 2. Per-post reference images (uploaded by operator for this specific content item)
-  // Brand images provide persistent style context; reference images provide immediate visual context.
-  const brandImageUrls = getBrandImageUrls(brand)
-  const allImageUrls = [...referenceImages, ...brandImageUrls].slice(0, 5)
+  // 1. Per-post reference images from operator (most specific — goes first)
+  // 2. Brand image assets from tagged library (brand logos, products, spaces)
+  // 3. Legacy brand_profiles.brand_images fallback when library is empty
+  const allImageUrls = [...referenceImages, ...allBrandUrls].slice(0, 5)
 
   // Force Claude when images are present — Deepseek doesn't support vision
   const useModel = (textModelChoice === 'deepseek-chat' && allImageUrls.length === 0)
@@ -443,6 +478,7 @@ export async function POST(req: NextRequest) {
         platform,
         content_type,
         triggered_by: 'webhook',
+        reference_image_ids: brandAssets.map((a) => a.id),
       }),
     }).catch(err => console.error('[generate] auto_image fire failed:', err.message))
   }
@@ -458,5 +494,8 @@ export async function POST(req: NextRequest) {
     visual_series_anchor: parsed.visual_series_anchor || null,
     slides: parsed.slides || null,
     script: parsed.script || null,
+    // Brand reference image IDs to pass directly to generate-image.
+    // Avoids running the picker a second time and keeps caption + image in sync.
+    reference_image_ids: brandAssets.map((a) => a.id),
   })
 }

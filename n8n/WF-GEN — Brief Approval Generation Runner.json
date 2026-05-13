@@ -88,7 +88,7 @@
         "headerParameters": { "parameters": [{ "name": "content-type", "value": "application/json" }] },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, prompt: $('Generate Caption').item.json.image_prompt, platform: $('Webhook Trigger').item.json.body.platform, content_type: $('Webhook Trigger').item.json.body.content_type, triggered_by: 'webhook' }) }}",
+        "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, prompt: $('Generate Caption').item.json.image_prompt, platform: $('Webhook Trigger').item.json.body.platform, content_type: $('Webhook Trigger').item.json.body.content_type, triggered_by: 'webhook', reference_image_ids: $('Generate Caption').item.json.reference_image_ids || [] }) }}",
         "options": { "timeout": 120000 }
       },
       "id": "wfgen-generate-image",

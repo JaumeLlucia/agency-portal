@@ -146,6 +146,19 @@ export async function POST(req: NextRequest) {
 
   const supabase = await getSupabase()
 
+  // Auto-resolve client tier when not provided — WF-GEN and runDirect don't
+  // always pass it, which caused routeImageModel to always pick text-to-image.
+  const tierFromBody = String(body.client_tier || '').trim()
+  let resolvedClientTier = tierFromBody
+  if (!tierFromBody) {
+    const { data: clientRow } = await supabase
+      .from('clients')
+      .select('tier')
+      .eq('id', client_id)
+      .maybeSingle()
+    resolvedClientTier = clientRow?.tier || client_tier
+  }
+
   const { data: brand } = await supabase
     .from('brand_profiles')
     .select('*')
@@ -193,7 +206,7 @@ export async function POST(req: NextRequest) {
   const routingCtx: RoutingContext = {
     content_type,
     platform,
-    client_tier,
+    client_tier: resolvedClientTier,
     has_brand_images: hasBrandImages,
     brand_image_count: brandImageCount,
     needs_text_overlay,
@@ -229,7 +242,7 @@ export async function POST(req: NextRequest) {
     negativePrompt,
     platform,
     content_type,
-    client_tier,
+    client_tier: resolvedClientTier,
     referenceImageUrl,
   })
 
@@ -308,7 +321,7 @@ export async function POST(req: NextRequest) {
         model: effectiveModel,
         image_model: effectiveModel,
         image_mode: effectiveMode,
-        routing_reason: `tier=${client_tier} brand_imgs=${brandImageCount} content=${content_type} text_overlay=${needs_text_overlay} photorealistic=${is_photorealistic}`,
+        routing_reason: `tier=${resolvedClientTier} brand_imgs=${brandImageCount} content=${content_type} text_overlay=${needs_text_overlay} photorealistic=${is_photorealistic}`,
         reference_image_ids: pickerResult.ids.length > 0 ? pickerResult.ids : null,
         image_picker_reason: pickerResult.reason || null,
         cost_eur: estimateImageCost(effectiveModel),

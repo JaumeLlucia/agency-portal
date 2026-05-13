@@ -199,6 +199,7 @@ async function runDirect(item: any, appUrl: string, secret: string): Promise<str
   // Step 1: Generate caption (+ script for reels). Sets status='in_review'.
   // Pass auto_image=false — we call generate-image explicitly in step 2.
   let imagePrompt = ''
+  let referenceImageIds: string[] = []
   try {
     console.log(`[runDirect] calling generate for item ${item.id}`)
     const genRes = await fetch(`${appUrl}/api/content/generate`, {
@@ -225,7 +226,8 @@ async function runDirect(item: any, appUrl: string, secret: string): Promise<str
 
     const genData: any = await genRes.json().catch(() => ({}))
     imagePrompt = genData.image_prompt || ''
-    console.log(`[runDirect] caption generated for ${item.id}, image_prompt=${imagePrompt ? 'yes' : 'none'}`)
+    referenceImageIds = Array.isArray(genData.reference_image_ids) ? genData.reference_image_ids : []
+    console.log(`[runDirect] caption generated for ${item.id}, image_prompt=${imagePrompt ? 'yes' : 'none'} refs=${referenceImageIds.length}`)
   } catch (err: any) {
     const msg = `Caption generation error: ${err.message}`
     await markFailed(msg)
@@ -246,6 +248,7 @@ async function runDirect(item: any, appUrl: string, secret: string): Promise<str
           platform: item.platform,
           content_type: item.content_type,
           triggered_by: 'webhook',
+          reference_image_ids: referenceImageIds,
         }),
       })
       console.log(`[runDirect] image generated for ${item.id}`)
