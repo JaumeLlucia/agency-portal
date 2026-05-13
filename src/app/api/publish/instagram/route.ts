@@ -2,6 +2,27 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 
+export const maxDuration = 60
+
+// Instagram processes media containers asynchronously. Calling media_publish before
+// the container reaches FINISHED status causes error 9007 "Media ID is not available".
+async function waitForContainer(containerId: string, accessToken: string): Promise<void> {
+  const maxAttempts = 12
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    await new Promise((r) => setTimeout(r, 3000))
+    const res = await fetch(
+      `https://graph.instagram.com/v21.0/${containerId}?fields=status_code&access_token=${encodeURIComponent(accessToken)}`
+    )
+    const data = await res.json()
+    const status: string = data.status_code ?? ''
+    if (status === 'FINISHED') return
+    if (status === 'ERROR') throw new Error(`Instagram container processing failed (ERROR)`)
+    if (status === 'EXPIRED') throw new Error(`Instagram container expired before publishing`)
+    // IN_PROGRESS — keep polling
+  }
+  throw new Error('Instagram container status check timed out (36s)')
+}
+
 async function getSupabase() {
   const cookieStore = await cookies()
   return createServerClient(
@@ -227,9 +248,10 @@ export async function POST(req: NextRequest) {
         })
       }
 
-      // Step 3: Publish carousel
-      console.log('Carousel created successfully. Publishing...')
-      console.log(`Carousel ID: ${carousel.id}`)
+      // Step 3: Wait for carousel container to finish processing, then publish
+      console.log('Carousel created successfully. Waiting for container to be ready...')
+      await waitForContainer(carousel.id, accessToken)
+      console.log(`Carousel container ready. Publishing...`)
 
       const publishRes = await fetch(
         `https://graph.instagram.com/v21.0/${igUserId}/media_publish`,
@@ -297,6 +319,9 @@ export async function POST(req: NextRequest) {
         ''
       return NextResponse.json({ error: `Instagram error ${igErr.code}: ${igErr.message}${hint}` }, { status: 400 })
     }
+
+    // Wait for Instagram to finish processing the container before publishing
+    await waitForContainer(container.id, accessToken)
 
     // Step 2 — Publish container
     const publishRes = await fetch(
