@@ -4,6 +4,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { buildSystemPrompt, estimateCost, getBrandImageUrls, buildBrandHooks, VALID_PLATFORMS, VALID_CONTENT_TYPES, type Platform, type ContentType } from '@/lib/brand-prompt'
 import { routeTextModel, type RoutingContext } from '@/lib/model-router'
+import { TIER_CONFIG, isValidTier, type Tier } from '@/lib/tier-config'
 
 export const maxDuration = 60
 
@@ -271,22 +272,22 @@ export async function POST(req: NextRequest) {
   // Tier enforcement — check post limits and platform/content_type access
   const { data: clientRow } = await supabase
     .from('clients')
-    .select('tier')
+    .select('tier, platforms')
     .eq('id', client_id)
     .single()
 
-  const tier = clientRow?.tier || 'starter'
-  const TIER_LIMITS: Record<string, { posts: number; platforms: string[]; types: string[] }> = {
-    starter: { posts: 8,  platforms: ['instagram'],                          types: ['post'] },
-    growth:  { posts: 20, platforms: ['instagram', 'linkedin'],              types: ['post', 'carousel'] },
-    pro:     { posts: 40, platforms: ['instagram', 'linkedin', 'tiktok', 'facebook'], types: ['post', 'carousel', 'reel', 'video', 'story', 'article'] },
-  }
-  const limits = TIER_LIMITS[tier] || TIER_LIMITS.starter
+  const rawTier = clientRow?.tier || ''
+  const tier: Tier = isValidTier(rawTier) ? rawTier : 'starter'
+  const tierConfig = TIER_CONFIG[tier]
+  // Use the platforms the operator has enabled for this client; fall back to tier defaults.
+  const clientPlatforms: string[] = Array.isArray(clientRow?.platforms) && clientRow.platforms.length > 0
+    ? clientRow.platforms
+    : [...tierConfig.default_platforms]
 
-  if (!limits.platforms.includes(platform)) {
-    return NextResponse.json({ error: `Your ${tier} plan does not include ${platform}. Upgrade to access this platform.` }, { status: 402 })
+  if (!clientPlatforms.includes(platform)) {
+    return NextResponse.json({ error: `${platform} is not enabled for this client. Update platform settings in the dashboard.` }, { status: 402 })
   }
-  if (!limits.types.includes(content_type)) {
+  if (!tierConfig.allowed_content_types.includes(content_type)) {
     return NextResponse.json({ error: `Your ${tier} plan does not include ${content_type} content. Upgrade to access this format.` }, { status: 402 })
   }
 
@@ -303,8 +304,8 @@ export async function POST(req: NextRequest) {
       .eq('client_id', client_id)
       .gte('created_at', startOfMonth.toISOString())
 
-    if ((count || 0) >= limits.posts) {
-      return NextResponse.json({ error: `Monthly limit reached (${limits.posts} posts on ${tier} plan). Upgrade for more.` }, { status: 402 })
+    if ((count || 0) >= tierConfig.posts_per_month) {
+      return NextResponse.json({ error: `Monthly limit reached (${tierConfig.posts_per_month} posts on ${tier} plan). Upgrade for more.` }, { status: 402 })
     }
   }
 

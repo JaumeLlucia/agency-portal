@@ -9,11 +9,7 @@
 import { createClient } from '@supabase/supabase-js'
 import Anthropic from '@anthropic-ai/sdk'
 import { buildBrandDNACard } from '@/lib/brand-prompt'
-
-const POSTS_BY_TIER: Record<string, number> = { pro: 12, growth: 12, starter: 8 }
-
-const VALID_PLATFORMS = ['instagram', 'linkedin', 'tiktok', 'facebook']
-const VALID_TYPES = ['post', 'story', 'reel', 'carousel']
+import { TIER_CONFIG, isValidTier, getDefaultPlatforms, type Tier } from '@/lib/tier-config'
 
 function extractJSON(text: string): any {
   const clean = text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim()
@@ -51,7 +47,7 @@ export async function generateCalendarForClient(params: {
   )
 
   const [{ data: client }, { data: brand }, { data: existingCalendar }] = await Promise.all([
-    supabase.from('clients').select('id, name, tier').eq('id', client_id).single(),
+    supabase.from('clients').select('id, name, tier, platforms').eq('id', client_id).single(),
     supabase.from('brand_profiles').select('*').eq('client_id', client_id).single(),
     supabase.from('content_calendars')
       .select('campaign_direction, monthly_brief')
@@ -62,12 +58,29 @@ export async function generateCalendarForClient(params: {
 
   if (!client) return { success: false, error: 'Client not found' }
 
-  const tier = client.tier || 'starter'
-  const postsQuota = POSTS_BY_TIER[tier] || 8
+  const rawTier = client.tier || ''
+  const tier: Tier = isValidTier(rawTier) ? rawTier : 'starter'
+  const tierConfig = TIER_CONFIG[tier]
+
+  // Platforms: use the client's saved selection, fall back to tier defaults.
+  const allowedPlatforms: string[] = Array.isArray(client.platforms) && client.platforms.length > 0
+    ? client.platforms
+    : getDefaultPlatforms(tier)
+
+  // Content types: determined entirely by the tier.
+  const allowedTypes: string[] = [...tierConfig.allowed_content_types]
+
+  const postsQuota = tierConfig.posts_per_month
   const campaignDirection = existingCalendar?.campaign_direction || ''
   const monthlyBrief = brief || existingCalendar?.monthly_brief || ''
 
   const brandSummary = brand ? buildBrandDNACard(brand) : `Brand: ${client.name}`
+
+  const platformsList = allowedPlatforms.join(', ')
+  const typesList = allowedTypes.join(', ')
+  // Build the content_type union for the JSON schema example in the prompt
+  const typesUnion = allowedTypes.map(t => `"${t}"`).join(' | ')
+  const platformsUnion = allowedPlatforms.map(p => `"${p}"`).join(' | ')
 
   const userPrompt = [
     `Generate ${postsQuota} content pieces for ${month} for ${client.name}.`,
@@ -78,15 +91,17 @@ export async function generateCalendarForClient(params: {
     campaignDirection ? `CLIENT CAMPAIGN DIRECTION FOR THIS MONTH:\n${campaignDirection}\n` : '',
     monthlyBrief ? `ADDITIONAL MONTHLY STRATEGY NOTES:\n${monthlyBrief}\n` : '',
     'INSTRUCTIONS:',
+    `- ONLY use these platforms: ${platformsList}`,
+    `- ONLY use these content types: ${typesList}`,
     '- Create a COHESIVE monthly strategy where pieces build a narrative arc across the month',
     '- Distribute pillars evenly — no pillar should exceed 40% of pieces',
-    '- Vary formats (posts, carousels, reels) — do not repeat the same format more than 3 consecutive days',
+    `- Vary formats across the allowed types (${typesList}) — do not repeat the same format more than 3 consecutive days`,
     '- Each piece must feel like part of a series that communicates a unified brand story, not standalone noise',
     '- Write the direction as a creative brief (tone, visual angle, what to convey) in 60-100 words',
     '- If a campaign direction was provided, weave it throughout without making every piece explicitly about it',
     `- Spread scheduled_at dates evenly across the month (${month})`,
     '',
-    `Return JSON: { themes: [array of 2-4 overarching monthly themes], items: [{ platform: "instagram", content_type: "post"|"reel"|"story"|"carousel", pillar: string, title: string (5-10 word topic title), direction: string (60-100 word creative brief), scheduled_at: ISO datetime in ${month}, rationale: string (1-2 sentences why this piece and how it fits the month arc) }] }`,
+    `Return JSON: { themes: [array of 2-4 overarching monthly themes], items: [{ platform: ${platformsUnion}, content_type: ${typesUnion}, pillar: string, title: string (5-10 word topic title), direction: string (60-100 word creative brief), scheduled_at: ISO datetime in ${month}, rationale: string (1-2 sentences why this piece and how it fits the month arc) }] }`,
   ].filter(Boolean).join('\n')
 
   let calendarData: any
@@ -108,11 +123,24 @@ export async function generateCalendarForClient(params: {
     return { success: false, error: `Calendar generation failed: ${err.message}` }
   }
 
-  const items: any[] = calendarData.items || []
+  const rawItems: any[] = calendarData.items || []
   const themes: string[] = calendarData.themes || []
 
-  if (items.length === 0) {
+  if (rawItems.length === 0) {
     return { success: false, error: 'Claude returned no items' }
+  }
+
+  // Hard-enforce tier and platform constraints on whatever Claude returned.
+  // Items with a disallowed platform or type are dropped rather than coerced,
+  // so the operator always gets a calendar that matches the client's plan.
+  const validItems = rawItems.filter(
+    (item: any) =>
+      allowedPlatforms.includes(item.platform) &&
+      allowedTypes.includes(item.content_type)
+  )
+
+  if (validItems.length === 0) {
+    return { success: false, error: 'Claude returned no items matching the client\'s allowed platforms and content types' }
   }
 
   const dbNow = new Date().toISOString()
@@ -125,7 +153,7 @@ export async function generateCalendarForClient(params: {
         month,
         status: 'draft',
         themes,
-        item_count: items.length,
+        item_count: validItems.length,
         generated_at: dbNow,
         updated_at: dbNow,
       },
@@ -142,12 +170,12 @@ export async function generateCalendarForClient(params: {
 
   await supabase.from('content_items').delete().eq('calendar_id', calendarId).eq('status', 'draft')
 
-  const insertItems = items.slice(0, 60).map((item: any) => ({
+  const insertItems = validItems.slice(0, 60).map((item: any) => ({
     id: crypto.randomUUID(),
     client_id,
     calendar_id: calendarId,
-    platform: VALID_PLATFORMS.includes(item.platform) ? item.platform : 'instagram',
-    content_type: VALID_TYPES.includes(item.content_type) ? item.content_type : 'post',
+    platform: item.platform,
+    content_type: item.content_type,
     pillar: String(item.pillar || '').trim().slice(0, 100),
     title: String(item.title || '').trim().slice(0, 100),
     direction: String(item.direction || '').trim().slice(0, 2000),
@@ -169,7 +197,7 @@ export async function generateCalendarForClient(params: {
       status: 'completed',
       triggered_by: 'operator',
     })
-  } catch {}
+  } catch { /* non-critical */ }
 
   return { success: true, calendar_id: calendarId, month, items_created: insertItems.length, themes }
 }
