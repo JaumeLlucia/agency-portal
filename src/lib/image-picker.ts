@@ -30,11 +30,19 @@ export interface BrandImageAsset {
   created_at: string
 }
 
+export interface PickerAsset {
+  id: string
+  url: string
+  tags: string[]
+  is_default: boolean
+}
+
 export interface PickerResult {
   ids: string[]
   urls: string[]
   reason: string
   total_available: number
+  assets: PickerAsset[]
 }
 
 export interface PickerInput {
@@ -85,12 +93,16 @@ export async function pickReferenceImages(input: PickerInput): Promise<PickerRes
   const assets: BrandImageAsset[] = (assetsRaw as any[]) ?? []
 
   if (assets.length === 0) {
-    return { ids: [], urls: [], reason: 'no brand assets in library', total_available: 0 }
+    return { ids: [], urls: [], reason: 'no brand assets in library', total_available: 0, assets: [] }
   }
 
   // Always include defaults (e.g. logo)
   const defaults = assets.filter((a) => a.is_default)
   const others = assets.filter((a) => !a.is_default)
+
+  const toPickerAsset = (a: BrandImageAsset): PickerAsset => ({
+    id: a.id, url: a.url, tags: a.tags, is_default: a.is_default,
+  })
 
   // Trivial case — only 1 candidate total → return it
   if (assets.length <= 1) {
@@ -99,6 +111,7 @@ export async function pickReferenceImages(input: PickerInput): Promise<PickerRes
       urls: assets.map((a) => a.url),
       reason: 'only one asset available',
       total_available: assets.length,
+      assets: assets.map(toPickerAsset),
     }
   }
 
@@ -111,6 +124,7 @@ export async function pickReferenceImages(input: PickerInput): Promise<PickerRes
       urls: fallback.map((a) => a.url),
       reason: 'fallback: no ANTHROPIC_API_KEY, used defaults + recent',
       total_available: assets.length,
+      assets: fallback.map(toPickerAsset),
     }
   }
 
@@ -125,6 +139,7 @@ export async function pickReferenceImages(input: PickerInput): Promise<PickerRes
       urls: all.map((a) => a.url),
       reason: 'few untagged assets — included all',
       total_available: assets.length,
+      assets: all.map(toPickerAsset),
     }
   }
 
@@ -195,6 +210,7 @@ Rules:
     urls: combined.map((a) => a.url),
     reason: result.reason,
     total_available: assets.length,
+    assets: combined.map((a) => ({ id: a.id, url: a.url, tags: a.tags, is_default: a.is_default })),
   }
 }
 
@@ -205,15 +221,15 @@ Rules:
 export async function hydrateReferenceImages(
   client_id: string,
   ids: string[],
-): Promise<{ ids: string[]; urls: string[] }> {
-  if (!ids || ids.length === 0) return { ids: [], urls: [] }
+): Promise<{ ids: string[]; urls: string[]; assets: PickerAsset[] }> {
+  if (!ids || ids.length === 0) return { ids: [], urls: [], assets: [] }
   const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
   )
   const { data } = await supabase
     .from('brand_image_assets')
-    .select('id, url')
+    .select('id, url, tags, is_default')
     .eq('client_id', client_id)
     .in('id', ids)
 
@@ -221,5 +237,6 @@ export async function hydrateReferenceImages(
   return {
     ids: rows.map((r) => r.id),
     urls: rows.map((r) => r.url),
+    assets: rows.map((r) => ({ id: r.id, url: r.url, tags: r.tags ?? [], is_default: r.is_default ?? false })),
   }
 }

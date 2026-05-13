@@ -17,7 +17,7 @@ import {
   estimateCost,
   type Platform,
 } from '@/lib/brand-prompt'
-import { routeImageModel, estimateImageCost, toStandardAspectRatio, type RoutingContext } from '@/lib/model-router'
+import { routeImageModel, estimateImageCost, toStandardAspectRatio, FAL_IMAGE_MODELS, type RoutingContext } from '@/lib/model-router'
 import { pickReferenceImages, hydrateReferenceImages } from '@/lib/image-picker'
 
 export const maxDuration = 300
@@ -103,11 +103,10 @@ export async function POST(req: NextRequest) {
   const userPrompt = `Create a ${slide_count}-slide carousel for ${platform}. Return only the JSON object.`
 
   // ── Reference image selection ─────────────────────────────────────────────
-  // For carousels, pick images ONCE (coherent visual series across slides) using
-  // the brief direction + pillar. The picked images are passed to fal.ai for
-  // every slide and to Claude as vision inputs for the series anchor.
-  let pickerResult: { ids: string[]; urls: string[]; reason: string } = {
-    ids: [], urls: [], reason: '',
+  // Pick images once — used for both Claude's vision context and fal.ai generation.
+  // All picked images (logo + product + etc.) are passed to fal.ai as image_urls array.
+  let pickerResult: { ids: string[]; urls: string[]; reason: string; assets: any[] } = {
+    ids: [], urls: [], reason: '', assets: [],
   }
   const carouselBrief = `${pillar ? `Pillar: ${pillar}\n` : ''}${direction || 'general brand carousel'}`
 
@@ -128,7 +127,7 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Use picked URLs as Claude vision inputs (better than legacy getBrandImageUrls)
+  // All reference images go to both Claude and fal.ai
   const brandImageUrls = pickerResult.urls.length > 0
     ? pickerResult.urls
     : getBrandImageUrls(brand)
@@ -189,9 +188,12 @@ export async function POST(req: NextRequest) {
     brand_image_count: brandImageUrls.length,
   }
   const slideRoute = routeImageModel(slideRoutingCtx)
-  const imageModel = model_override || slideRoute.model
-  const slideReferenceUrl = brandImageUrls[0] || null
-  const usesReference = slideRoute.mode !== 'text-to-image' && Boolean(slideReferenceUrl)
+  // When reference images exist, always use nano-banana-pro/edit for multi-image support
+  const imageModel = model_override || (brandImageUrls.length > 0 ? FAL_IMAGE_MODELS.EDIT : slideRoute.model)
+  const slideMode = brandImageUrls.length > 0
+    ? (brandImageUrls.length >= 2 ? 'reference-composite' : 'reference-edit')
+    : slideRoute.mode
+  const usesReference = slideMode !== 'text-to-image' && brandImageUrls.length > 0
   const textCost = estimateCost('claude', inputTokens, outputTokens)
 
   // ── Step 2: Persist text structure immediately (status → in_review) ────────
@@ -243,25 +245,27 @@ export async function POST(req: NextRequest) {
           const slideAspect = toStandardAspectRatio(platform, 'carousel')
 
           let slideInput: Record<string, any>
-          if (isKontext && slideReferenceUrl) {
-            slideInput = {
-              prompt: imagePrompt,
-              image_url: slideReferenceUrl,
-              aspect_ratio: slideAspect,
-              guidance_scale: 3.5,
-              num_images: 1,
-              output_format: 'jpeg',
-            }
-          } else if (isNanaBanana) {
+          if (isNanaBanana && brandImageUrls.length > 0) {
+            // Multi-image edit: pass all reference images (logo + product + etc.)
+            // The prompt references them by position for the model to use appropriately.
             slideInput = {
               prompt: imagePrompt,
               aspect_ratio: slideAspect,
               resolution: (client_tier === 'pro') ? '4K' : '2K',
               num_images: 1,
               output_format: 'jpeg',
+              ...(brandImageUrls.length === 1
+                ? { image_url: brandImageUrls[0] }
+                : { image_urls: brandImageUrls }),
             }
-            if (imageModel.includes('/edit') && slideReferenceUrl) {
-              slideInput.image_url = slideReferenceUrl
+          } else if (isKontext && brandImageUrls.length > 0) {
+            slideInput = {
+              prompt: imagePrompt,
+              image_url: brandImageUrls[0],
+              aspect_ratio: slideAspect,
+              guidance_scale: 3.5,
+              num_images: 1,
+              output_format: 'jpeg',
             }
           } else {
             slideInput = {
@@ -280,7 +284,7 @@ export async function POST(req: NextRequest) {
           if (!imageUrl) return { ...slide, image_url: null }
 
           const imageRes = await fetch(imageUrl)
-          const buffer = Buffer.from(await imageRes.arrayBuffer())
+          const buffer = Buffer.from(await imageRes.arrayBuffer() as ArrayBuffer)
           const filename = `${client_id}/${item_id}-slide-${i + 1}-${Date.now()}.jpg`
 
           const { error: uploadErr } = await supabase.storage
@@ -331,7 +335,7 @@ export async function POST(req: NextRequest) {
         model: 'claude-opus-4-7',
         image_model: imageModel,
         image_mode: slideRoute.mode,
-        routing_reason: `tier=${client_tier} brand_images=${brandImageUrls.length} slides=${completedSlides.length} reference=${usesReference}`,
+        routing_reason: `tier=${client_tier} ref_imgs=${brandImageUrls.length} mode=${slideMode} slides=${completedSlides.length}`,
         reference_image_ids: pickerResult.ids.length > 0 ? pickerResult.ids : null,
         image_picker_reason: pickerResult.reason || null,
         cost_eur: textCost + imageCost,

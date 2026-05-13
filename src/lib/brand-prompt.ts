@@ -539,7 +539,9 @@ export function buildCarouselSlidePrompt(
   // 4. Continuity and quality requirements
   lines.push(`CONTINUITY: This image must look like it belongs in the same editorial shoot as the other ${totalSlides - 1} slides. Same lighting direction and quality. Same color palette. Same grain and photographic style. A viewer scrolling the carousel must instantly feel these belong together.`)
 
-  lines.push('authentic brand photography, no text overlays, no watermarks, no logos, no graphic elements, no collage borders')
+  // Note: when reference images include a logo or brand text, the prompt
+  // will reference them by image number — do not block logos/text here.
+  lines.push('authentic brand photography, no watermarks, no collage borders, no multiple panels')
 
   return lines.join('\n\n')
 }
@@ -707,12 +709,15 @@ export function buildBrandedVideoPrompt(
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function buildNegativePrompt(brand: Record<string, any>): string {
+  // Note: 'logo', 'text', 'letters' are intentionally excluded — when brand reference
+  // images are passed to the model, explicit logo/text placement is desired and the
+  // model uses the image_prompt to understand intent. Blocking via negative prompt
+  // fights against the instruction and degrades output.
   const base = [
     'stock photo', 'generic', 'artificial lighting', 'studio backdrop',
     'white background', 'flat lighting', 'overprocessed', 'oversaturated',
     'HDR', 'instagram filter look', 'plastic', 'fake',
-    'text', 'watermark', 'logo', 'typography', 'letters', 'words', 'numbers',
-    'multiple panels', 'collage', 'border', 'frame within frame',
+    'watermark', 'multiple panels', 'collage', 'border', 'frame within frame',
     'blurry', 'pixelated', 'low quality', 'distorted', 'ugly', 'deformed',
     'extra fingers', 'bad hands', 'bad anatomy',
     'over-posed', 'unnatural smile', 'forced expression',

@@ -36,7 +36,12 @@ async function getSupabase() {
 
 /**
  * Builds the fal.ai input object appropriate for the selected model family.
- * Each professional model uses a different parameter schema.
+ *
+ * Nano Banana Pro/Edit supports native multi-image mode via `image_urls` (array).
+ * When multiple brand reference images are provided (logo + product, etc.), they
+ * are all passed to the model. The prompt references each by position number so
+ * the model understands the role of each image ("image 1 is the logo, image 2 is
+ * the product scene"). This mirrors what fal.ai's own sandbox calls "Edit Multi Images".
  */
 function buildFalInput(params: {
   model: string
@@ -46,9 +51,9 @@ function buildFalInput(params: {
   platform: string
   content_type: string
   client_tier: string
-  referenceImageUrl: string | null
+  referenceImageUrls: string[]   // all picked brand assets in order
 }): Record<string, any> {
-  const { model, mode, enrichedPrompt, negativePrompt, platform, content_type, client_tier, referenceImageUrl } = params
+  const { model, mode, enrichedPrompt, negativePrompt, platform, content_type, client_tier, referenceImageUrls } = params
 
   // ── Nano Banana Pro & Edit ───────────────────────────────────────────────
   if (model.startsWith('fal-ai/nano-banana')) {
@@ -59,18 +64,24 @@ function buildFalInput(params: {
       num_images: 1,
       output_format: 'jpeg',
     }
-    // nano-banana-pro/edit accepts an image_url for the reference scene
-    if (mode !== 'text-to-image' && referenceImageUrl) {
-      input.image_url = referenceImageUrl
+    if (mode !== 'text-to-image' && referenceImageUrls.length > 0) {
+      if (referenceImageUrls.length === 1) {
+        // Single reference: use the single-image parameter
+        input.image_url = referenceImageUrls[0]
+      } else {
+        // Multiple references: native multi-image mode (logo + product + etc.)
+        // The prompt references each image by position so the model understands roles.
+        input.image_urls = referenceImageUrls
+      }
     }
     return input
   }
 
-  // ── FLUX.1 Kontext [pro] — reference-composite ───────────────────────────
+  // ── FLUX.1 Kontext [pro] — single reference edit ─────────────────────────
   if (model.includes('kontext')) {
     return {
       prompt: enrichedPrompt,
-      image_url: referenceImageUrl!,   // required for Kontext
+      image_url: referenceImageUrls[0] ?? null,
       guidance_scale: 3.5,
       num_images: 1,
       output_format: 'jpeg',
@@ -85,7 +96,6 @@ function buildFalInput(params: {
       aspect_ratio: toIdeogramAspectRatio(platform, content_type),
       rendering_speed: 'QUALITY',
       num_images: 1,
-      // Ideogram handles negative concepts better via the prompt directly
     }
   }
 
@@ -102,7 +112,7 @@ function buildFalInput(params: {
     }
   }
 
-  // ── Legacy FLUX (flux-pro, flux/schnell) — fallback ──────────────────────
+  // ── Legacy FLUX fallback ──────────────────────────────────────────────────
   const isPro = !model.includes('schnell')
   return {
     prompt: enrichedPrompt,
@@ -166,10 +176,10 @@ export async function POST(req: NextRequest) {
     .single()
 
   // ── Reference image selection ─────────────────────────────────────────────
-  // Prefer the new tagged brand_image_assets library. Fall back to legacy
-  // brand_profiles.brand_images if the library is empty.
-  let pickerResult: { ids: string[]; urls: string[]; reason: string } = {
-    ids: [], urls: [], reason: '',
+  // All picked brand assets are passed to fal.ai as image_urls array.
+  // Logos (is_default) come first so the prompt can reference them by position.
+  let pickerResult: { ids: string[]; urls: string[]; reason: string; assets: any[] } = {
+    ids: [], urls: [], reason: '', assets: [],
   }
 
   if (provided_reference_ids.length > 0) {
@@ -189,18 +199,12 @@ export async function POST(req: NextRequest) {
     }
   }
 
-  // Legacy fallback when library is empty
-  const legacyUrls = (pickerResult.urls.length === 0 && brand)
-    ? getBrandImageUrls(brand)
-    : []
+  // Legacy fallback when brand_image_assets library is empty
+  const legacyUrls = (pickerResult.urls.length === 0 && brand) ? getBrandImageUrls(brand) : []
+  const allReferenceUrls = pickerResult.urls.length > 0 ? pickerResult.urls : legacyUrls
 
-  const finalReferenceUrls = pickerResult.urls.length > 0
-    ? pickerResult.urls
-    : legacyUrls
-
-  const hasBrandImages = finalReferenceUrls.length > 0
-  const brandImageCount = finalReferenceUrls.length
-  const referenceImageUrl = finalReferenceUrls[0] || null
+  const hasBrandImages = allReferenceUrls.length > 0
+  const brandImageCount = allReferenceUrls.length
 
   // Build routing context and select model
   const routingCtx: RoutingContext = {
@@ -215,8 +219,9 @@ export async function POST(req: NextRequest) {
   const routeResult = routeImageModel(routingCtx)
 
   // model_override from n8n or UI takes precedence
-  const selectedModel = model_override || routeResult.model
-  const selectedMode  = routeResult.mode
+  // When reference images exist, prefer nano-banana-pro/edit for multi-image support
+  const selectedModel = model_override || (hasBrandImages ? FAL_IMAGE_MODELS.EDIT : routeResult.model)
+  const selectedMode  = hasBrandImages ? (brandImageCount >= 2 ? 'reference-composite' : 'reference-edit') : routeResult.mode
 
   // Build fully brand-aware image prompt
   const enrichedPrompt = brand
@@ -229,8 +234,8 @@ export async function POST(req: NextRequest) {
     ? buildNegativePrompt(brand)
     : 'stock photo, generic, watermark, text, artificial lighting, overprocessed'
 
-  // Kontext requires a reference image — fall back to default if not available
-  const effectiveModel = (selectedModel === FAL_IMAGE_MODELS.KONTEXT && !referenceImageUrl)
+  // Kontext requires at least one image — fall back to default if none available
+  const effectiveModel = (selectedModel === FAL_IMAGE_MODELS.KONTEXT && allReferenceUrls.length === 0)
     ? FAL_IMAGE_MODELS.DEFAULT
     : selectedModel
   const effectiveMode = (effectiveModel !== selectedModel) ? 'text-to-image' : selectedMode
@@ -243,7 +248,7 @@ export async function POST(req: NextRequest) {
     platform,
     content_type,
     client_tier: resolvedClientTier,
-    referenceImageUrl,
+    referenceImageUrls: allReferenceUrls,
   })
 
   let falResult: any
@@ -262,7 +267,7 @@ export async function POST(req: NextRequest) {
   let storedUrl = imageUrl
   try {
     const imageRes = await fetch(imageUrl)
-    const buffer = Buffer.from(await imageRes.arrayBuffer())
+    const buffer = Buffer.from(await imageRes.arrayBuffer() as ArrayBuffer)
     const filename = `${client_id}/${item_id || 'temp'}-${Date.now()}.jpg`
 
     const { error: uploadError } = await supabase.storage
@@ -321,7 +326,7 @@ export async function POST(req: NextRequest) {
         model: effectiveModel,
         image_model: effectiveModel,
         image_mode: effectiveMode,
-        routing_reason: `tier=${resolvedClientTier} brand_imgs=${brandImageCount} content=${content_type} text_overlay=${needs_text_overlay} photorealistic=${is_photorealistic}`,
+        routing_reason: `tier=${resolvedClientTier} ref_imgs=${allReferenceUrls.length} mode=${effectiveMode} content=${content_type}`,
         reference_image_ids: pickerResult.ids.length > 0 ? pickerResult.ids : null,
         image_picker_reason: pickerResult.reason || null,
         cost_eur: estimateImageCost(effectiveModel),
@@ -337,7 +342,7 @@ export async function POST(req: NextRequest) {
     mode_used: effectiveMode,
     prompt_used: enrichedPrompt,
     negative_prompt_used: negativePrompt,
-    reference_image_used: effectiveMode !== 'text-to-image' ? referenceImageUrl : null,
+    reference_image_used: effectiveMode !== 'text-to-image' ? (allReferenceUrls[0] || null) : null,
     reference_image_ids: pickerResult.ids,
     picker_reason: pickerResult.reason,
   })

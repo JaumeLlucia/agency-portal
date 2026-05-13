@@ -62,15 +62,16 @@ function buildUserPrompt(
   if (pillar) parts.push(`Content pillar: ${pillar}.`)
 
   if (brandAssets.length > 0) {
-    // Tell Claude exactly which images will be passed to fal.ai so it can write
-    // image_prompts that leverage the actual brand assets rather than generic text.
-    const assetLines = brandAssets.map((a) => {
+    // All picked reference images are passed to the image generation model as a numbered list.
+    // The model receives them as image_urls[0], image_urls[1], etc. in the same order shown here.
+    // The image_prompt must reference each image by its number so the model understands its role.
+    const numberedLines = brandAssets.map((a, i) => {
       const tag = (a.tags[0] || 'image').toUpperCase()
-      const flag = a.is_default ? ' [brand default — always included]' : ''
       const desc = a.description ? ` — ${a.description.slice(0, 120)}` : ''
-      return `  • [${tag}]${flag}${desc}`
+      return `  Image ${i + 1}: [${tag}]${desc}`
     }).join('\n')
-    parts.push(`\nBRAND REFERENCE IMAGES — These exact images will be passed directly to the image generation model as visual references:\n${assetLines}\n\nFor the image_prompt: explicitly reference these assets by tag so the generation model uses the real brand visuals. For a logo: write "incorporate the provided [LOGO] reference, preserving its exact design". For a product: write "featuring the [PRODUCT] shown in the reference image". This is what makes generated content look like this specific brand — not a generic AI rendition.`)
+
+    parts.push(`\nBRAND REFERENCE IMAGES — All of these are sent to the image generation model in this exact order:\n${numberedLines}\n\nFor image_prompt: reference each image by its number to specify its role. Examples:\n• Logo: "Place image 1 (the logo) at the bottom-right corner at 1/8 of the frame height"\n• Product: "Use image 2 (the product) as the main subject of the scene"\n• Background/scene: "Style the background to match the atmosphere of image 3"\nThe model will use your instructions to compose all images into one final result. Be specific about placement and role for each numbered image.`)
   } else if (hasReferenceImages) {
     parts.push(`\nIMPORTANT: Reference images are attached above. These are the actual visual subject for this post. Analyze them carefully — describe what you see in them when writing the image_prompt, and base the caption on what is actually shown. The image_prompt should guide generating a similar image with the same mood, composition, and visual character.`)
   }
