@@ -42,7 +42,7 @@ export async function POST(req: NextRequest) {
   const body      = await req.json()
   const client_id = String(body.client_id || '').trim().slice(0, 36)
   const item_id   = String(body.item_id || '').trim().slice(0, 36)
-  const direction = String(body.direction || '').trim().slice(0, 500)
+  const direction = String(body.direction || '').trim().slice(0, 1500)
   const duration  = Math.min(Math.max(parseInt(body.duration) || 30, 15), 60)
   const platform  = String(body.platform || 'instagram').trim().slice(0, 20) as Platform
 
@@ -87,6 +87,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Failed to parse script from AI' }, { status: 500 })
   }
 
+  // Build voiceover from spoken_line fields — this is the ONLY source of truth
+  // for what the voice actor reads. spoken_line is intentionally separate from
+  // visual_prompt and text_overlay so Claude cannot bleed stage directions in.
+  const shots: any[] = Array.isArray(parsed.shots) ? parsed.shots : []
+  const voiceover = shots
+    .filter((s: any) => s.spoken_line && String(s.spoken_line).trim())
+    .map((s: any) => String(s.spoken_line).trim())
+    .join(' ')
+
   // Persist caption, hashtags, and video metadata to content item
   await supabase
     .from('content_items')
@@ -94,28 +103,27 @@ export async function POST(req: NextRequest) {
       caption:    parsed.caption?.trim().slice(0, 2200) || null,
       hashtags:   Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
       metadata:   JSON.stringify({
-        voiceover: parsed.voiceover || null,
-        shots:     Array.isArray(parsed.shots) ? parsed.shots : null,
+        voiceover,
+        shots,
       }),
       updated_at: new Date().toISOString(),
     })
     .eq('id', item_id)
 
-  // Log
   const cost = estimateCost('claude', response.usage.input_tokens, response.usage.output_tokens)
   try {
-  await supabase.from('generation_jobs').insert({
-    client_id, item_id,
-    job_type: 'script',
-    model: 'claude-sonnet-4-6',
-    cost_eur: cost,
-    status: 'completed', triggered_by: 'operator',
-  })
-} catch { /* non-critical */ }
+    await supabase.from('generation_jobs').insert({
+      client_id, item_id,
+      job_type: 'script',
+      model: 'claude-sonnet-4-6',
+      cost_eur: cost,
+      status: 'completed', triggered_by: 'operator',
+    })
+  } catch { /* non-critical */ }
 
   return NextResponse.json({
-    voiceover: parsed.voiceover,
-    shots:     parsed.shots,
+    voiceover,
+    shots,
     caption:   parsed.caption,
     hashtags:  parsed.hashtags,
     cost_eur:  cost,

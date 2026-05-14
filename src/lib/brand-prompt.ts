@@ -596,27 +596,31 @@ Structure:
 • VALUE (8–${ctaStart}s): The payoff — teach, demonstrate, or reveal. Earned through the hook.
 • CTA (${ctaStart}s–end): One clear action. Low friction. Brand-appropriate.
 
-VOICEOVER RULES:
-• The "voiceover" field = ONLY the words a voice actor reads aloud. Nothing else.
-• DO NOT include: timestamps like [0:03–0:07], shot type labels (Corte, Plano, Close-up), camera directions, scene descriptions, or "Texto overlay:" annotations.
-• DO NOT describe what is happening visually — that belongs in visual_prompt.
-• Read it aloud before writing — if it sounds like a script breakdown, rewrite it as spoken speech.
-• Short sentences with natural breath breaks. Contractions and real speech patterns.
-• If a shot has no voiceover, the silence is handled automatically — do not add a placeholder.
+THREE FIELDS — THREE DISTINCT JOBS (never mix them):
+• visual_prompt  → Instructions for the camera/AI video generator. Scene, lighting, texture, camera move. NOT for reading aloud.
+• spoken_line    → The exact words a voice actor speaks during this shot. Pure dialogue/narration. Nothing else.
+• text_overlay   → Short text shown on screen (≤6 words). Can echo or diverge from spoken_line. null if no text.
 
-HOW TO WRITE visual_prompt FOR EACH SHOT:
-Same 8-element format — subject+action, setting+texture, lighting, color story, composition, mood, photographic/cinematic style, technical reference. Each shot should be visually distinct from the last.
+SPOKEN_LINE RULES — THIS IS TTS INPUT:
+• Write exactly as a professional voice actor would read it aloud.
+• No timestamps, no shot type labels, no camera directions, no scene descriptions.
+• Short, punchy, natural. Contractions. Real speech rhythm with breath breaks.
+• null if the shot is silent (beauty shot, ambient sound only).
+• The emotion and pacing come from word choice and punctuation alone — ellipsis for pause, em-dash for cut-off.
 
-CRITICAL OUTPUT RULE: Your response must be ONLY a valid JSON object.
+HOW TO WRITE visual_prompt:
+Same 8-element format — subject+action, setting+texture, lighting, color story, composition, mood, photographic/cinematic style, technical reference. Each shot visually distinct from the last.
+
+CRITICAL OUTPUT RULE: Respond with ONLY a valid JSON object. No prose before or after.
 
 {
-  "voiceover": "Only the spoken words. No timestamps. No camera directions. No scene descriptions.",
   "shots": [
     {
       "order": 1,
       "duration_seconds": 3,
-      "visual_prompt": "Complete 8-element visual brief matching brand visual identity",
-      "text_overlay": "text shown on screen or null"
+      "visual_prompt": "Complete 8-element visual brief for the video clip generator",
+      "spoken_line": "The exact words spoken aloud, or null",
+      "text_overlay": "Short on-screen text, or null"
     }
   ],
   "caption": "social media caption for this video",

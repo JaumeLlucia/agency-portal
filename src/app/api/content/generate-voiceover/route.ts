@@ -25,23 +25,44 @@ async function getSupabase() {
   )
 }
 
-const DEFAULT_VOICE_ID = 'JBFqnCBsd6RMkjVDRZzb' // George
+// eleven_multilingual_v2 is the highest quality ElevenLabs model for non-English.
+// It handles Spanish, Catalan, French, Italian with natural prosody and emotion.
+// eleven_turbo_v2_5 is faster but less expressive — wrong tradeoff for agency work.
+const ELEVENLABS_MODEL = 'eleven_multilingual_v2'
 
-// Romance languages need lower stability for natural prosody
-function getVoiceSettings(language: string) {
+// George — neutral, confident, works across languages (multilingual v2 model)
+const DEFAULT_VOICE_ID = 'JBFqnCBsd6RMkjVDRZzb'
+
+// Marketing/branding voiceover settings by language.
+// Lower stability → more variation and emotional expressiveness.
+// Higher style → personality and energy (key for short-form brand content).
+// speaker_boost → presence and clarity in the mix.
+function getVoiceSettings(language: string, tone: 'energetic' | 'warm' | 'neutral' = 'energetic') {
   const isRomance = ['ca', 'es', 'fr', 'it', 'pt', 'gl'].includes(language)
-  if (isRomance) {
+
+  if (tone === 'energetic') {
+    // High-energy brand content: food, lifestyle, events
     return {
-      stability: 0.35,
-      similarity_boost: 0.85,
-      style: 0.20,
+      stability:        isRomance ? 0.22 : 0.30,
+      similarity_boost: 0.80,
+      style:            isRomance ? 0.45 : 0.35,
       use_speaker_boost: true,
     }
   }
+  if (tone === 'warm') {
+    // Warm/storytelling brand content: hospitality, wellness, personal
+    return {
+      stability:        isRomance ? 0.38 : 0.45,
+      similarity_boost: 0.82,
+      style:            isRomance ? 0.30 : 0.20,
+      use_speaker_boost: true,
+    }
+  }
+  // Neutral fallback
   return {
-    stability: 0.50,
-    similarity_boost: 0.75,
-    style: 0.0,
+    stability:        0.45,
+    similarity_boost: 0.78,
+    style:            0.15,
     use_speaker_boost: true,
   }
 }
@@ -90,19 +111,21 @@ export async function POST(req: NextRequest) {
   const voiceover = cleanVoiceoverForSpeech(rawVoiceover).slice(0, 5000)
   const voice_id = String(body.voice_id || DEFAULT_VOICE_ID).trim().slice(0, 100)
   const language = String(body.language || detectLanguage(voiceover)).trim().slice(0, 5)
+  // tone: 'energetic' for high-energy brand/food/lifestyle, 'warm' for hospitality/wellness, 'neutral' default
+  const tone = (['energetic', 'warm', 'neutral'].includes(body.tone) ? body.tone : 'energetic') as 'energetic' | 'warm' | 'neutral'
 
   if (!client_id || !item_id || !voiceover) {
     return NextResponse.json({ error: 'client_id, item_id, and voiceover are required' }, { status: 400 })
   }
 
   const elevenlabs = new ElevenLabsClient({ apiKey: process.env.ELEVENLABS_API_KEY! })
-  const settings = getVoiceSettings(language)
+  const settings = getVoiceSettings(language, tone)
 
   let audioBuffer: Buffer
   try {
     const audioStream = await elevenlabs.textToSpeech.convert(voice_id, {
       text: voiceover,
-      model_id: 'eleven_turbo_v2_5',
+      model_id: ELEVENLABS_MODEL,
       voice_settings: settings,
     })
 
@@ -148,5 +171,6 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     voiceover_url: pub.publicUrl,
     language_detected: language,
+    voiceover_text: voiceover,
   })
 }

@@ -1074,10 +1074,18 @@ export default function ContentDetailPage() {
                     {shots.length} shots · ~{(shots.length * (clipQuality === 'pro' ? 1.40 : 0.35)).toFixed(2)}€ estimate
                   </div>
                   {shots.map((shot: any) => (
-                    <div key={shot.order} style={{ display: 'flex', gap: '10px', fontSize: '12px', color: '#666', marginBottom: '4px' }}>
-                      <span style={{ color: '#333', minWidth: '56px' }}>SHOT {shot.order}</span>
-                      <span style={{ flex: 1 }}>{String(shot.visual_prompt || '').slice(0, 90)}...</span>
-                      <span style={{ color: '#333' }}>{shot.duration_seconds}s</span>
+                    <div key={shot.order} style={{ marginBottom: '10px', paddingBottom: '10px', borderBottom: '1px solid #141414' }}>
+                      <div style={{ display: 'flex', gap: '10px', fontSize: '12px', color: '#666', marginBottom: '4px' }}>
+                        <span style={{ color: '#333', minWidth: '56px', flexShrink: 0 }}>SHOT {shot.order}</span>
+                        <span style={{ flex: 1, color: '#555' }}>{String(shot.visual_prompt || '').slice(0, 100)}…</span>
+                        <span style={{ color: '#333', flexShrink: 0 }}>{shot.duration_seconds}s</span>
+                      </div>
+                      {shot.spoken_line && (
+                        <div style={{ display: 'flex', gap: '10px', fontSize: '12px', marginLeft: '66px' }}>
+                          <span style={{ color: '#4a6a4a', flexShrink: 0 }}>🎙</span>
+                          <span style={{ color: '#8DB4A0', fontStyle: 'italic' as const }}>{shot.spoken_line}</span>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
