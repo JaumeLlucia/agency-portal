@@ -46,7 +46,12 @@ export async function generateCalendarForClient(params: {
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
   )
 
-  const [{ data: client }, { data: brand }, { data: existingCalendar }] = await Promise.all([
+  // Date range for the target month — used to find already-published items
+  const [y, m] = month.split('-').map(Number)
+  const monthStart = new Date(y, m - 1, 1).toISOString()
+  const monthEnd   = new Date(y, m, 0, 23, 59, 59).toISOString()
+
+  const [{ data: client }, { data: brand }, { data: existingCalendar }, { data: publishedThisMonth }] = await Promise.all([
     supabase.from('clients').select('id, name, tier, platforms').eq('id', client_id).single(),
     supabase.from('brand_profiles').select('*').eq('client_id', client_id).single(),
     supabase.from('content_calendars')
@@ -54,6 +59,14 @@ export async function generateCalendarForClient(params: {
       .eq('client_id', client_id)
       .eq('month', month)
       .maybeSingle(),
+    // Fetch already-published items for this month regardless of calendar_id
+    // (they may have been detached from the old calendar via a reset)
+    supabase.from('content_items')
+      .select('title, platform, content_type, pillar, scheduled_at')
+      .eq('client_id', client_id)
+      .eq('status', 'published')
+      .gte('scheduled_at', monthStart)
+      .lte('scheduled_at', monthEnd),
   ])
 
   if (!client) return { success: false, error: 'Client not found' }
@@ -70,7 +83,9 @@ export async function generateCalendarForClient(params: {
   // Content types: determined entirely by the tier.
   const allowedTypes: string[] = [...tierConfig.allowed_content_types]
 
-  const postsQuota = tierConfig.posts_per_month
+  const alreadyPublished = publishedThisMonth || []
+  // Reduce quota by however many pieces are already live this month
+  const postsQuota = Math.max(tierConfig.posts_per_month - alreadyPublished.length, 1)
   const campaignDirection = existingCalendar?.campaign_direction || ''
   const monthlyBrief = brief || existingCalendar?.monthly_brief || ''
 
@@ -82,14 +97,28 @@ export async function generateCalendarForClient(params: {
   const typesUnion = allowedTypes.map(t => `"${t}"`).join(' | ')
   const platformsUnion = allowedPlatforms.map(p => `"${p}"`).join(' | ')
 
+  // Build the already-published context block so Claude avoids duplicates
+  // and can schedule the new pieces around dates already taken
+  const publishedBlock = alreadyPublished.length > 0
+    ? [
+        `ALREADY PUBLISHED THIS MONTH (${alreadyPublished.length} piece${alreadyPublished.length > 1 ? 's' : ''}):`,
+        'DO NOT duplicate these topics. Schedule new pieces on different dates.',
+        ...alreadyPublished.map(p =>
+          `• ${p.scheduled_at ? new Date(p.scheduled_at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) : '?'} — [${p.platform}/${p.content_type}] ${p.title || p.pillar || 'untitled'}`
+        ),
+        '',
+      ].join('\n')
+    : ''
+
   const userPrompt = [
-    `Generate ${postsQuota} content pieces for ${month} for ${client.name}.`,
+    `Generate ${postsQuota} content piece${postsQuota !== 1 ? 's' : ''} for ${month} for ${client.name}.${alreadyPublished.length > 0 ? ` (${alreadyPublished.length} piece${alreadyPublished.length > 1 ? 's' : ''} already published this month — generate only the remaining ${postsQuota}.)` : ''}`,
     '',
     'BRAND PROFILE:',
     brandSummary,
     '',
     campaignDirection ? `CLIENT CAMPAIGN DIRECTION FOR THIS MONTH:\n${campaignDirection}\n` : '',
     monthlyBrief ? `ADDITIONAL MONTHLY STRATEGY NOTES:\n${monthlyBrief}\n` : '',
+    publishedBlock,
     'INSTRUCTIONS:',
     `- ONLY use these platforms: ${platformsList}`,
     `- ONLY use these content types: ${typesList}`,
@@ -99,7 +128,7 @@ export async function generateCalendarForClient(params: {
     '- Each piece must feel like part of a series that communicates a unified brand story, not standalone noise',
     '- Write the direction as a creative brief (tone, visual angle, what to convey) in 60-100 words',
     '- If a campaign direction was provided, weave it throughout without making every piece explicitly about it',
-    `- Spread scheduled_at dates evenly across the month (${month})`,
+    `- Spread scheduled_at dates evenly across the remaining days of ${month}`,
     '',
     `Return JSON: { themes: [array of 2-4 overarching monthly themes], items: [{ platform: ${platformsUnion}, content_type: ${typesUnion}, pillar: string, title: string (5-10 word topic title), direction: string (60-100 word creative brief), scheduled_at: ISO datetime in ${month}, rationale: string (1-2 sentences why this piece and how it fits the month arc) }] }`,
   ].filter(Boolean).join('\n')
