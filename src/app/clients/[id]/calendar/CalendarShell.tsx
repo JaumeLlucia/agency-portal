@@ -24,13 +24,31 @@ const STATUS_COLORS: Record<string, string> = {
   draft:              '#3a3a3a',
   pending_generation: '#6B8A7A',
   generating:         '#8AA8D4',
+  script_review:      '#C4956A',
   in_review:          '#C4956A',
   client_review:      '#8AA8D4',
-  approved:           '#8DB4A0',
   revision_requested: '#e87461',
-  published:          '#8DB4A0',
+  assembling:         '#8AA8D4',
+  approved:           '#8DB4A0',
+  published:          '#6aaa88',
   failed:             '#e87461',
+  discarded:          '#333',
   rejected:           '#333',
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  draft:              'Draft',
+  pending_generation: 'Queued',
+  generating:         'Generating',
+  script_review:      'Script ready',
+  in_review:          'In review',
+  client_review:      'Client review',
+  revision_requested: 'Needs revision',
+  assembling:         'Assembling',
+  approved:           'Approved',
+  published:          'Published',
+  failed:             'Failed',
+  discarded:          'Discarded',
 }
 
 function formatDate(iso: string) {
@@ -143,7 +161,9 @@ export default function CalendarShell({
   const draftItems = items.filter(i => i.status === 'draft' || i.status === 'pending_generation')
   const inFlightItems = items.filter(i => i.status === 'generating')
   const failedItems = items.filter(i => i.status === 'failed')
-  const generatedItems = items.filter(i => ['in_review', 'approved', 'published'].includes(i.status))
+  const generatedItems = items.filter(i =>
+    ['script_review', 'in_review', 'client_review', 'revision_requested', 'assembling', 'approved', 'published'].includes(i.status)
+  )
   const calendarApproved = calendar?.status === 'approved'
   const generationTriggered = !!calendar?.generation_triggered_at
   const monthName = firstDay.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
@@ -548,6 +568,23 @@ export default function CalendarShell({
               ))}
             </div>
 
+            {/* Status legend */}
+            <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', marginBottom: '8px', paddingLeft: '2px' }}>
+              {([
+                { status: 'draft',              label: 'Draft' },
+                { status: 'pending_generation', label: 'Queued' },
+                { status: 'in_review',          label: 'In review' },
+                { status: 'approved',           label: 'Approved' },
+                { status: 'published',          label: 'Published' },
+                { status: 'failed',             label: 'Failed' },
+              ] as const).map(({ status, label }) => (
+                <div key={status} style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
+                  <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: STATUS_COLORS[status] || '#555', flexShrink: 0 }} />
+                  <span style={{ fontSize: '10px', color: '#3a3a3a' }}>{label}</span>
+                </div>
+              ))}
+            </div>
+
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '3px' }}>
               {cells.map((day, i) => {
                 const isToday = day === today.getDate() && month === today.getMonth() && year === today.getFullYear()
@@ -583,21 +620,48 @@ export default function CalendarShell({
                         </div>
                         <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
                           {dayItems.map(item => {
+                            // Merge local action with persisted status so the color
+                            // is correct both during the session and after navigation.
                             const localAct = itemActions[item.id]
-                            const isDoneLocally = localAct === 'approved' || localAct === 'discarded'
+                            const effectiveStatus = localAct === 'approved'
+                              ? 'approved'
+                              : localAct === 'discarded'
+                                ? 'discarded'
+                                : item.status
+
+                            const statusColor = STATUS_COLORS[effectiveStatus] || '#555'
+
+                            // Left border: status-driven for terminal states, platform otherwise
+                            const leftColor = ['approved', 'published'].includes(effectiveStatus)
+                              ? '#8DB4A0'
+                              : effectiveStatus === 'failed'
+                                ? '#e87461'
+                                : effectiveStatus === 'in_review' || effectiveStatus === 'client_review' || effectiveStatus === 'script_review'
+                                  ? '#C4956A'
+                                  : PLATFORM_COLORS[item.platform] || '#555'
+
+                            // Background tint driven by status
+                            const bgColor = ['approved', 'published'].includes(effectiveStatus)
+                              ? '#0d1f0d'
+                              : effectiveStatus === 'failed'
+                                ? '#1f0d0d'
+                                : effectiveStatus === 'in_review' || effectiveStatus === 'client_review' || effectiveStatus === 'script_review'
+                                  ? '#1f170a'
+                                  : effectiveStatus === 'pending_generation' || effectiveStatus === 'generating'
+                                    ? '#0d1520'
+                                    : effectiveStatus === 'discarded'
+                                      ? '#111'
+                                      : `${PLATFORM_COLORS[item.platform] || '#555'}0d`
+
                             return (
                               <div
                                 key={item.id}
                                 onClick={e => { e.stopPropagation(); setSelectedItem(item); setSelectedDay(null) }}
                                 style={{
                                   padding: '4px 6px', borderRadius: '4px',
-                                  borderLeft: `2px solid ${PLATFORM_COLORS[item.platform] || '#555'}`,
-                                  background: isDoneLocally
-                                    ? (localAct === 'approved' ? '#0a1a0a' : '#1a1a1a')
-                                    : item.status === 'draft'
-                                      ? `${PLATFORM_COLORS[item.platform] || '#555'}0d`
-                                      : `${PLATFORM_COLORS[item.platform] || '#555'}18`,
-                                  opacity: item.status === 'rejected' ? 0.3 : isDoneLocally ? 0.6 : 1,
+                                  borderLeft: `2px solid ${leftColor}`,
+                                  background: bgColor,
+                                  opacity: effectiveStatus === 'rejected' || effectiveStatus === 'discarded' ? 0.35 : 1,
                                   cursor: 'pointer',
                                 }}
                               >
@@ -605,19 +669,15 @@ export default function CalendarShell({
                                   <span style={{ fontSize: '9px', color: PLATFORM_COLORS[item.platform] || '#555' }}>
                                     {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
                                   </span>
-                                  {localAct === 'approved' && (
-                                    <span style={{ fontSize: '8px', color: '#8DB4A0', marginLeft: 'auto' }}>✓</span>
-                                  )}
-                                  {localAct === 'discarded' && (
-                                    <span style={{ fontSize: '8px', color: '#555', marginLeft: 'auto' }}>✕</span>
-                                  )}
-                                  {item.status !== 'draft' && !localAct && (
-                                    <span style={{ width: '4px', height: '4px', borderRadius: '50%', background: STATUS_COLORS[item.status] || '#555', display: 'inline-block', marginLeft: 'auto', flexShrink: 0 }} />
-                                  )}
+                                  <span style={{
+                                    width: '5px', height: '5px', borderRadius: '50%',
+                                    background: statusColor,
+                                    display: 'inline-block', marginLeft: 'auto', flexShrink: 0,
+                                  }} />
                                 </div>
                                 {(item.title || item.pillar) && (
                                   <div style={{
-                                    fontSize: '9px', color: '#555',
+                                    fontSize: '9px', color: ['approved', 'published'].includes(effectiveStatus) ? '#5a8a6a' : '#555',
                                     overflow: 'hidden', display: '-webkit-box',
                                     WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as const,
                                     lineHeight: '1.3',
@@ -838,46 +898,61 @@ export default function CalendarShell({
           </div>
         )}
 
-        {/* ── Generated content in review ──────────────────────────────────── */}
+        {/* ── Generated content ─────────────────────────────────────────────── */}
         {generatedItems.length > 0 && (
           <div style={{ marginTop: '32px' }}>
             <div style={{ fontSize: '11px', letterSpacing: '1.5px', color: '#444', marginBottom: '16px' }}>
-              GENERATED CONTENT — IN REVIEW QUEUE
+              GENERATED CONTENT
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-              {generatedItems.map(item => (
-                <Link key={item.id} href={`/clients/${clientId}/content/${item.id}`} style={{ textDecoration: 'none' }}>
-                  <div style={{
-                    display: 'grid', gridTemplateColumns: '1fr auto',
-                    gap: '12px', alignItems: 'center', padding: '14px 18px',
-                    background: '#111', border: '1px solid #1a1a1a', borderRadius: '10px',
-                  }}>
-                    <div>
-                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '6px', flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: '10px', padding: '2px 7px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#555'}22`, color: PLATFORM_COLORS[item.platform] || '#666', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`, textTransform: 'capitalize' }}>
-                          {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
-                        </span>
-                        {item.pillar && <span style={{ fontSize: '10px', color: '#444', padding: '2px 7px', background: '#1a1a1a', borderRadius: '4px', border: '1px solid #222' }}>{item.pillar}</span>}
-                        {item.scheduled_at && <span style={{ fontSize: '10px', color: '#3a3a3a' }}>{formatShort(item.scheduled_at)}</span>}
-                      </div>
-                      {item.title && <div style={{ fontSize: '13px', color: '#ccc', fontWeight: '500', marginBottom: '4px' }}>{item.title}</div>}
-                      {item.caption && (
-                        <div style={{ fontSize: '12px', color: '#555', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as const }}>
-                          {item.caption}
-                        </div>
-                      )}
-                    </div>
-                    <span style={{
-                      fontSize: '10px', padding: '3px 9px', borderRadius: '4px', whiteSpace: 'nowrap',
-                      background: `${STATUS_COLORS[item.status] || '#555'}22`,
-                      color: STATUS_COLORS[item.status] || '#555',
-                      border: `1px solid ${STATUS_COLORS[item.status] || '#555'}33`,
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
+              {generatedItems.map(item => {
+                const sc = STATUS_COLORS[item.status] || '#555'
+                const isApproved = item.status === 'approved'
+                const isPublished = item.status === 'published'
+                return (
+                  <Link key={item.id} href={`/clients/${clientId}/content/${item.id}`} style={{ textDecoration: 'none' }}>
+                    <div style={{
+                      display: 'grid', gridTemplateColumns: '4px 1fr auto',
+                      gap: '0', alignItems: 'stretch',
+                      background: isApproved || isPublished ? '#0d1a0d' : '#111',
+                      border: `1px solid ${isApproved || isPublished ? '#8DB4A022' : '#1a1a1a'}`,
+                      borderRadius: '10px', overflow: 'hidden',
                     }}>
-                      {item.status.replace(/_/g, ' ')} →
-                    </span>
-                  </div>
-                </Link>
-              ))}
+                      {/* Status strip */}
+                      <div style={{ background: sc, flexShrink: 0 }} />
+                      {/* Content */}
+                      <div style={{ padding: '12px 14px' }}>
+                        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '5px', flexWrap: 'wrap' }}>
+                          <span style={{ fontSize: '10px', padding: '2px 7px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#555'}22`, color: PLATFORM_COLORS[item.platform] || '#666', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`, textTransform: 'capitalize' }}>
+                            {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
+                          </span>
+                          {item.pillar && <span style={{ fontSize: '10px', color: '#444', padding: '2px 7px', background: '#1a1a1a', borderRadius: '4px', border: '1px solid #222' }}>{item.pillar}</span>}
+                          {item.scheduled_at && <span style={{ fontSize: '10px', color: '#3a3a3a' }}>{formatShort(item.scheduled_at)}</span>}
+                        </div>
+                        {item.title && (
+                          <div style={{ fontSize: '13px', color: isApproved || isPublished ? '#8DB4A0' : '#ccc', fontWeight: '500', marginBottom: '3px' }}>
+                            {item.title}
+                          </div>
+                        )}
+                        {item.caption && !isApproved && !isPublished && (
+                          <div style={{ fontSize: '11px', color: '#444', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical' as const }}>
+                            {item.caption}
+                          </div>
+                        )}
+                      </div>
+                      {/* Status badge */}
+                      <div style={{ padding: '12px 14px', display: 'flex', alignItems: 'center' }}>
+                        <span style={{
+                          fontSize: '10px', padding: '3px 9px', borderRadius: '4px', whiteSpace: 'nowrap',
+                          background: `${sc}22`, color: sc, border: `1px solid ${sc}33`,
+                        }}>
+                          {STATUS_LABELS[item.status] || item.status.replace(/_/g, ' ')} →
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                )
+              })}
             </div>
           </div>
         )}
