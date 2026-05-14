@@ -171,15 +171,17 @@ export default function ContentDetailPage() {
           ? JSON.parse(loadedItem.metadata || '{}')
           : (loadedItem.metadata || {})
 
-        // Derive voiceover from spoken_line fields when available — this is always
-        // clean regardless of what's stored in meta.voiceover (which may be stale).
+        // Derive voiceover from spoken_line fields — the only clean source for TTS.
+        // meta.script.body is a production script (camera directions + timestamps),
+        // not spoken lines, so we never use it here. meta.voiceover is set by
+        // generate-script for old-format items that were re-scripted.
         const derivedFromShots = Array.isArray(meta.shots)
           ? meta.shots
               .filter((s: any) => s.spoken_line && String(s.spoken_line).trim())
               .map((s: any) => String(s.spoken_line).trim())
               .join(' ')
           : ''
-        setVoiceoverText(derivedFromShots || meta.voiceover || meta.script?.body || '')
+        setVoiceoverText(derivedFromShots || meta.voiceover || '')
 
         // Hydrate clip pipeline state from assembly_manifest if this item
         // has already had clips submitted or completed.

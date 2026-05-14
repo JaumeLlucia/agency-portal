@@ -69,11 +69,20 @@ function getVoiceSettings(language: string, tone: 'energetic' | 'warm' | 'neutra
 
 // Strips stage directions, timestamps, and camera notes that Claude sometimes
 // bleeds into the voiceover field. Keeps only the words meant to be spoken.
+//
+// The old script format (metadata.script.body) uses lines like:
+//   [0:03] Slow-mo: mano cogiendo un Teque®...
+//   [0:09] Texto en pantalla — tipografía bold...
+// Every line starting with [M:SS] is a stage direction — none of it should be read aloud.
 function cleanVoiceoverForSpeech(raw: string): string {
   let text = raw
-    // Remove timestamp markers like [0:03–0:07] or [0:03-0:07]
+    // Remove entire lines that start with a timestamp — always stage directions
+    .replace(/^\s*\[\d{1,2}:\d{2}\][^\n]*/gm, '')
+    // Remove single timestamps inline (e.g. "text [0:03] more text")
+    .replace(/\[\d{1,2}:\d{2}\]/g, '')
+    // Remove timestamp ranges like [0:03–0:07] or [0:03-0:07]
     .replace(/\[\d{1,2}:\d{2}\s*[–\-]\s*\d{1,2}:\d{2}\]/g, '')
-    // Paragraph-level: remove lines that are purely shot direction (start with "—" after cleaning)
+    // Paragraph-level: remove lines that are purely shot direction (start with "—")
     .replace(/^\s*—\s*[^\n]*/gm, '')
     // Extract spoken text from on-screen text annotations
     .replace(/Texto overlay:\s*['"]([^'"]*)['"]/gi, '$1')
@@ -82,7 +91,7 @@ function cleanVoiceoverForSpeech(raw: string): string {
     .replace(/Sin texto\.\s*/gi, '')
     .replace(/Solo el sonido\.\s*/gi, '')
     // Remove inline visual direction phrases at start of sentences
-    .replace(/\b(Plano cenital|Plano rápido|Plano fijo|Corte rápido|Corte seco|Corte\.|Close-up extremo|Close-up|Cámara lenta|Quick cuts[^.]*|Beat sincronizado|Money shot|Luz cenital|Ritmo sube|Burbujeo|slow motion|fade-in)[^.!?]*[.!?]?\s*/gi, '')
+    .replace(/\b(Plano cenital|Plano rápido|Plano fijo|Plano grupo|Corte rápido|Corte seco|Corte\.|Close-up extremo|Close-up|Cámara lenta|Slow-mo|Montaje rápido|Quick cuts[^.]*|Beat sincronizado|Money shot|Luz cenital|Ritmo sube|Burbujeo|slow motion|fade-in|Fundido)[^.!?]*[.!?]?\s*/gi, '')
     // Collapse resulting whitespace
     .replace(/\n{2,}/g, '\n')
     .replace(/[ \t]+/g, ' ')
