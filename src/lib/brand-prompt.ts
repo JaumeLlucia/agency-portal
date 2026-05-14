@@ -620,11 +620,12 @@ CRITICAL OUTPUT RULE: Respond with ONLY a valid JSON object. No prose before or 
       "duration_seconds": 3,
       "visual_prompt": "Complete 8-element visual brief for the video clip generator",
       "spoken_line": "The exact words spoken aloud, or null",
-      "text_overlay": "Short on-screen text, or null"
+      "text_overlay": "Short on-screen text (≤6 words), or null"
     }
   ],
   "caption": "social media caption for this video",
-  "hashtags": ["hashtag1", "hashtag2", "hashtag3"]
+  "hashtags": ["hashtag1", "hashtag2", "hashtag3"],
+  "cover_image_prompt": "The single most striking frame from the entire video used as the social media thumbnail. Same 8-element visual brief — brand colors, lighting, composition. Must work as a standalone static image."
 }`
 }
 

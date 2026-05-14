@@ -39,11 +39,19 @@ const PLATFORM_ICONS: Record<string, string> = {
 }
 
 const VOICES = [
-  { id: 'JBFqnCBsd6RMkjVDRZzb', name: 'George (multilingual)' },
-  { id: 'ErXwobaYiN019PkySvjV', name: 'Antoni (multilingual)' },
-  { id: 'EXAVITQu4vr4xnSDxMaL', name: 'Bella (multilingual)' },
-  { id: 'VR6AewLTigWG4xSOukaG', name: 'Arnold (multilingual)' },
+  { id: 'JBFqnCBsd6RMkjVDRZzb', name: 'George — confident, neutral' },
+  { id: 'ErXwobaYiN019PkySvjV', name: 'Antoni — warm, friendly' },
+  { id: 'EXAVITQu4vr4xnSDxMaL', name: 'Bella — smooth, expressive' },
+  { id: 'VR6AewLTigWG4xSOukaG', name: 'Arnold — deep, authoritative' },
+  { id: 'pNInz6obpgDQGcFmaJgB', name: 'Adam — clear, professional' },
+  { id: 'XB0fDUnXU5powFXDhCwa', name: 'Charlotte — elegant, engaging' },
 ]
+
+const TONES = [
+  { id: 'energetic', label: 'Energetic', desc: 'High-energy, food/lifestyle/events' },
+  { id: 'warm',      label: 'Warm',      desc: 'Storytelling, hospitality, personal' },
+  { id: 'neutral',   label: 'Neutral',   desc: 'Professional, measured' },
+] as const
 
 export default function ContentDetailPage() {
   const params = useParams()
@@ -71,7 +79,9 @@ export default function ContentDetailPage() {
   // Voiceover state
   const [voiceoverText, setVoiceoverText] = useState('')
   const [selectedVoice, setSelectedVoice] = useState('JBFqnCBsd6RMkjVDRZzb')
+  const [selectedTone, setSelectedTone] = useState<'energetic' | 'warm' | 'neutral'>('energetic')
   const [generatingVoiceover, setGeneratingVoiceover] = useState(false)
+  const [generatingScript, setGeneratingScript] = useState(false)
   const [voiceoverUrl, setVoiceoverUrl] = useState<string | null>(null)
   const [uploadingAudio, setUploadingAudio] = useState(false)
   const audioInputRef = useRef<HTMLInputElement>(null)
@@ -160,8 +170,16 @@ export default function ContentDetailPage() {
         const meta = typeof loadedItem.metadata === 'string'
           ? JSON.parse(loadedItem.metadata || '{}')
           : (loadedItem.metadata || {})
-        // Prefer the video-wizard voiceover field, fall back to the old reel script body
-        setVoiceoverText(meta.voiceover || meta.script?.body || '')
+
+        // Derive voiceover from spoken_line fields when available — this is always
+        // clean regardless of what's stored in meta.voiceover (which may be stale).
+        const derivedFromShots = Array.isArray(meta.shots)
+          ? meta.shots
+              .filter((s: any) => s.spoken_line && String(s.spoken_line).trim())
+              .map((s: any) => String(s.spoken_line).trim())
+              .join(' ')
+          : ''
+        setVoiceoverText(derivedFromShots || meta.voiceover || meta.script?.body || '')
 
         // Hydrate clip pipeline state from assembly_manifest if this item
         // has already had clips submitted or completed.
@@ -374,7 +392,81 @@ export default function ContentDetailPage() {
       return
     }
 
-    // ── Post / Story / Reel: Step 1 — regenerate caption + image_prompt ───
+    // ── Reel / Video: use generate-script which returns shots + spoken_lines ─
+    // The generic /generate endpoint returns an old script.body format that
+    // Claude inevitably pollutes with stage directions when sent to TTS.
+    // generate-script enforces the spoken_line-per-shot schema and derives
+    // a clean voiceover from those fields.
+    const isReel = item.content_type === 'reel' || item.content_type === 'video'
+    if (isReel) {
+      const res = await fetch('/api/content/generate-script', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          client_id: clientId,
+          item_id: itemId,
+          platform: item.platform,
+          direction: combinedDirection,
+          pillar: item.pillar,
+        }),
+      })
+      const data = await res.json()
+      if (!res.ok) {
+        setError(data.error || 'Script regeneration failed')
+        setSaving(false)
+        return
+      }
+
+      setCaption(data.caption || '')
+      setHashtagList(Array.isArray(data.hashtags) ? data.hashtags : [])
+      // Derive voiceover directly from the fresh spoken_lines — always clean
+      const freshVoiceover = (data.shots || [])
+        .filter((s: any) => s.spoken_line?.trim())
+        .map((s: any) => String(s.spoken_line).trim())
+        .join(' ')
+      setVoiceoverText(freshVoiceover || data.voiceover || '')
+      setVoiceoverUrl(null) // old audio is stale
+      setItem((prev: any) => ({
+        ...prev,
+        status: 'script_review',
+        direction: combinedDirection,
+        metadata: { voiceover: freshVoiceover || data.voiceover, shots: data.shots || [] },
+      }))
+
+      // Generate cover thumbnail from cover_image_prompt
+      if (data.cover_image_prompt) {
+        setGeneratingImage(true)
+        try {
+          const imgRes = await fetch('/api/content/generate-image', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              client_id: clientId,
+              item_id: itemId,
+              prompt: data.cover_image_prompt,
+              platform: item.platform,
+              content_type: item.content_type,
+              quality: 'schnell',
+            }),
+          })
+          const imgData = await imgRes.json()
+          if (imgRes.ok && imgData.image_url) {
+            setItem((prev: any) => ({ ...prev, image_url: imgData.image_url }))
+          }
+        } catch { /* non-critical */ }
+        setGeneratingImage(false)
+      }
+
+      if (withNotes) {
+        setRevisionNotes('')
+        setSuccess('Script regenerated — review voiceover text and generate audio ✓')
+        setTimeout(() => setSuccess(''), 5000)
+      }
+      setSaving(false)
+      return
+    }
+
+    // ── Post / Story: regenerate caption + image_prompt via generic endpoint ─
     const res = await fetch('/api/content/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -438,6 +530,10 @@ export default function ContentDetailPage() {
   }
 
   async function generateVoiceover() {
+    if (!voiceoverText.trim()) {
+      setError('No voiceover text. Regenerate the script first.')
+      return
+    }
     setGeneratingVoiceover(true)
     setError('')
     try {
@@ -449,11 +545,17 @@ export default function ContentDetailPage() {
           item_id: itemId,
           voiceover: voiceoverText,
           voice_id: selectedVoice,
+          tone: selectedTone,
         }),
       })
       const data = await res.json()
       if (res.ok && data.voiceover_url) {
         setVoiceoverUrl(data.voiceover_url)
+        // Show what was actually sent to ElevenLabs (after cleaning) so the operator
+        // can confirm stage directions were stripped
+        if (data.voiceover_text && data.voiceover_text !== voiceoverText) {
+          setVoiceoverText(data.voiceover_text)
+        }
         setSuccess('Voiceover generated ✓')
         setTimeout(() => setSuccess(''), 3000)
       } else {
@@ -941,31 +1043,70 @@ export default function ContentDetailPage() {
             </div>
           )}
 
-          {/* Script review banner — guides operator on what to do next */}
+          {/* Script review banner */}
           {item.status === 'script_review' && (
             <div style={{ marginBottom: '20px', padding: '14px 16px', background: '#1a1410', border: '1px solid #C4956A44', borderRadius: '8px' }}>
-              <div style={{ fontWeight: '500', fontSize: '13px', color: '#C4956A', marginBottom: '6px' }}>Script & voiceover ready for review</div>
-              <p style={{ margin: '0 0 10px', fontSize: '12px', color: '#888', lineHeight: 1.6 }}>
-                Listen to the voiceover below and review the shot list. When you're happy, click <strong style={{ color: '#8DB4A0' }}>Generate clips</strong> in the Video clips section to start rendering with Kling (~2–5 min per clip).
+              <div style={{ fontWeight: '500', fontSize: '13px', color: '#C4956A', marginBottom: '4px' }}>Script ready — review then generate voiceover</div>
+              <p style={{ margin: 0, fontSize: '12px', color: '#666', lineHeight: 1.6 }}>
+                Check the spoken lines below. Edit if needed, pick a voice + tone, then click Generate voiceover. After approving the audio, use Generate clips to start Kling.
               </p>
             </div>
           )}
 
-          {/* Voiceover section — when script exists, voiceover URL saved, or voiceover text populated */}
+          {/* Voiceover section */}
           {isReel && (script || voiceoverUrl || voiceoverText) && (
             <div style={{ marginBottom: '24px' }}>
-              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>Voiceover</div>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Voiceover</span>
+                {!isPublished && (
+                  <button
+                    onClick={() => regenerate(false)}
+                    disabled={saving || generatingScript}
+                    style={{ fontSize: '11px', color: '#555', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '6px', padding: '3px 10px', cursor: 'pointer' }}
+                  >
+                    {generatingScript ? 'Regenerating script...' : '↺ Regenerate script'}
+                  </button>
+                )}
+              </div>
 
+              {/* Spoken lines textarea — operator can edit before generating audio */}
+              <div style={{ marginBottom: '4px', fontSize: '11px', color: '#444' }}>
+                Spoken lines (what the voice actor reads — edit freely)
+              </div>
               <textarea
-                style={{ ...input, minHeight: '80px', resize: 'vertical' as const, marginBottom: '10px' }}
+                style={{ ...input, minHeight: '90px', resize: 'vertical' as const, marginBottom: '12px', fontSize: '13px', lineHeight: '1.7', color: '#d0cdc6' }}
                 value={voiceoverText}
                 onChange={e => setVoiceoverText(e.target.value)}
-                placeholder="Voiceover script text..."
+                placeholder="Spoken lines derived from script. Regenerate script to refresh, or edit manually."
                 disabled={isPublished}
               />
 
-              <div style={{ marginBottom: '10px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <label style={{ fontSize: '12px', color: '#555' }}>Voice:</label>
+              {/* Tone pills */}
+              <div style={{ marginBottom: '10px' }}>
+                <div style={{ fontSize: '11px', color: '#444', marginBottom: '6px' }}>Tone</div>
+                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' as const }}>
+                  {TONES.map(t => (
+                    <button
+                      key={t.id}
+                      onClick={() => setSelectedTone(t.id)}
+                      disabled={isPublished}
+                      title={t.desc}
+                      style={{
+                        padding: '5px 14px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                        border: selectedTone === t.id ? '1px solid #8DB4A0' : '1px solid #2a2a2a',
+                        background: selectedTone === t.id ? '#0a1a14' : 'transparent',
+                        color: selectedTone === t.id ? '#8DB4A0' : '#555',
+                      }}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Voice select */}
+              <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <label style={{ fontSize: '11px', color: '#444', minWidth: '36px' }}>Voice</label>
                 <select
                   value={selectedVoice}
                   onChange={e => setSelectedVoice(e.target.value)}
@@ -973,7 +1114,7 @@ export default function ContentDetailPage() {
                   style={{
                     background: '#111', border: '1px solid #2a2a2a', borderRadius: '6px',
                     color: '#888', fontSize: '13px', padding: '6px 10px', outline: 'none',
-                    fontFamily: 'system-ui, sans-serif',
+                    fontFamily: 'system-ui, sans-serif', flex: 1,
                   }}
                 >
                   {VOICES.map(v => (
@@ -987,22 +1128,23 @@ export default function ContentDetailPage() {
                   onClick={generateVoiceover}
                   disabled={generatingVoiceover || !voiceoverText.trim() || isPublished}
                   style={{
-                    padding: '8px 16px', background: '#1a2a1a', border: '1px solid #3a5a3a',
+                    padding: '8px 18px', background: '#1a2a1a', border: '1px solid #3a5a3a',
                     borderRadius: '8px', color: '#8DB4A0', fontSize: '13px', cursor: 'pointer',
+                    fontWeight: '500',
                   }}
                 >
-                  {generatingVoiceover ? 'Generating...' : '▶ Generate voiceover'}
+                  {generatingVoiceover ? 'Generating audio...' : '▶ Generate voiceover'}
                 </button>
 
                 <button
                   onClick={() => audioInputRef.current?.click()}
                   disabled={uploadingAudio || isPublished}
                   style={{
-                    padding: '8px 16px', background: 'transparent', border: '1px solid #2a2a2a',
-                    borderRadius: '8px', color: '#666', fontSize: '13px', cursor: 'pointer',
+                    padding: '8px 14px', background: 'transparent', border: '1px solid #2a2a2a',
+                    borderRadius: '8px', color: '#555', fontSize: '12px', cursor: 'pointer',
                   }}
                 >
-                  {uploadingAudio ? 'Uploading...' : '↑ Upload audio manually'}
+                  {uploadingAudio ? 'Uploading...' : '↑ Upload audio'}
                 </button>
 
                 <input
@@ -1019,11 +1161,14 @@ export default function ContentDetailPage() {
               </div>
 
               {voiceoverUrl && (
-                <audio
-                  controls
-                  src={voiceoverUrl}
-                  style={{ width: '100%', marginTop: '12px' }}
-                />
+                <div style={{ marginTop: '14px' }}>
+                  <div style={{ fontSize: '10px', color: '#4a6a4a', letterSpacing: '2px', marginBottom: '6px' }}>AUDIO PREVIEW</div>
+                  <audio
+                    controls
+                    src={voiceoverUrl}
+                    style={{ width: '100%', borderRadius: '6px' }}
+                  />
+                </div>
               )}
             </div>
           )}

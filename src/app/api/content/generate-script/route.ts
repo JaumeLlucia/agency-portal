@@ -96,17 +96,19 @@ export async function POST(req: NextRequest) {
     .map((s: any) => String(s.spoken_line).trim())
     .join(' ')
 
-  // Persist caption, hashtags, and video metadata to content item
+  const coverImagePrompt = typeof parsed.cover_image_prompt === 'string'
+    ? parsed.cover_image_prompt.trim().slice(0, 1000)
+    : null
+
+  // Persist caption, hashtags, cover image, and video metadata to content item
   await supabase
     .from('content_items')
     .update({
-      caption:    parsed.caption?.trim().slice(0, 2200) || null,
-      hashtags:   Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
-      metadata:   JSON.stringify({
-        voiceover,
-        shots,
-      }),
-      updated_at: new Date().toISOString(),
+      caption:      parsed.caption?.trim().slice(0, 2200) || null,
+      hashtags:     Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
+      image_prompt: coverImagePrompt,
+      metadata:     JSON.stringify({ voiceover, shots }),
+      updated_at:   new Date().toISOString(),
     })
     .eq('id', item_id)
 
@@ -124,8 +126,9 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     voiceover,
     shots,
-    caption:   parsed.caption,
-    hashtags:  parsed.hashtags,
-    cost_eur:  cost,
+    caption:            parsed.caption,
+    hashtags:           parsed.hashtags,
+    cover_image_prompt: coverImagePrompt,
+    cost_eur:           cost,
   })
 }
