@@ -970,11 +970,21 @@ export default function CalendarShell({
           </div>
         )}
 
-        {/* ── Empty state ───────────────────────────────────────────────────── */}
-        {items.length === 0 && !generatingCalendar && (
+        {/* ── Generate form — shown whenever no active calendar record exists ─ */}
+        {/* Published items survive a reset and are shown above; this form       */}
+        {/* appears so the operator can fill in the remaining slots.             */}
+        {!calendar && !generatingCalendar && (
           <div style={{ marginTop: '32px', background: '#141414', border: '1px solid #1e1e1e', borderRadius: '12px', padding: '32px' }}>
-            <div style={{ fontSize: '14px', color: '#555', marginBottom: '6px' }}>No calendar generated yet for {monthName}</div>
-            <div style={{ fontSize: '12px', color: '#333', marginBottom: '24px' }}>Generate a full content plan with Claude — items arrive as drafts for you to review and approve.</div>
+            <div style={{ fontSize: '14px', color: '#555', marginBottom: '6px' }}>
+              {generatedItems.length > 0
+                ? `${generatedItems.length} published piece${generatedItems.length > 1 ? 's' : ''} kept — generate the remaining ${monthName} slots`
+                : `No calendar generated yet for ${monthName}`}
+            </div>
+            <div style={{ fontSize: '12px', color: '#333', marginBottom: '24px' }}>
+              {generatedItems.length > 0
+                ? 'Published items will be kept and factored in — Claude will fill the remaining slots without duplicating topics.'
+                : 'Generate a full content plan with Claude — items arrive as drafts for you to review and approve.'}
+            </div>
             <div style={{ marginBottom: '16px' }}>
               <div style={{ fontSize: '11px', letterSpacing: '1.5px', color: '#3a3a3a', marginBottom: '8px' }}>MONTHLY BRIEF (optional)</div>
               <textarea
@@ -1002,7 +1012,7 @@ export default function CalendarShell({
                 fontWeight: '500', cursor: 'pointer',
               }}
             >
-              ✦ Generate {monthName} calendar
+              ✦ {generatedItems.length > 0 ? `Fill remaining ${monthName} slots` : `Generate ${monthName} calendar`}
             </button>
           </div>
         )}
