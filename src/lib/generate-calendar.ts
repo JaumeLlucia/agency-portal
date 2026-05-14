@@ -126,24 +126,23 @@ export async function generateCalendarForClient(params: {
     '- Distribute pillars evenly — no pillar should exceed 40% of pieces',
     `- Vary formats across the allowed types (${typesList}) — do not repeat the same format more than 3 consecutive days`,
     '- Each piece must feel like part of a series that communicates a unified brand story, not standalone noise',
-    '- Write the direction as a creative brief (tone, visual angle, what to convey) in 60-100 words',
+    '- Write the direction as a creative brief (tone, visual angle, what to convey) in 40-60 words — be concise',
+    '- rationale: 1 sentence max explaining why this piece fits the month arc',
     '- If a campaign direction was provided, weave it throughout without making every piece explicitly about it',
     `- Spread scheduled_at dates evenly across the remaining days of ${month}`,
     '',
-    `Return JSON: { themes: [array of 2-4 overarching monthly themes], items: [{ platform: ${platformsUnion}, content_type: ${typesUnion}, pillar: string, title: string (5-10 word topic title), direction: string (60-100 word creative brief), scheduled_at: ISO datetime in ${month}, rationale: string (1-2 sentences why this piece and how it fits the month arc) }] }`,
+    `Return JSON: { themes: ["theme1","theme2"], items: [{ platform: ${platformsUnion}, content_type: ${typesUnion}, pillar: string, title: string, direction: string, scheduled_at: "ISO datetime", rationale: string }] }`,
   ].filter(Boolean).join('\n')
 
   let calendarData: any
   try {
     const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
-    // Haiku is used here intentionally: calendar planning is a structural task
-    // (what post, when, what pillar) — not final creative copy. Haiku generates
-    // 200+ tokens/sec so the full response arrives in <10s, well within Vercel's
-    // 60s limit. Creative quality comes from caption generation (Sonnet/Opus).
+    // max_tokens raised to 8192 (Haiku's ceiling) — a 20-item calendar with
+    // 40-60 word directions easily exceeds 4096 tokens and gets truncated.
     const msg = await anthropic.messages.create({
       model: 'claude-haiku-4-5-20251001',
-      max_tokens: 4096,
-      system: 'You are a senior content strategist. Generate a monthly content calendar as valid JSON. Output ONLY the JSON object — no prose, no markdown code fences, no explanatory text before or after.',
+      max_tokens: 8192,
+      system: 'You are a senior content strategist. Generate a monthly content calendar as valid JSON. Output ONLY the raw JSON object — no prose, no markdown, no code fences, no text before or after the opening { brace.',
       messages: [{ role: 'user', content: userPrompt }],
     })
     const textBlock = msg.content.find((c) => c.type === 'text') as { type: 'text'; text: string } | undefined
