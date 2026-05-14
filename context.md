@@ -357,6 +357,9 @@ ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS image_model text;
 ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS image_mode text;      -- text-to-image | reference-composite | reference-edit
 ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS routing_reason text;  -- debug: why this model was chosen
 
+-- ⭐ Session 13 (2026-05-14) — voiceover_url column (STILL NEEDS TO BE RUN)
+ALTER TABLE content_items ADD COLUMN IF NOT EXISTS voiceover_url text;
+
 -- ⭐ Session 10 (2026-05-07) — Brief-triggered pipeline, smart image picker, brief revisions
 ALTER TABLE content_items ADD COLUMN IF NOT EXISTS brief_revision_count integer DEFAULT 0;
 ALTER TABLE content_items ADD COLUMN IF NOT EXISTS brief_revision_history jsonb DEFAULT '[]'::jsonb;
@@ -661,7 +664,12 @@ Instagram and LinkedIn publishing are built but blocked on OAuth tokens.
 | Calendar UI (client portal) | ✅ Upgraded | Approve/revise/discard at brief stage, revision history badge |
 | Content detail UI (operator) | ⭐ REBUILT (Session 10) | State-aware buttons: approve & schedule / send to client / revise content / discard |
 | Client portal content tab | ⭐ UPDATED (Session 10) | Three states: awaiting approval, approved, published; discard button added |
-| Generate reel script | 🔲 Not tested | |
+| Generate reel script | ⭐ REBUILT (Session 13) | spoken_line schema; voiceover derived from shot lines; cover_image_prompt; regenerate() in review page uses generate-script |
+| Reel voiceover quality | ⭐ REBUILT (Session 13) | eleven_multilingual_v2, tone param (energetic/warm/neutral), voice settings tuned for marketing |
+| Reel pipeline human-in-loop | ⭐ NEW (Session 13) | WF-07 + WF-GEN stop at script_review; operator reviews script+audio before Kling clips |
+| Calendar grid colors | ✅ FIXED (Session 13) | effectiveStatus drives colors; persists after navigation; status legend added |
+| Calendar generate button | ✅ FIXED (Session 13) | Shows when !calendar (not items.length===0); published items shown + factored into new quota |
+| Calendar generation quota | ⭐ UPDATED (Session 13) | Queries existing published items; reduces quota; passes published list to Claude as context |
 | Publish to Instagram | 🔲 Blocked | Needs OAuth tokens |
 | Publish to LinkedIn | 🔲 Blocked | Needs OAuth tokens |
 | n8n: publishing queue (WF-12) | 🔲 Not tested | Blocked on OAuth |
@@ -694,6 +702,11 @@ Instagram and LinkedIn publishing are built but blocked on OAuth tokens.
 | Supabase RLS policy error on content-videos storage bucket | Fixed storage bucket policies |
 | Generated images generic / not brand-specific | Rebuilt brand-prompt.ts with photographer's brief system + negative prompts |
 | Carousel images 5 unrelated scenes | Added visual_series_anchor — all slides inherit shared visual world |
+| Reel voiceover reads stage directions | REBUILT schema: spoken_line per shot (not voiceover string); route derives TTS text from spoken_lines only |
+| Calendar grid loses green after navigation | effectiveStatus = DB status + local override; colors now DB-driven, survive page refresh |
+| Calendar generate button hidden when published items exist | Condition changed from items.length===0 to !calendar |
+| Calendar JSON truncation (4096 tokens) | max_tokens raised to 8192; direction trimmed to 40-60 words |
+| Reel regenerate() used /api/content/generate (wrong endpoint) | regenerate() branches on isReel → calls generate-script for reels |
 
 ---
 
@@ -747,21 +760,18 @@ The correct field is `brand_voice` (text[]), not `voice_adjectives`. Use `brand-
 
 ---
 
-## 16. PRIORITY BACKLOG (Session 10 completion, then next phases)
+## 16. PRIORITY BACKLOG (as of Session 13)
 
-### Immediate (Session 10 deployment)
-1. **Run SQL migration** from section 5 — Session 10 block (brief_revision_*, approved_by, brand_image_assets table, reference_image_ids)
-2. **Set env vars in Vercel:** WEBHOOK_SECRET, N8N_RUN_GENERATION_WEBHOOK
-3. **Deploy to Vercel** — git push triggers automatic deploy
-4. **Import WF-GEN** into n8n and wire up workflow IDs in the JSON
-5. **Disable WF-03** — toggle "Active" OFF in n8n UI
-6. **Test end-to-end** with Grosso Napoletano per workflow_plan.md checklist
+### Immediate — must do before next test
+1. **Run SQL** — `ALTER TABLE content_items ADD COLUMN IF NOT EXISTS voiceover_url text;`
+2. **Re-import WF-GEN and WF-07** into n8n — both JSON files updated in repo (reel branch now generates script+voiceover and stops at script_review)
+3. **Add tone selector UI** to review page voiceover section — `selectedTone` state exists but dropdown not yet rendered; also pass `tone` in `generateVoiceover()` call
 
 ### Next
-7. **Activate WF-13** (weekly brand learning) — import and enable
-8. **Instagram OAuth** — setup demo account, test WF-12 publish
-9. **Test reel script generation**
-10. **Test brand website enrichment**
+4. **Wire `tone` and `voice` dropdowns** in the voiceover section of the review page — state exists, API accepts it, just needs the UI
+5. **Activate WF-13** (weekly brand learning) — import and enable
+6. **Instagram OAuth** — setup demo account, test WF-12 publish
+7. **Test reel end-to-end**: brief approve → WF-GEN → generate-script → generate-voiceover → status=script_review → operator approves → generate clips → assemble
 
 ### Later
 11. Complete video pipeline async rewrite (Kling via fal.queue) + deploy Remotion

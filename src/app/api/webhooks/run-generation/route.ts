@@ -196,8 +196,51 @@ async function runDirect(item: any, appUrl: string, secret: string): Promise<str
     return msg
   }
 
-  // Step 1: Generate caption (+ script for reels). Sets status='in_review'.
-  // Pass auto_image=false — we call generate-image explicitly in step 2.
+  // ── Reel / Video: generate-script produces shots[].spoken_line (clean voiceover source).
+  // The generic /generate endpoint returns script.body which is a production script full of
+  // camera directions and timestamps — never use it for reels.
+  if (item.content_type === 'reel' || item.content_type === 'video') {
+    console.log(`[runDirect] reel detected — calling generate-script for item ${item.id}`)
+    let scriptData: any = {}
+    try {
+      const scriptRes = await fetch(`${appUrl}/api/content/generate-script`, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          client_id: item.client_id,
+          item_id: item.id,
+          platform: item.platform,
+          pillar: item.pillar,
+          direction: item.direction,
+          triggered_by: 'webhook',
+        }),
+      })
+      if (!scriptRes.ok) {
+        const d: any = await scriptRes.json().catch(() => ({}))
+        const msg = `Script generation failed (${scriptRes.status}): ${d?.error || 'unknown'}`
+        await markFailed(msg)
+        return msg
+      }
+      scriptData = await scriptRes.json().catch(() => ({}))
+      console.log(`[runDirect] script generated for ${item.id}, shots=${scriptData.shots?.length || 0}`)
+    } catch (err: any) {
+      const msg = `Script generation error: ${err.message}`
+      await markFailed(msg)
+      return msg
+    }
+
+    // Set status to script_review — operator reviews spoken lines and clicks
+    // "Generate voiceover" from the dashboard before Kling clips are queued.
+    await db.from('content_items').update({
+      status: 'script_review',
+      updated_at: new Date().toISOString(),
+    }).eq('id', item.id)
+
+    return null
+  }
+
+  // ── Post / Story: generate caption + image via the generic endpoint ────────
+  // Step 1: Generate caption. Pass auto_image=false — we call generate-image in step 2.
   let imagePrompt = ''
   let referenceImageIds: string[] = []
   try {
