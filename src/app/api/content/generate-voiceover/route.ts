@@ -155,9 +155,19 @@ export async function POST(req: NextRequest) {
   // forced a resample later in the pipeline and thinned the audio.
   const OUTPUT_FORMAT = 'mp3_44100_192'
 
-  async function renderWith(model: string): Promise<Buffer> {
+  // v2 reads audio tags / **emphasis** literally, so when we fall back from v3
+  // we have to strip the v3-only markup first.
+  function stripV3Markup(text: string): string {
+    return text
+      .replace(/\[(excited|whispers?|whispered|pause|laughs?|laughing|sighs?|gasps?|shouts?|cheers?|happy|sad|angry|crying|nervous|warm|soft|breathy|emphatic|playful|confident|surprised|disappointed|sarcastic)\]/gi, '')
+      .replace(/\*\*([^*\n]+)\*\*/g, '$1')
+      .replace(/[ \t]+/g, ' ')
+      .trim()
+  }
+
+  async function renderWith(model: string, text: string): Promise<Buffer> {
     const audioStream = await elevenlabs.textToSpeech.convert(voice_id, {
-      text: voiceover,
+      text,
       model_id: model,
       voice_settings: settings,
       output_format: OUTPUT_FORMAT,
@@ -167,21 +177,47 @@ export async function POST(req: NextRequest) {
     return Buffer.concat(chunks)
   }
 
+  // Pull whatever diagnostic info the ElevenLabs SDK attached to the error so
+  // 403 / 401 / 429 each show a useful message instead of "Body: {}".
+  function describeElevenError(e: any): { status: number | null; detail: string } {
+    const status = e?.statusCode ?? e?.status ?? null
+    const bodyDetail =
+      (typeof e?.body === 'string' && e.body) ||
+      (e?.body && typeof e.body === 'object' && JSON.stringify(e.body)) ||
+      e?.message ||
+      'unknown error'
+    return { status, detail: String(bodyDetail).slice(0, 500) }
+  }
+
   let audioBuffer: Buffer
   let modelUsed = ELEVENLABS_MODEL
   try {
-    audioBuffer = await renderWith(ELEVENLABS_MODEL)
+    audioBuffer = await renderWith(ELEVENLABS_MODEL, voiceover)
   } catch (errV3: any) {
-    // v3 can occasionally 4xx on edge cases (very short text, exotic chars).
-    // Fall back to multilingual_v2 so the operator never sees a hard failure.
+    const v3Info = describeElevenError(errV3)
+    console.error('[generate-voiceover] eleven_v3 failed', { voice_id, ...v3Info })
+
+    // Fall back to multilingual_v2 with the v3 markup stripped. v2 cannot act
+    // on audio tags so leaving them in produces literally-spoken "[excited]".
     try {
-      audioBuffer = await renderWith(ELEVENLABS_FALLBACK_MODEL)
+      const cleanForV2 = stripV3Markup(voiceover)
+      audioBuffer = await renderWith(ELEVENLABS_FALLBACK_MODEL, cleanForV2)
       modelUsed = ELEVENLABS_FALLBACK_MODEL
     } catch (errV2: any) {
-      return NextResponse.json(
-        { error: `Voiceover generation failed: ${errV3?.message || errV2?.message}` },
-        { status: 500 }
-      )
+      const v2Info = describeElevenError(errV2)
+      console.error('[generate-voiceover] eleven_multilingual_v2 fallback failed', { voice_id, ...v2Info })
+
+      // Both attempts failed — surface a diagnostic that points at the most
+      // common 403 causes so the operator knows where to look in ElevenLabs.
+      const hint = (v3Info.status === 403 || v2Info.status === 403)
+        ? ` (403 typically means: API key invalid, voice "${voice_id}" not in your VoiceLab, eleven_v3 access not granted on this plan, or character quota exhausted)`
+        : ''
+      return NextResponse.json({
+        error: `Voiceover generation failed: v3=${v3Info.status} ${v3Info.detail} | v2=${v2Info.status} ${v2Info.detail}${hint}`,
+        v3_status: v3Info.status,
+        v2_status: v2Info.status,
+        voice_id_attempted: voice_id,
+      }, { status: 500 })
     }
   }
 
