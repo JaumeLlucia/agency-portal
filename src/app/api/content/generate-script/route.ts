@@ -70,7 +70,11 @@ export async function POST(req: NextRequest) {
   try {
     response = await client.messages.create({
       model: 'claude-sonnet-4-6',
-      max_tokens: 2000,
+      // 4000 is comfortably above the worst-case for a 30s reel under the new
+      // schema (shots[] with audio tags + voice_performance + voiceover_notes +
+      // cover_image_prompt + caption + hashtags). The old 2000 limit truncated
+      // mid-JSON and produced "Failed to parse script from AI".
+      max_tokens: 4000,
       system: systemPrompt,
       messages: [{ role: 'user', content: userPrompt }],
     })
@@ -78,13 +82,26 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: `AI call failed: ${err.message}` }, { status: 500 })
   }
 
-  const rawText = response.content[0].type === 'text' ? response.content[0].text : ''
+  const rawText  = response.content[0].type === 'text' ? response.content[0].text : ''
+  const stopReason = response.stop_reason as string | undefined
 
   let parsed: any
   try {
     parsed = extractJSON(rawText)
-  } catch {
-    return NextResponse.json({ error: 'Failed to parse script from AI' }, { status: 500 })
+  } catch (parseErr: any) {
+    // Surface the actual stop reason and a preview of the raw text so the
+    // operator (or n8n logs) can distinguish "model went off-script" from
+    // "response was truncated". Without this, every failure looks identical.
+    console.error('[generate-script] JSON parse failed', {
+      stop_reason: stopReason,
+      raw_preview: rawText.slice(0, 800),
+      raw_tail:    rawText.slice(-400),
+    })
+    return NextResponse.json({
+      error: 'Failed to parse script from AI',
+      stop_reason: stopReason,
+      raw_preview: rawText.slice(0, 400),
+    }, { status: 500 })
   }
 
   // Build voiceover from spoken_line fields — this is the ONLY source of truth
