@@ -1,5 +1,5 @@
 {
-  "_documentation": "WF-GEN v5 — Reel branch now calls generate-script + generate-voiceover (full pipeline), then sets status=script_review. Operator reviews script+voiceover in dashboard before Kling clips are generated. Mark Failed is wired to error outputs ONLY (not main). Credentials (httpHeaderAuth) must be added manually in n8n after import.",
+  "_documentation": "WF-GEN v6 — Reel branch calls generate-script then immediately sets status=script_review. Voiceover (ElevenLabs) and clip generation (Kling) are both triggered manually from the review page after the operator reviews and edits scenes. Mark Failed is wired to error outputs ONLY (not main). Credentials (httpHeaderAuth) must be added manually in n8n after import.",
   "name": "WF-GEN — Brief Approval Generation Runner",
   "nodes": [
     {
@@ -144,28 +144,6 @@
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "https://agency-portal-chi.vercel.app/api/content/generate-voiceover",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            { "name": "x-webhook-secret", "value": "USE_HEADER_AUTH_CREDENTIAL" },
-            { "name": "content-type", "value": "application/json" }
-          ]
-        },
-        "sendBody": true,
-        "contentType": "raw",
-        "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, voiceover: $json.voiceover }) }}",
-        "options": { "timeout": 200000 }
-      },
-      "id": "wfgen-generate-reel-voiceover",
-      "name": "Generate Reel Voiceover",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [1584, 1632]
-    },
-    {
-      "parameters": {
         "method": "PATCH",
         "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $('Webhook Trigger').item.json.body.item_id }}",
         "sendHeaders": true,
@@ -196,7 +174,7 @@
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify({ status: 'script_review', voiceover_url: $json.voiceover_url }) }}",
+        "body": "={{ JSON.stringify({ status: 'script_review' }) }}",
         "options": {}
       },
       "id": "wfgen-mark-script-review",
@@ -250,10 +228,6 @@
       "error": [[{ "node": "Mark Failed", "type": "main", "index": 0 }]]
     },
     "Generate Reel Script": {
-      "main": [[{ "node": "Generate Reel Voiceover", "type": "main", "index": 0 }]],
-      "error": [[{ "node": "Mark Failed", "type": "main", "index": 0 }]]
-    },
-    "Generate Reel Voiceover": {
       "main": [[{ "node": "Mark as Script Review", "type": "main", "index": 0 }]],
       "error": [[{ "node": "Mark Failed", "type": "main", "index": 0 }]]
     }

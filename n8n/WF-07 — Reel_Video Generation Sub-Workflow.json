@@ -1,6 +1,6 @@
 {
   "_authenticationNote": "Environment variables do not work on this n8n instance. All API calls use manual header authentication via x-webhook-secret. Placeholder values like 'USE_HEADER_AUTH_CREDENTIAL' are reminders to manually configure the actual header in n8n's HTTP Request nodes. When importing, ensure each HTTP call to our API has the x-webhook-secret header configured with the appropriate credential.",
-  "_changeNote": "Revised to pause at script_review after voiceover. Kling clip generation is triggered manually by the operator from the review page after reviewing script + voiceover.",
+  "_changeNote": "Stops at script_review immediately after script generation. Voiceover (ElevenLabs) and clip generation (Kling) are both triggered manually by the operator from the review page after reviewing and editing scenes.",
   "name": "WF-07 — Reel/Video Generation Sub-Workflow",
   "nodes": [
     {
@@ -45,28 +45,6 @@
     },
     {
       "parameters": {
-        "method": "POST",
-        "url": "=https://agency-portal-chi.vercel.app/api/content/generate-voiceover",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            { "name": "x-webhook-secret", "value": "USE_HEADER_AUTH_CREDENTIAL" },
-            { "name": "content-type", "value": "application/json" }
-          ]
-        },
-        "sendBody": true,
-        "contentType": "raw",
-        "body": "={{ JSON.stringify({ client_id: $('Sub-workflow Input').item.json.client_id, item_id: $('Sub-workflow Input').item.json.item_id, voiceover: $json.voiceover }) }}",
-        "options": { "timeout": 200000 }
-      },
-      "id": "dd838c5c-6b00-4430-8cd0-4e9de73c983f",
-      "name": "Generate Voiceover",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [1584, 288]
-    },
-    {
-      "parameters": {
         "method": "PATCH",
         "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $('Sub-workflow Input').item.json.item_id }}",
         "sendHeaders": true,
@@ -78,7 +56,7 @@
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify({ status: 'script_review', voiceover_url: $json.voiceover_url }) }}",
+        "body": "={{ JSON.stringify({ status: 'script_review' }) }}",
         "options": {}
       },
       "id": "5b4b688e-9711-49ab-8842-5b27a3a800d8",
@@ -138,9 +116,6 @@
       "main": [[{ "node": "Generate Script", "type": "main", "index": 0 }]]
     },
     "Generate Script": {
-      "main": [[{ "node": "Generate Voiceover", "type": "main", "index": 0 }]]
-    },
-    "Generate Voiceover": {
       "main": [[{ "node": "Mark as Script Review", "type": "main", "index": 0 }]]
     },
     "Mark as Script Review": {

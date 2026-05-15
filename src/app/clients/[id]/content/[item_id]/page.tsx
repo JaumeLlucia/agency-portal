@@ -86,6 +86,10 @@ export default function ContentDetailPage() {
   const [uploadingAudio, setUploadingAudio] = useState(false)
   const audioInputRef = useRef<HTMLInputElement>(null)
 
+  // Editable shot list — operator can edit spoken_line/visual_prompt/text_overlay before voiceover
+  const [editableShots, setEditableShots] = useState<any[]>([])
+  const [savingShots,   setSavingShots]   = useState(false)
+
   // Video clip pipeline state — for reels/videos that already have a script
   const [clipQueue,       setClipQueue]       = useState<any[]>([])
   const [clips,           setClips]           = useState<any[]>([])
@@ -182,6 +186,9 @@ export default function ContentDetailPage() {
               .join(' ')
           : ''
         setVoiceoverText(derivedFromShots || meta.voiceover || '')
+
+        // Seed editable shots from DB
+        if (Array.isArray(meta.shots)) setEditableShots(meta.shots)
 
         // Hydrate clip pipeline state from assembly_manifest if this item
         // has already had clips submitted or completed.
@@ -428,6 +435,7 @@ export default function ContentDetailPage() {
         .join(' ')
       setVoiceoverText(freshVoiceover || data.voiceover || '')
       setVoiceoverUrl(null) // old audio is stale
+      if (Array.isArray(data.shots)) setEditableShots(data.shots)
       setItem((prev: any) => ({
         ...prev,
         status: 'script_review',
@@ -568,6 +576,38 @@ export default function ContentDetailPage() {
     } finally {
       setGeneratingVoiceover(false)
     }
+  }
+
+  async function saveShots() {
+    setSavingShots(true)
+    setError('')
+    // Re-derive voiceover text from the (now-edited) spoken lines so the
+    // voiceover textarea always reflects what will be sent to ElevenLabs.
+    const freshVoiceover = editableShots
+      .filter((s: any) => s.spoken_line && String(s.spoken_line).trim())
+      .map((s: any) => String(s.spoken_line).trim())
+      .join(' ')
+    const newMeta = {
+      ...(typeof item.metadata === 'string'
+        ? (() => { try { return JSON.parse(item.metadata) } catch { return {} } })()
+        : (item.metadata || {})),
+      shots: editableShots,
+      voiceover: freshVoiceover,
+    }
+    const res = await fetch(`/api/content/items/${itemId}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ metadata: newMeta }),
+    })
+    if (res.ok) {
+      setVoiceoverText(freshVoiceover)
+      setItem((prev: any) => ({ ...prev, metadata: newMeta }))
+      setSuccess('Scenes saved ✓')
+      setTimeout(() => setSuccess(''), 2500)
+    } else {
+      setError('Save failed')
+    }
+    setSavingShots(false)
   }
 
   async function handleAudioUpload(file: File) {
@@ -1048,15 +1088,78 @@ export default function ContentDetailPage() {
           {/* Script review banner */}
           {item.status === 'script_review' && (
             <div style={{ marginBottom: '20px', padding: '14px 16px', background: '#1a1410', border: '1px solid #C4956A44', borderRadius: '8px' }}>
-              <div style={{ fontWeight: '500', fontSize: '13px', color: '#C4956A', marginBottom: '4px' }}>Script ready — review then generate voiceover</div>
+              <div style={{ fontWeight: '500', fontSize: '13px', color: '#C4956A', marginBottom: '4px' }}>Script ready — edit scenes, then generate voiceover</div>
               <p style={{ margin: 0, fontSize: '12px', color: '#666', lineHeight: 1.6 }}>
-                Check the spoken lines below. Edit if needed, pick a voice + tone, then click Generate voiceover. After approving the audio, use Generate clips to start Kling.
+                Step 1: Review and edit scene spoken lines and visuals below. Step 2: Pick a voice + tone and click Generate voiceover. Step 3: After approving the audio, click Generate clips to start Kling.
+              </p>
+            </div>
+          )}
+
+          {/* Editable shot scenes — shown for all reels that have a shot list */}
+          {isReel && editableShots.length > 0 && !isPublished && (
+            <div style={{ marginBottom: '24px' }}>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span>Scenes</span>
+                <button
+                  onClick={saveShots}
+                  disabled={savingShots}
+                  style={{ fontSize: '11px', color: '#8DB4A0', background: '#0a1a14', border: '1px solid #3a5a3a', borderRadius: '6px', padding: '4px 12px', cursor: 'pointer' }}
+                >
+                  {savingShots ? 'Saving...' : '↓ Save scene changes'}
+                </button>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '10px' }}>
+                {editableShots.map((shot: any, idx: number) => (
+                  <div key={idx} style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '10px', padding: '14px' }}>
+                    <div style={{ fontSize: '10px', color: '#444', letterSpacing: '1px', marginBottom: '10px' }}>
+                      SHOT {shot.order || idx + 1} · {shot.duration_seconds}s
+                    </div>
+
+                    {/* Spoken line */}
+                    <div style={{ marginBottom: '8px' }}>
+                      <div style={{ fontSize: '10px', color: '#4a6a4a', letterSpacing: '1px', marginBottom: '4px' }}>🎙 SPOKEN LINE (sent to ElevenLabs)</div>
+                      <textarea
+                        value={shot.spoken_line || ''}
+                        onChange={e => setEditableShots(prev => prev.map((s, i) => i === idx ? { ...s, spoken_line: e.target.value } : s))}
+                        rows={2}
+                        style={{ ...input, fontSize: '13px', lineHeight: '1.6', color: '#8DB4A0', resize: 'vertical' as const }}
+                        placeholder="Words spoken aloud — leave blank for silent shot"
+                      />
+                    </div>
+
+                    {/* Visual prompt */}
+                    <div style={{ marginBottom: '8px' }}>
+                      <div style={{ fontSize: '10px', color: '#4a4a6a', letterSpacing: '1px', marginBottom: '4px' }}>🎬 VISUAL PROMPT (sent to Kling)</div>
+                      <textarea
+                        value={shot.visual_prompt || ''}
+                        onChange={e => setEditableShots(prev => prev.map((s, i) => i === idx ? { ...s, visual_prompt: e.target.value } : s))}
+                        rows={2}
+                        style={{ ...input, fontSize: '12px', lineHeight: '1.5', color: '#8AA8D4', resize: 'vertical' as const }}
+                        placeholder="Camera direction and visual description"
+                      />
+                    </div>
+
+                    {/* Text overlay */}
+                    <div>
+                      <div style={{ fontSize: '10px', color: '#555', letterSpacing: '1px', marginBottom: '4px' }}>TEXT OVERLAY (on-screen text)</div>
+                      <input
+                        value={shot.text_overlay || ''}
+                        onChange={e => setEditableShots(prev => prev.map((s, i) => i === idx ? { ...s, text_overlay: e.target.value } : s))}
+                        style={{ ...input, fontSize: '12px' }}
+                        placeholder="Optional on-screen text"
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p style={{ fontSize: '11px', color: '#444', marginTop: '8px', marginBottom: 0 }}>
+                Edit scenes freely. Hit Save before generating voiceover — the spoken lines above become the ElevenLabs script.
               </p>
             </div>
           )}
 
           {/* Voiceover section */}
-          {isReel && (script || voiceoverUrl || voiceoverText) && (
+          {isReel && (script || voiceoverUrl || voiceoverText || editableShots.length > 0) && (
             <div style={{ marginBottom: '24px' }}>
               <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span>Voiceover</span>
@@ -1268,19 +1371,28 @@ export default function ContentDetailPage() {
                   </div>
                 )}
 
+                {/* Voiceover gate — clips cannot start without an approved voiceover */}
+                {!voiceoverUrl && !hasClips && (
+                  <div style={{ padding: '12px 14px', background: '#1a1410', border: '1px solid #C4956A33', borderRadius: '8px', marginBottom: '12px', fontSize: '12px', color: '#8a6a44' }}>
+                    Generate and approve the voiceover above before starting Kling — both are billed separately and clips cannot be assembled without audio.
+                  </div>
+                )}
+
                 {/* Actions */}
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' as const }}>
                   <button
                     onClick={generateClipsForItem}
-                    disabled={busy || isPublished}
+                    disabled={busy || isPublished || (!voiceoverUrl && !hasClips)}
+                    title={!voiceoverUrl && !hasClips ? 'Approve voiceover first' : undefined}
                     style={{
                       padding: '8px 16px',
-                      background: busy ? '#1a1a1a' : (hasClips ? 'transparent' : '#1a2a1a'),
-                      border: hasClips ? '1px solid #2a2a2a' : '1px solid #3a5a3a',
+                      background: (!voiceoverUrl && !hasClips) ? '#111' : busy ? '#1a1a1a' : (hasClips ? 'transparent' : '#1a2a1a'),
+                      border: hasClips ? '1px solid #2a2a2a' : (!voiceoverUrl && !hasClips) ? '1px solid #2a2a2a' : '1px solid #3a5a3a',
                       borderRadius: '8px',
-                      color: busy ? '#444' : (hasClips ? '#666' : '#8DB4A0'),
+                      color: (!voiceoverUrl && !hasClips) ? '#333' : busy ? '#444' : (hasClips ? '#666' : '#8DB4A0'),
                       fontSize: '13px',
-                      cursor: busy ? 'not-allowed' : 'pointer',
+                      cursor: (busy || (!voiceoverUrl && !hasClips)) ? 'not-allowed' : 'pointer',
+                      opacity: (!voiceoverUrl && !hasClips) ? 0.5 : 1,
                     }}
                   >
                     {pollingClips
