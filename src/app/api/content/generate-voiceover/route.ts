@@ -25,75 +25,78 @@ async function getSupabase() {
   )
 }
 
-// eleven_multilingual_v2 is the highest quality ElevenLabs model for non-English.
-// It handles Spanish, Catalan, French, Italian with natural prosody and emotion.
-// eleven_turbo_v2_5 is faster but less expressive — wrong tradeoff for agency work.
-const ELEVENLABS_MODEL = 'eleven_multilingual_v2'
+// eleven_v3 is ElevenLabs' expressive model: it RENDERS inline performance tags
+// like [excited], [whispers], [pause], [laughs] as real acted moments instead of
+// reading them literally. It also honors **emphasis** asterisks. This is what
+// makes the voiceover sound like a marketing voice actor rather than a TTS robot.
+// We keep eleven_multilingual_v2 as a fallback constant in case v3 errors out.
+const ELEVENLABS_MODEL          = 'eleven_v3'
+const ELEVENLABS_FALLBACK_MODEL = 'eleven_multilingual_v2'
 
-// George — neutral, confident, works across languages (multilingual v2 model)
+// George — neutral, confident, works across languages. Used when neither the
+// request nor the brand profile specifies a preferred voice.
 const DEFAULT_VOICE_ID = 'JBFqnCBsd6RMkjVDRZzb'
 
-// Marketing/branding voiceover settings by language.
-// Lower stability → more variation and emotional expressiveness.
-// Higher style → personality and energy (key for short-form brand content).
-// speaker_boost → presence and clarity in the mix.
-function getVoiceSettings(language: string, tone: 'energetic' | 'warm' | 'neutral' = 'energetic') {
-  const isRomance = ['ca', 'es', 'fr', 'it', 'pt', 'gl'].includes(language)
+type Tone = 'energetic' | 'warm' | 'intimate' | 'authoritative' | 'neutral'
 
-  if (tone === 'energetic') {
-    // High-energy brand content: food, lifestyle, events
-    return {
-      stability:        isRomance ? 0.22 : 0.30,
-      similarity_boost: 0.80,
-      style:            isRomance ? 0.45 : 0.35,
-      use_speaker_boost: true,
-    }
-  }
-  if (tone === 'warm') {
-    // Warm/storytelling brand content: hospitality, wellness, personal
-    return {
-      stability:        isRomance ? 0.38 : 0.45,
-      similarity_boost: 0.82,
-      style:            isRomance ? 0.30 : 0.20,
-      use_speaker_boost: true,
-    }
-  }
-  // Neutral fallback
-  return {
-    stability:        0.45,
-    similarity_boost: 0.78,
-    style:            0.15,
-    use_speaker_boost: true,
+// Voice settings tuned for eleven_v3. v3 responds well to slightly higher
+// stability than v2 — the expressive range now comes from the inline audio
+// tags Claude embeds, not from cranking stability down.
+function getVoiceSettings(tone: Tone) {
+  switch (tone) {
+    case 'energetic':
+      // High-energy marketing: food, lifestyle, events. Big style number.
+      return { stability: 0.30, similarity_boost: 0.75, style: 0.55, use_speaker_boost: true }
+    case 'warm':
+      // Storytelling, hospitality, founder. Steady delivery with softness.
+      return { stability: 0.50, similarity_boost: 0.80, style: 0.30, use_speaker_boost: true }
+    case 'intimate':
+      // Close, almost whispered. Wellness, beauty, luxury, personal confession.
+      return { stability: 0.65, similarity_boost: 0.80, style: 0.20, use_speaker_boost: true }
+    case 'authoritative':
+    case 'neutral': // legacy alias
+      // Expert-led, B2B, professional services. Calm and steady.
+      return { stability: 0.55, similarity_boost: 0.75, style: 0.25, use_speaker_boost: true }
   }
 }
 
-// Strips stage directions, timestamps, and camera notes that Claude sometimes
-// bleeds into the voiceover field. Keeps only the words meant to be spoken.
+// Strips stage directions and camera notes that Claude sometimes bleeds into
+// the voiceover. CRITICAL: this function MUST preserve eleven_v3 performance
+// markup — bracketed word tags like [excited], [whispers], [pause] and **emphasis**
+// asterisks. Those are rendered as real performance by the TTS engine; stripping
+// them is what made the voiceover sound flat in the first place.
 //
-// The old script format (metadata.script.body) uses lines like:
-//   [0:03] Slow-mo: mano cogiendo un Teque®...
-//   [0:09] Texto en pantalla — tipografía bold...
-// Every line starting with [M:SS] is a stage direction — none of it should be read aloud.
+// What is safe to strip:
+//   • [0:03] / [0:03-0:07]                  — timestamps (digits only inside brackets)
+//   • Lines starting with em-dash           — pure shot direction
+//   • Texto overlay: "..." / Sin texto.     — overlay/silence annotations
+//   • Spanish/English camera phrases        — Plano cenital, Slow-mo, Cut to, etc.
+//
+// What MUST stay:
+//   • [excited] [whispers] [pause] [laughs] — v3 audio tags
+//   • **palabra**                            — v3 emphasis
+//   • All other punctuation, including ellipses and em-dashes inside sentences
 function cleanVoiceoverForSpeech(raw: string): string {
   let text = raw
-    // Remove entire lines that start with a timestamp — always stage directions
-    .replace(/^\s*\[\d{1,2}:\d{2}\][^\n]*/gm, '')
-    // Remove single timestamps inline (e.g. "text [0:03] more text")
-    .replace(/\[\d{1,2}:\d{2}\]/g, '')
-    // Remove timestamp ranges like [0:03–0:07] or [0:03-0:07]
-    .replace(/\[\d{1,2}:\d{2}\s*[–\-]\s*\d{1,2}:\d{2}\]/g, '')
+    // Remove entire lines whose bracketed content is a TIMESTAMP only.
+    // ([0-9:.\-–\s] inside brackets = timestamp; letters = v3 audio tag, leave alone.)
+    .replace(/^\s*\[[\d:.\-–\s]+\][^\n]*$/gm, '')
+    // Remove inline timestamps anywhere in the line (digits/colons/dashes only inside)
+    .replace(/\[[\d:.\-–\s]+\]/g, '')
     // Paragraph-level: remove lines that are purely shot direction (start with "—")
-    .replace(/^\s*—\s*[^\n]*/gm, '')
+    .replace(/^\s*—\s+[^\n]*$/gm, '')
     // Extract spoken text from on-screen text annotations
     .replace(/Texto overlay:\s*['"]([^'"]*)['"]/gi, '$1')
     .replace(/Texto:\s*['"]([^'"]*)['"]/gi, '$1')
     // Remove "Sin texto. Solo el sonido." meta notes
     .replace(/Sin texto\.\s*/gi, '')
     .replace(/Solo el sonido\.\s*/gi, '')
-    // Remove inline visual direction phrases at start of sentences
-    .replace(/\b(Plano cenital|Plano rápido|Plano fijo|Plano grupo|Corte rápido|Corte seco|Corte\.|Close-up extremo|Close-up|Cámara lenta|Slow-mo|Montaje rápido|Quick cuts[^.]*|Beat sincronizado|Money shot|Luz cenital|Ritmo sube|Burbujeo|slow motion|fade-in|Fundido)[^.!?]*[.!?]?\s*/gi, '')
-    // Collapse resulting whitespace
-    .replace(/\n{2,}/g, '\n')
+    // Remove inline visual direction phrases at start of sentences (kept conservative)
+    .replace(/\b(Plano cenital|Plano rápido|Plano fijo|Plano grupo|Corte rápido|Corte seco|Close-up extremo|Close-up|Cámara lenta|Slow-mo|Montaje rápido|Quick cuts[^.]*|Beat sincronizado|Money shot|Luz cenital|Ritmo sube|Cut to|fade-in|Fundido)[^.!?\n]*[.!?]?\s*/gi, '')
+    // Collapse only excess blank lines (3+ → 2) — keep paragraph breaks intact,
+    // they become real beats between shots in v3.
+    .replace(/\n{3,}/g, '\n\n')
+    // Collapse only horizontal whitespace, never newlines
     .replace(/[ \t]+/g, ' ')
     .trim()
   return text
@@ -112,42 +115,76 @@ function detectLanguage(text: string): string {
   return 'en'
 }
 
+const ALLOWED_TONES: Tone[] = ['energetic', 'warm', 'intimate', 'authoritative', 'neutral']
+
 export async function POST(req: NextRequest) {
   const body = await req.json()
-  const client_id = String(body.client_id || '').trim().slice(0, 36)
-  const item_id = String(body.item_id || '').trim().slice(0, 36)
+  const client_id    = String(body.client_id || '').trim().slice(0, 36)
+  const item_id      = String(body.item_id || '').trim().slice(0, 36)
   const rawVoiceover = String(body.voiceover || '').trim().slice(0, 5000)
-  const voiceover = cleanVoiceoverForSpeech(rawVoiceover).slice(0, 5000)
-  const voice_id = String(body.voice_id || DEFAULT_VOICE_ID).trim().slice(0, 100)
-  const language = String(body.language || detectLanguage(voiceover)).trim().slice(0, 5)
-  // tone: 'energetic' for high-energy brand/food/lifestyle, 'warm' for hospitality/wellness, 'neutral' default
-  const tone = (['energetic', 'warm', 'neutral'].includes(body.tone) ? body.tone : 'energetic') as 'energetic' | 'warm' | 'neutral'
+  const voiceover    = cleanVoiceoverForSpeech(rawVoiceover).slice(0, 5000)
+  const requested_voice_id = String(body.voice_id || '').trim().slice(0, 100)
+  const language     = String(body.language || detectLanguage(voiceover)).trim().slice(0, 5)
+  const tone: Tone   = ALLOWED_TONES.includes(body.tone) ? body.tone : 'energetic'
 
   if (!client_id || !item_id || !voiceover) {
     return NextResponse.json({ error: 'client_id, item_id, and voiceover are required' }, { status: 400 })
   }
 
-  const elevenlabs = new ElevenLabsClient({ apiKey: process.env.ELEVENLABS_API_KEY! })
-  const settings = getVoiceSettings(language, tone)
+  const supabase = await getSupabase()
 
-  let audioBuffer: Buffer
-  try {
-    const audioStream = await elevenlabs.textToSpeech.convert(voice_id, {
-      text: voiceover,
-      model_id: ELEVENLABS_MODEL,
-      voice_settings: settings,
-    })
-
-    const chunks: Buffer[] = []
-    for await (const chunk of audioStream) {
-      chunks.push(Buffer.from(chunk))
-    }
-    audioBuffer = Buffer.concat(chunks)
-  } catch (err: any) {
-    return NextResponse.json({ error: `Voiceover generation failed: ${err.message}` }, { status: 500 })
+  // Brand-aware voice fallback: if the request didn't specify a voice, fall
+  // back to the brand's preferred voice. Only if neither is set do we use the
+  // hard-coded default. This keeps the same voice across all reels for a brand
+  // without the operator needing to re-select it every time.
+  let voice_id = requested_voice_id || DEFAULT_VOICE_ID
+  if (!requested_voice_id) {
+    const { data: brand } = await supabase
+      .from('brand_profiles')
+      .select('preferred_voice_id')
+      .eq('client_id', client_id)
+      .single()
+    if (brand?.preferred_voice_id) voice_id = String(brand.preferred_voice_id).slice(0, 100)
   }
 
-  const supabase = await getSupabase()
+  const elevenlabs = new ElevenLabsClient({ apiKey: process.env.ELEVENLABS_API_KEY! })
+  const settings = getVoiceSettings(tone)
+
+  // mp3_44100_192 = 44.1 kHz / 192 kbps stereo — broadcast-clean for Remotion
+  // video assembly and Instagram audio normalization. The v2 default (24 kHz)
+  // forced a resample later in the pipeline and thinned the audio.
+  const OUTPUT_FORMAT = 'mp3_44100_192'
+
+  async function renderWith(model: string): Promise<Buffer> {
+    const audioStream = await elevenlabs.textToSpeech.convert(voice_id, {
+      text: voiceover,
+      model_id: model,
+      voice_settings: settings,
+      output_format: OUTPUT_FORMAT,
+    } as any)
+    const chunks: Buffer[] = []
+    for await (const chunk of audioStream) chunks.push(Buffer.from(chunk))
+    return Buffer.concat(chunks)
+  }
+
+  let audioBuffer: Buffer
+  let modelUsed = ELEVENLABS_MODEL
+  try {
+    audioBuffer = await renderWith(ELEVENLABS_MODEL)
+  } catch (errV3: any) {
+    // v3 can occasionally 4xx on edge cases (very short text, exotic chars).
+    // Fall back to multilingual_v2 so the operator never sees a hard failure.
+    try {
+      audioBuffer = await renderWith(ELEVENLABS_FALLBACK_MODEL)
+      modelUsed = ELEVENLABS_FALLBACK_MODEL
+    } catch (errV2: any) {
+      return NextResponse.json(
+        { error: `Voiceover generation failed: ${errV3?.message || errV2?.message}` },
+        { status: 500 }
+      )
+    }
+  }
+
   const filename = `${client_id}/${item_id}-voiceover.mp3`
 
   const { error: uploadError } = await supabase.storage
@@ -170,7 +207,7 @@ export async function POST(req: NextRequest) {
     await supabase.from('generation_jobs').insert({
       client_id, item_id,
       job_type: 'voiceover',
-      model: `eleven_multilingual_v2/${language}`,
+      model: `${modelUsed}/${language}/${tone}`,
       cost_eur: (voiceover.length / 1000) * 0.03,
       status: 'completed',
       triggered_by: 'operator',
@@ -180,6 +217,9 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     voiceover_url: pub.publicUrl,
     language_detected: language,
-    voiceover_text: voiceover,
+    tone_used: tone,
+    voice_id_used: voice_id,
+    model_used: modelUsed,
+    voiceover_text: voiceover, // post-cleanup, pre-TTS — exactly what the engine read
   })
 }

@@ -601,15 +601,52 @@ THREE FIELDS — THREE DISTINCT JOBS (never mix them):
 • spoken_line    → The exact words a voice actor speaks during this shot. Pure dialogue/narration. Nothing else.
 • text_overlay   → Short text shown on screen (≤6 words). Can echo or diverge from spoken_line. null if no text.
 
-SPOKEN_LINE RULES — THIS IS TTS INPUT:
+SPOKEN_LINE RULES — THIS IS TTS INPUT FOR AN EXPRESSIVE VOICE MODEL:
 • Write exactly as a professional voice actor would read it aloud.
 • No timestamps, no shot type labels, no camera directions, no scene descriptions.
-• Short, punchy, natural. Contractions. Real speech rhythm with breath breaks.
+• Short, punchy, natural. Contractions. Real speech rhythm.
 • null if the shot is silent (beauty shot, ambient sound only).
-• The emotion and pacing come from word choice and punctuation alone — ellipsis for pause, em-dash for cut-off.
+• Punctuation drives micro-pacing. ALWAYS finish each spoken_line with proper terminal punctuation (. ! ? …). Use commas, ellipses, and em-dashes deliberately — they become real breaths in the final audio.
+• Numbers, prices, and abbreviations: write them as they should be SPOKEN ("veinte por ciento", not "20%"; "uno coma cinco kilos", not "1.5 kg").
+
+AUDIO PERFORMANCE TAGS — USE THEM:
+The TTS engine renders inline performance directions written in square brackets, IN ENGLISH, anywhere inside spoken_line. Place a tag immediately before the words it should colour. Use sparingly (1–3 tags per shot max) — the voice actor knows what to do, you are only steering the emotional curve.
+
+Allowed tags:
+  [excited]   [energetic]   [happy]   [smiling]
+  [warm]      [soft]        [gentle]   [intimate]
+  [serious]   [authoritative]   [confident]   [matter-of-fact]
+  [curious]   [surprised]   [playful]   [sarcastic]
+  [whispers]  [sighs]   [laughs]   [chuckles]
+  [pause]   [fast]   [slow]
+
+For emphasis on a single word or short phrase, wrap it in **double asterisks**. The engine will read it slightly louder and longer.
+
+GOOD spoken_line examples (Spanish marketing reel):
+  "[excited] El momento en que el queso se funde... y todo cambia."
+  "[warm] Llevamos veinte años en este barrio. **Veinte.**"
+  "[curious] ¿Sabes qué hace especial a este plato? [pause] La masa madre de tres días."
+  "[playful] Hoy te enseño un truco que **nadie** te ha contado. [whispers] De verdad, nadie."
+  "[matter-of-fact] Reserva en bio. Mesa para dos, a las nueve."
+
+BAD spoken_line examples (do not do this):
+  "Cut to close-up of pizza. The cheese melts."     ← stage direction, not dialogue
+  "[0:03] Slow-mo, queso fundiéndose."              ← timestamp + visual note
+  "Texto overlay: 'Reserva en bio'"                  ← overlay annotation
+  "(excited voice) ¡Bienvenidos!"                    ← parenthetical, use [excited] instead
 
 HOW TO WRITE visual_prompt:
-Same 8-element format — subject+action, setting+texture, lighting, color story, composition, mood, photographic/cinematic style, technical reference. Each shot visually distinct from the last.
+Same 8-element format — subject+action, setting+texture, lighting, color story, composition, mood, photographic/cinematic style, technical reference. Each shot visually distinct from the last. NEVER include audio tags or spoken text here.
+
+OVERALL DELIVERY — choose ONE voice_performance for the entire reel:
+• "energetic" — high-energy, fast cuts, food/lifestyle/events. Most marketing reels default here.
+• "warm" — storytelling, hospitality, founder pieces, brand origin.
+• "intimate" — close, almost whispered. Wellness, beauty, luxury, personal confession.
+• "authoritative" — expert-led, finance, professional services, B2B.
+
+Pick the one that matches THIS brand's voice and THIS reel's brief.
+
+Also write a one-sentence voiceover_notes that captures the delivery intent in plain language. Example: "Spanish, fast-paced, food-vlogger energy, warm rounded vowels, never shouts." This is for the operator's ear, not the model.
 
 CRITICAL OUTPUT RULE: Respond with ONLY a valid JSON object. No prose before or after.
 
@@ -619,10 +656,12 @@ CRITICAL OUTPUT RULE: Respond with ONLY a valid JSON object. No prose before or 
       "order": 1,
       "duration_seconds": 3,
       "visual_prompt": "Complete 8-element visual brief for the video clip generator",
-      "spoken_line": "The exact words spoken aloud, or null",
+      "spoken_line": "Words spoken aloud with optional [tags] and **emphasis**, or null",
       "text_overlay": "Short on-screen text (≤6 words), or null"
     }
   ],
+  "voice_performance": "energetic | warm | intimate | authoritative",
+  "voiceover_notes": "One sentence in plain language describing the overall delivery intent.",
   "caption": "social media caption for this video",
   "hashtags": ["hashtag1", "hashtag2", "hashtag3"],
   "cover_image_prompt": "The single most striking frame from the entire video used as the social media thumbnail. Same 8-element visual brief — brand colors, lighting, composition. Must work as a standalone static image."

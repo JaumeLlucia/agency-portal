@@ -90,11 +90,25 @@ export async function POST(req: NextRequest) {
   // Build voiceover from spoken_line fields — this is the ONLY source of truth
   // for what the voice actor reads. spoken_line is intentionally separate from
   // visual_prompt and text_overlay so Claude cannot bleed stage directions in.
+  //
+  // Join with a paragraph break so ElevenLabs v3 renders a real pause between
+  // shots (it treats double newlines as semantic beats). Trailing punctuation
+  // and inline [audio tags] / **emphasis** must be preserved verbatim — they
+  // become performance in the rendered audio.
   const shots: any[] = Array.isArray(parsed.shots) ? parsed.shots : []
   const voiceover = shots
     .filter((s: any) => s.spoken_line && String(s.spoken_line).trim())
     .map((s: any) => String(s.spoken_line).trim())
-    .join(' ')
+    .join('\n\n')
+
+  const ALLOWED_PERFORMANCES = ['energetic', 'warm', 'intimate', 'authoritative'] as const
+  const voicePerformance = ALLOWED_PERFORMANCES.includes(parsed.voice_performance)
+    ? parsed.voice_performance as typeof ALLOWED_PERFORMANCES[number]
+    : 'energetic'
+
+  const voiceoverNotes = typeof parsed.voiceover_notes === 'string'
+    ? parsed.voiceover_notes.trim().slice(0, 300)
+    : null
 
   const coverImagePrompt = typeof parsed.cover_image_prompt === 'string'
     ? parsed.cover_image_prompt.trim().slice(0, 1000)
@@ -107,7 +121,12 @@ export async function POST(req: NextRequest) {
       caption:      parsed.caption?.trim().slice(0, 2200) || null,
       hashtags:     Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
       image_prompt: coverImagePrompt,
-      metadata:     JSON.stringify({ voiceover, shots }),
+      metadata:     JSON.stringify({
+        voiceover,
+        shots,
+        voice_performance: voicePerformance,
+        voiceover_notes:   voiceoverNotes,
+      }),
       updated_at:   new Date().toISOString(),
     })
     .eq('id', item_id)
@@ -126,6 +145,8 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({
     voiceover,
     shots,
+    voice_performance:  voicePerformance,
+    voiceover_notes:    voiceoverNotes,
     caption:            parsed.caption,
     hashtags:           parsed.hashtags,
     cover_image_prompt: coverImagePrompt,

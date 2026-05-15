@@ -48,10 +48,13 @@ const VOICES = [
 ]
 
 const TONES = [
-  { id: 'energetic', label: 'Energetic', desc: 'High-energy, food/lifestyle/events' },
-  { id: 'warm',      label: 'Warm',      desc: 'Storytelling, hospitality, personal' },
-  { id: 'neutral',   label: 'Neutral',   desc: 'Professional, measured' },
+  { id: 'energetic',     label: 'Energetic',     desc: 'High-energy, food/lifestyle/events' },
+  { id: 'warm',          label: 'Warm',          desc: 'Storytelling, hospitality, founder' },
+  { id: 'intimate',      label: 'Intimate',      desc: 'Close, near-whisper. Wellness, beauty, luxury' },
+  { id: 'authoritative', label: 'Authoritative', desc: 'Expert-led, B2B, professional services' },
 ] as const
+
+type ToneId = typeof TONES[number]['id']
 
 export default function ContentDetailPage() {
   const params = useParams()
@@ -79,7 +82,7 @@ export default function ContentDetailPage() {
   // Voiceover state
   const [voiceoverText, setVoiceoverText] = useState('')
   const [selectedVoice, setSelectedVoice] = useState('JBFqnCBsd6RMkjVDRZzb')
-  const [selectedTone, setSelectedTone] = useState<'energetic' | 'warm' | 'neutral'>('energetic')
+  const [selectedTone, setSelectedTone] = useState<ToneId>('energetic')
   const [generatingVoiceover, setGeneratingVoiceover] = useState(false)
   const [generatingScript, setGeneratingScript] = useState(false)
   const [voiceoverUrl, setVoiceoverUrl] = useState<string | null>(null)
@@ -179,13 +182,24 @@ export default function ContentDetailPage() {
         // meta.script.body is a production script (camera directions + timestamps),
         // not spoken lines, so we never use it here. meta.voiceover is set by
         // generate-script for old-format items that were re-scripted.
+        //
+        // Join with \n\n so eleven_v3 renders a real pause between shots — and
+        // so trailing punctuation / inline [audio tags] / **emphasis** survive
+        // the join intact. Single-space join used to flatten everything.
         const derivedFromShots = Array.isArray(meta.shots)
           ? meta.shots
               .filter((s: any) => s.spoken_line && String(s.spoken_line).trim())
               .map((s: any) => String(s.spoken_line).trim())
-              .join(' ')
+              .join('\n\n')
           : ''
         setVoiceoverText(derivedFromShots || meta.voiceover || '')
+
+        // Seed selectedTone from voice_performance Claude picked during script
+        // generation — falls back to 'energetic' if missing or invalid.
+        const perf = meta.voice_performance
+        if (perf && TONES.some(t => t.id === perf)) {
+          setSelectedTone(perf as ToneId)
+        }
 
         // Seed editable shots from DB
         if (Array.isArray(meta.shots)) setEditableShots(meta.shots)
@@ -428,19 +442,30 @@ export default function ContentDetailPage() {
 
       setCaption(data.caption || '')
       setHashtagList(Array.isArray(data.hashtags) ? data.hashtags : [])
-      // Derive voiceover directly from the fresh spoken_lines — always clean
+      // Derive voiceover directly from the fresh spoken_lines, joined with \n\n
+      // so eleven_v3 renders real pauses between shots and audio-tag markup is
+      // preserved.
       const freshVoiceover = (data.shots || [])
         .filter((s: any) => s.spoken_line?.trim())
         .map((s: any) => String(s.spoken_line).trim())
-        .join(' ')
+        .join('\n\n')
       setVoiceoverText(freshVoiceover || data.voiceover || '')
       setVoiceoverUrl(null) // old audio is stale
       if (Array.isArray(data.shots)) setEditableShots(data.shots)
+      // Sync tone selector to whatever performance Claude picked for this reel
+      if (data.voice_performance && TONES.some(t => t.id === data.voice_performance)) {
+        setSelectedTone(data.voice_performance as ToneId)
+      }
       setItem((prev: any) => ({
         ...prev,
         status: 'script_review',
         direction: combinedDirection,
-        metadata: { voiceover: freshVoiceover || data.voiceover, shots: data.shots || [] },
+        metadata: {
+          voiceover:         freshVoiceover || data.voiceover,
+          shots:             data.shots || [],
+          voice_performance: data.voice_performance,
+          voiceover_notes:   data.voiceover_notes,
+        },
       }))
 
       // Generate cover thumbnail from cover_image_prompt
@@ -1174,9 +1199,24 @@ export default function ContentDetailPage() {
                 )}
               </div>
 
+              {/* Delivery intent — one-line note from the script writer about
+                  how the voiceover should feel. Helps the operator know what
+                  to listen for when previewing the generated audio. */}
+              {metadata.voiceover_notes && (
+                <div style={{ marginBottom: '10px', padding: '10px 12px', background: '#141414', border: '1px solid #1e1e1e', borderRadius: '8px' }}>
+                  <div style={{ fontSize: '10px', letterSpacing: '1px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '4px' }}>Delivery intent</div>
+                  <p style={{ fontSize: '12px', color: '#888', margin: 0, lineHeight: 1.6, fontStyle: 'italic' as const }}>{metadata.voiceover_notes}</p>
+                </div>
+              )}
+
               {/* Spoken lines textarea — operator can edit before generating audio */}
               <div style={{ marginBottom: '4px', fontSize: '11px', color: '#444' }}>
                 Spoken lines (what the voice actor reads — edit freely)
+                {metadata.voice_performance && (
+                  <span style={{ color: '#666', marginLeft: '8px' }}>
+                    · Audio tags like <code style={{ color: '#8DB4A0' }}>[excited]</code>, <code style={{ color: '#8DB4A0' }}>[whispers]</code>, <code style={{ color: '#8DB4A0' }}>**emphasis**</code> are rendered as real performance by ElevenLabs v3.
+                  </span>
+                )}
               </div>
               <textarea
                 style={{ ...input, minHeight: '90px', resize: 'vertical' as const, marginBottom: '12px', fontSize: '13px', lineHeight: '1.7', color: '#d0cdc6' }}
