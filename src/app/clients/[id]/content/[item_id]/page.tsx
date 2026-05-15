@@ -1371,10 +1371,10 @@ export default function ContentDetailPage() {
                   </div>
                 )}
 
-                {/* Voiceover gate — clips cannot start without an approved voiceover */}
+                {/* Soft voiceover reminder — clips can be generated without audio */}
                 {!voiceoverUrl && !hasClips && (
-                  <div style={{ padding: '12px 14px', background: '#1a1410', border: '1px solid #C4956A33', borderRadius: '8px', marginBottom: '12px', fontSize: '12px', color: '#8a6a44' }}>
-                    Generate and approve the voiceover above before starting Kling — both are billed separately and clips cannot be assembled without audio.
+                  <div style={{ padding: '10px 12px', background: '#141414', border: '1px solid #2a2a2a', borderRadius: '8px', marginBottom: '12px', fontSize: '12px', color: '#555' }}>
+                    No voiceover yet — you can still generate clips and publish without audio, or generate voiceover above first.
                   </div>
                 )}
 
@@ -1382,17 +1382,15 @@ export default function ContentDetailPage() {
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' as const }}>
                   <button
                     onClick={generateClipsForItem}
-                    disabled={busy || isPublished || (!voiceoverUrl && !hasClips)}
-                    title={!voiceoverUrl && !hasClips ? 'Approve voiceover first' : undefined}
+                    disabled={busy || isPublished}
                     style={{
                       padding: '8px 16px',
-                      background: (!voiceoverUrl && !hasClips) ? '#111' : busy ? '#1a1a1a' : (hasClips ? 'transparent' : '#1a2a1a'),
-                      border: hasClips ? '1px solid #2a2a2a' : (!voiceoverUrl && !hasClips) ? '1px solid #2a2a2a' : '1px solid #3a5a3a',
+                      background: busy ? '#1a1a1a' : (hasClips ? 'transparent' : '#1a2a1a'),
+                      border: hasClips ? '1px solid #2a2a2a' : '1px solid #3a5a3a',
                       borderRadius: '8px',
-                      color: (!voiceoverUrl && !hasClips) ? '#333' : busy ? '#444' : (hasClips ? '#666' : '#8DB4A0'),
+                      color: busy ? '#444' : (hasClips ? '#666' : '#8DB4A0'),
                       fontSize: '13px',
-                      cursor: (busy || (!voiceoverUrl && !hasClips)) ? 'not-allowed' : 'pointer',
-                      opacity: (!voiceoverUrl && !hasClips) ? 0.5 : 1,
+                      cursor: busy ? 'not-allowed' : 'pointer',
                     }}
                   >
                     {pollingClips
