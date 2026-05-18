@@ -5,6 +5,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { buildVideoScriptSystemPrompt, type Platform } from '@/lib/brand-prompt'
 import { estimateCost } from '@/lib/brand-prompt'
+import { inferReelArchetype } from '@/lib/model-router'
 
 // Claude script calls occasionally run 20-30s with long system prompts.
 export const runtime = 'nodejs'
@@ -118,6 +119,14 @@ export async function POST(req: NextRequest) {
     .map((s: any) => String(s.spoken_line).trim())
     .join('\n\n')
 
+  // Auto-infer the reel archetype from the direction brief so the review page
+  // can pre-select the right video generation model.
+  const video_archetype = inferReelArchetype({
+    needs_spokesperson: body.needs_spokesperson || false,
+    has_product_image:  body.has_product_image  || false,
+    direction,
+  })
+
   const ALLOWED_PERFORMANCES = ['energetic', 'warm', 'intimate', 'authoritative'] as const
   const voicePerformance = ALLOWED_PERFORMANCES.includes(parsed.voice_performance)
     ? parsed.voice_performance as typeof ALLOWED_PERFORMANCES[number]
@@ -143,6 +152,7 @@ export async function POST(req: NextRequest) {
         shots,
         voice_performance: voicePerformance,
         voiceover_notes:   voiceoverNotes,
+        video_archetype,
       }),
       updated_at:   new Date().toISOString(),
     })
@@ -164,6 +174,7 @@ export async function POST(req: NextRequest) {
     shots,
     voice_performance:  voicePerformance,
     voiceover_notes:    voiceoverNotes,
+    video_archetype,
     caption:            parsed.caption,
     hashtags:           parsed.hashtags,
     cover_image_prompt: coverImagePrompt,

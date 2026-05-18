@@ -56,6 +56,17 @@ const TONES = [
 
 type ToneId = typeof TONES[number]['id']
 
+type ReelArchetype = 'A' | 'B' | 'C' | 'D' | 'E'
+type QualityTier   = 'test' | 'pro'
+
+const ARCHETYPES: { id: ReelArchetype; label: string; desc: string; proModel: string; testModel: string; proCost: string; testCost: string }[] = [
+  { id: 'A', label: 'Talking head',   desc: 'Founder/spokesperson speaking to camera (lip-sync)',  proModel: 'Hedra C3',       testModel: 'HappyHorse', proCost: '~€1.5/clip',  testCost: '~€0.74/clip' },
+  { id: 'B', label: 'Product',        desc: 'Cinematic product showcase, animated still imagery',   proModel: 'Seedance 2.0',   testModel: 'Kling 2.6',  proCost: '~€1.4/clip',  testCost: '~€0.37/clip' },
+  { id: 'C', label: 'Lifestyle',      desc: 'Brand film with voiceover, B-roll (default)',          proModel: 'Veo 3.1 Fast',   testModel: 'Wan 2.7',    proCost: '~€0.46/clip', testCost: '~€0.37/clip' },
+  { id: 'D', label: 'Explainer',      desc: 'Motion graphics, text-heavy, how-it-works',            proModel: 'Runway Gen-4',   testModel: 'Pika 2.2',   proCost: '~€0.23/clip', testCost: '~€0.28/clip' },
+  { id: 'E', label: 'Quick-cut ad',   desc: 'Multi-shot social ad, fast edits, montage',            proModel: 'Seedance Fast',  testModel: 'Hailuo 02',  proCost: '~€1.1/clip',  testCost: '~€0.37/clip' },
+]
+
 export default function ContentDetailPage() {
   const params = useParams()
   const clientId = params.id as string
@@ -101,6 +112,10 @@ export default function ContentDetailPage() {
   const [clipProgress,    setClipProgress]    = useState(0)
   const [assemblingVideo, setAssemblingVideo] = useState(false)
   const [clipQuality,     setClipQuality]     = useState<'fast' | 'pro'>('fast')
+
+  // Archetype + quality tier — drive demand-based model routing
+  const [videoArchetype, setVideoArchetype] = useState<ReelArchetype>('C')
+  const [qualityTier,    setQualityTier]    = useState<QualityTier>('pro')
 
 
   // Poll the DB for carousel slide images after background generation starts.
@@ -203,6 +218,16 @@ export default function ContentDetailPage() {
 
         // Seed editable shots from DB
         if (Array.isArray(meta.shots)) setEditableShots(meta.shots)
+
+        // Seed archetype from DB (item column wins over metadata)
+        const storedArchetype = loadedItem.video_archetype || meta.video_archetype
+        if (['A', 'B', 'C', 'D', 'E'].includes(storedArchetype)) {
+          setVideoArchetype(storedArchetype as ReelArchetype)
+        }
+        // Seed quality tier
+        if (loadedItem.quality_tier === 'test' || loadedItem.quality_tier === 'pro') {
+          setQualityTier(loadedItem.quality_tier as QualityTier)
+        }
 
         // Hydrate clip pipeline state from assembly_manifest if this item
         // has already had clips submitted or completed.
@@ -576,11 +601,12 @@ export default function ContentDetailPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          client_id: clientId,
-          item_id: itemId,
-          voiceover: voiceoverText,
-          voice_id: selectedVoice,
-          tone: selectedTone,
+          client_id:   clientId,
+          item_id:     itemId,
+          voiceover:   voiceoverText,
+          voice_id:    selectedVoice,
+          tone:        selectedTone,
+          quality_tier: qualityTier,
         }),
       })
       const data = await res.json()
@@ -680,10 +706,12 @@ export default function ContentDetailPage() {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify({
-        client_id: clientId,
-        item_id:   itemId,
+        client_id:    clientId,
+        item_id:      itemId,
         shots,
-        quality:   clipQuality,
+        archetype:    videoArchetype,
+        quality_tier: qualityTier,
+        quality:      clipQuality,    // legacy compat
       }),
     })
     const data = await res.json()
@@ -1268,6 +1296,45 @@ export default function ContentDetailPage() {
                 </select>
               </div>
 
+              {/* Catalan manual voiceover badge */}
+              {(() => {
+                const lang = voiceoverText ? (
+                  /\b(però|perquè|això|també|aquí|quan|amb|dels|avui|demà)\b/i.test(voiceoverText) ? 'ca' : null
+                ) : null
+                if (lang !== 'ca') return null
+                return (
+                  <div style={{ padding: '10px 12px', background: '#1a1200', border: '1px solid #3a3000', borderRadius: '8px', marginBottom: '12px', fontSize: '12px', color: '#C4956A' }}>
+                    <strong>Catalan detected.</strong> Automated voiceover quality for ca-ES is limited — manual recording recommended. Upload an MP3 below, or configure <code>AZURE_SPEECH_KEY</code> for Azure Neural ca-ES.
+                  </div>
+                )
+              })()}
+
+              {/* Quality tier + TTS engine selector */}
+              <div style={{ marginBottom: '12px' }}>
+                <div style={{ fontSize: '11px', color: '#444', marginBottom: '6px' }}>Voiceover quality</div>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  {([
+                    { key: 'pro'  as QualityTier, label: 'Pro — ElevenLabs v3',       sub: 'Voice clone, expressive tags', color: '#8DB4A0' },
+                    { key: 'test' as QualityTier, label: 'Test — OpenAI Mini-TTS',     sub: '~$0.015/min, fast, no clone',  color: '#8AA8D4' },
+                  ]).map(q => (
+                    <button
+                      key={q.key}
+                      onClick={() => setQualityTier(q.key)}
+                      disabled={isPublished}
+                      style={{
+                        flex: 1, padding: '8px 12px', borderRadius: '8px', textAlign: 'left' as const,
+                        cursor: 'pointer', transition: 'all 0.15s',
+                        border: qualityTier === q.key ? `1px solid ${q.color}` : '1px solid #2a2a2a',
+                        background: qualityTier === q.key ? '#0a0f0a' : 'transparent',
+                      }}
+                    >
+                      <div style={{ fontSize: '12px', color: qualityTier === q.key ? q.color : '#555', fontWeight: '500' }}>{q.label}</div>
+                      <div style={{ fontSize: '10px', color: '#444', marginTop: '2px' }}>{q.sub}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' as const }}>
                 <button
                   onClick={generateVoiceover}
@@ -1278,7 +1345,7 @@ export default function ContentDetailPage() {
                     fontWeight: '500',
                   }}
                 >
-                  {generatingVoiceover ? 'Generating audio...' : '▶ Generate voiceover'}
+                  {generatingVoiceover ? 'Generating audio...' : `▶ Generate voiceover (${qualityTier})`}
                 </button>
 
                 <button
@@ -1334,34 +1401,78 @@ export default function ContentDetailPage() {
                   Video clips
                 </div>
 
-                {/* Quality picker — only relevant before first generation */}
+                {/* Archetype selector + TEST/PRO quality — only before first generation */}
                 {!hasClips && !busy && (
-                  <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
-                    {([
-                      { key: 'fast', label: 'Fast — Kling 2.5 Turbo (~€0.35/clip)' },
-                      { key: 'pro',  label: 'Pro — Kling 2.1 Master (~€1.40/clip)' },
-                    ] as const).map(q => (
-                      <button
-                        key={q.key}
-                        onClick={() => setClipQuality(q.key)}
-                        style={{
-                          padding: '6px 14px', borderRadius: '20px', fontSize: '12px',
-                          cursor: 'pointer', transition: 'all 0.15s',
-                          border: clipQuality === q.key ? '1px solid #8AA8D4' : '1px solid #2a2a2a',
-                          background: clipQuality === q.key ? '#0a1a2a' : 'transparent',
-                          color: clipQuality === q.key ? '#8AA8D4' : '#666',
-                        }}
-                      >
-                        {q.label}
-                      </button>
-                    ))}
+                  <div style={{ marginBottom: '14px' }}>
+                    {/* Archetype pills */}
+                    <div style={{ fontSize: '11px', color: '#444', marginBottom: '6px' }}>Content archetype</div>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' as const, marginBottom: '12px' }}>
+                      {ARCHETYPES.map(a => (
+                        <button
+                          key={a.id}
+                          onClick={() => setVideoArchetype(a.id)}
+                          title={a.desc}
+                          style={{
+                            padding: '5px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                            border: videoArchetype === a.id ? '1px solid #8DB4A0' : '1px solid #2a2a2a',
+                            background: videoArchetype === a.id ? '#0a1a14' : 'transparent',
+                            color: videoArchetype === a.id ? '#8DB4A0' : '#555',
+                          }}
+                        >
+                          {a.id} · {a.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Selected archetype detail */}
+                    {(() => {
+                      const a = ARCHETYPES.find(x => x.id === videoArchetype)!
+                      return (
+                        <div style={{ padding: '8px 12px', background: '#0f0f0f', border: '1px solid #1a1a1a', borderRadius: '8px', marginBottom: '10px', fontSize: '11px', color: '#555' }}>
+                          <span style={{ color: '#666' }}>{a.desc}</span>
+                          <span style={{ marginLeft: '12px', color: '#333' }}>PRO: <span style={{ color: '#8DB4A0' }}>{a.proModel} ({a.proCost})</span></span>
+                          <span style={{ marginLeft: '12px', color: '#333' }}>TEST: <span style={{ color: '#8AA8D4' }}>{a.testModel} ({a.testCost})</span></span>
+                        </div>
+                      )
+                    })()}
+
+                    {/* PRO / TEST quality selector */}
+                    <div style={{ fontSize: '11px', color: '#444', marginBottom: '6px' }}>Generation quality</div>
+                    <div style={{ display: 'flex', gap: '8px' }}>
+                      {([
+                        { key: 'pro'  as QualityTier, label: 'PRO',  sub: 'Production quality. Use for client delivery.', color: '#8DB4A0' },
+                        { key: 'test' as QualityTier, label: 'TEST', sub: 'Cheaper model. Pipeline testing only.', color: '#8AA8D4' },
+                      ]).map(q => {
+                        const a = ARCHETYPES.find(x => x.id === videoArchetype)!
+                        const costStr = q.key === 'pro' ? a.proCost : a.testCost
+                        return (
+                          <button
+                            key={q.key}
+                            onClick={() => setQualityTier(q.key)}
+                            style={{
+                              flex: 1, padding: '8px 12px', borderRadius: '8px', textAlign: 'left' as const,
+                              cursor: 'pointer', transition: 'all 0.15s',
+                              border: qualityTier === q.key ? `1px solid ${q.color}` : '1px solid #2a2a2a',
+                              background: qualityTier === q.key ? '#0a0f0a' : 'transparent',
+                            }}
+                          >
+                            <div style={{ fontSize: '12px', color: qualityTier === q.key ? q.color : '#555', fontWeight: '500' }}>{q.label} — {costStr}</div>
+                            <div style={{ fontSize: '10px', color: '#444', marginTop: '2px' }}>{q.sub}</div>
+                          </button>
+                        )
+                      })}
+                    </div>
                   </div>
                 )}
 
                 {/* Shot list preview */}
                 <div style={{ background: '#0f0f0f', border: '1px solid #1a1a1a', borderRadius: '8px', padding: '12px', marginBottom: '12px' }}>
                   <div style={{ fontSize: '11px', color: '#555', marginBottom: '8px' }}>
-                    {shots.length} shots · ~{(shots.length * (clipQuality === 'pro' ? 1.40 : 0.35)).toFixed(2)}€ estimate
+                    {(() => {
+                      const a = ARCHETYPES.find(x => x.id === videoArchetype)!
+                      const costStr = qualityTier === 'pro' ? a.proCost : a.testCost
+                      return `${shots.length} shots · ${costStr} per clip (${qualityTier.toUpperCase()} · ${qualityTier === 'pro' ? a.proModel : a.testModel})`
+                    })()}
                   </div>
                   {shots.map((shot: any) => (
                     <div key={shot.order} style={{ marginBottom: '10px', paddingBottom: '10px', borderBottom: '1px solid #141414' }}>
@@ -1436,10 +1547,10 @@ export default function ContentDetailPage() {
                     {pollingClips
                       ? `Rendering... ${clips.length}/${shots.length}`
                       : generatingClips
-                      ? 'Submitting to Kling...'
+                      ? `Submitting to ${ARCHETYPES.find(a => a.id === videoArchetype)?.[qualityTier === 'pro' ? 'proModel' : 'testModel'] || 'provider'}...`
                       : hasClips
-                      ? '↺ Regenerate clips'
-                      : `▶ Generate ${shots.length} clips`}
+                      ? `↺ Regenerate clips (${qualityTier.toUpperCase()})`
+                      : `▶ Generate ${shots.length} clips · ${qualityTier.toUpperCase()} · ${ARCHETYPES.find(a => a.id === videoArchetype)?.[qualityTier === 'pro' ? 'proCost' : 'testCost'] || ''}`}
                   </button>
 
                   {allReady && (

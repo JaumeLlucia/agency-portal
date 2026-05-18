@@ -1,32 +1,25 @@
 // src/app/api/content/generate-video/status/route.ts
 //
-// Polls fal.ai Kling queue for video generation job(s).
+// Multi-provider status polling for video generation jobs.
+// Reads manifest.provider to route to the correct backend.
 //
 // Two modes:
-//   1. Multi-shot: receives clip_queue[] in the request body. Checks every
-//      job in parallel and returns completed clips + still-pending queue +
-//      progress_pct.
-//   2. Single video: no clip_queue — reads request_id from assembly_manifest,
-//      downloads and persists the result when done.
-//
-// Body: { item_id, client_id, clip_queue? }
+//   1. Multi-shot: receives clip_queue[] — checks every job in parallel
+//   2. Single video: reads request_id + provider from assembly_manifest
 //
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
-import { fal } from '@fal-ai/client'
+import { getVideoJobStatus } from '@/lib/video-providers'
+import type { VideoProviderID } from '@/lib/model-router'
 
-// Status checks hit fal.ai once per clip, plus a result() call for any that
-// finished. Parallel execution keeps this well under the budget, but leave
-// 60s in case fal is slow or Supabase storage upload takes a moment.
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
-fal.config({ credentials: process.env.FAL_API_KEY! })
-
 type ClipJob = {
   request_id:       string
+  provider:         VideoProviderID
   order:            number
   model:            string
   duration_seconds: number
@@ -58,46 +51,31 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'client_id and item_id are required' }, { status: 400 })
   }
 
-  // ── Mode 1: Multi-shot clip queue polling ─────────────────────────────
+  // ── Mode 1: Multi-shot clip queue polling ─────────────────────────────────
   if (clip_queue && clip_queue.length > 0) {
-    // Check every job in parallel. Previously this was a sequential loop
-    // which was another contributor to Vercel timeout pressure.
     const results = await Promise.allSettled(
       clip_queue.map(async (job): Promise<
         | { kind: 'pending';   job: ClipJob }
         | { kind: 'completed'; clip: { order: number; url: string; duration_seconds: number } }
         | { kind: 'failed';    job: ClipJob; reason: string }
       > => {
-        let queueStatus: any
+        // Default provider to 'fal' for backward-compat with old manifests
+        const provider: VideoProviderID = (job.provider as VideoProviderID) || 'fal'
+
+        let jobStatus: Awaited<ReturnType<typeof getVideoJobStatus>>
         try {
-          queueStatus = await fal.queue.status(job.model, {
-            requestId: job.request_id,
-            logs:      false,
-          }) as any
+          jobStatus = await getVideoJobStatus(provider, job.request_id, job.model)
         } catch {
-          // Transient failure — treat as pending and retry on next poll
           return { kind: 'pending', job }
         }
 
-        if (queueStatus.status === 'IN_QUEUE' || queueStatus.status === 'IN_PROGRESS') {
-          return { kind: 'pending', job }
-        }
+        if (jobStatus.status === 'processing') return { kind: 'pending', job }
+        if (jobStatus.status === 'failed')     return { kind: 'failed', job, reason: jobStatus.error }
 
-        if (queueStatus.status === 'FAILED' || queueStatus.status === 'CANCELLED') {
-          return { kind: 'failed', job, reason: queueStatus.error || 'Kling reported failure' }
-        }
-
-        // COMPLETED — fetch the video URL
-        try {
-          const result = await fal.queue.result(job.model, { requestId: job.request_id }) as any
-          const url    = result?.video?.url
-          if (!url) return { kind: 'failed', job, reason: 'no video URL in result' }
-          return {
-            kind: 'completed',
-            clip: { order: job.order, url, duration_seconds: job.duration_seconds },
-          }
-        } catch (err: any) {
-          return { kind: 'failed', job, reason: err.message || 'result fetch failed' }
+        // completed
+        return {
+          kind: 'completed',
+          clip: { order: job.order, url: jobStatus.videoUrl, duration_seconds: job.duration_seconds },
         }
       })
     )
@@ -118,13 +96,9 @@ export async function POST(req: NextRequest) {
     const progress = Math.round((done / total) * 100)
 
     let status: 'pending' | 'complete' | 'complete_with_errors'
-    if (pending.length === 0 && completed.length === total) {
-      status = 'complete'
-    } else if (pending.length === 0) {
-      status = 'complete_with_errors'
-    } else {
-      status = 'pending'
-    }
+    if (pending.length === 0 && completed.length === total)  status = 'complete'
+    else if (pending.length === 0)                           status = 'complete_with_errors'
+    else                                                     status = 'pending'
 
     return NextResponse.json({
       status,
@@ -135,7 +109,7 @@ export async function POST(req: NextRequest) {
     })
   }
 
-  // ── Mode 2: Single video polling ──────────────────────────────────────
+  // ── Mode 2: Single video polling ──────────────────────────────────────────
   const supabase = await getSupabase()
 
   const { data: item } = await supabase
@@ -144,14 +118,8 @@ export async function POST(req: NextRequest) {
     .eq('id', item_id)
     .single()
 
-  if (!item) {
-    return NextResponse.json({ error: 'Item not found' }, { status: 404 })
-  }
-
-  // Already completed in a previous poll
-  if (item.video_url) {
-    return NextResponse.json({ status: 'complete', video_url: item.video_url })
-  }
+  if (!item) return NextResponse.json({ error: 'Item not found' }, { status: 404 })
+  if (item.video_url) return NextResponse.json({ status: 'complete', video_url: item.video_url })
 
   const manifest = item.assembly_manifest as Record<string, any> | null
   if (!manifest?.request_id) {
@@ -161,49 +129,32 @@ export async function POST(req: NextRequest) {
     )
   }
 
-  const { request_id, model } = manifest
+  const { request_id, model, provider: manifestProvider } = manifest
+  const provider: VideoProviderID = (manifestProvider as VideoProviderID) || 'fal'
 
-  let queueStatus: any
+  let jobStatus: Awaited<ReturnType<typeof getVideoJobStatus>>
   try {
-    queueStatus = await fal.queue.status(model, {
-      requestId: request_id,
-      logs:      false,
-    }) as any
+    jobStatus = await getVideoJobStatus(provider, request_id, model)
   } catch (err: any) {
     return NextResponse.json({ status: 'pending', message: `Status check failed: ${err.message}` })
   }
 
-  if (queueStatus.status === 'IN_QUEUE' || queueStatus.status === 'IN_PROGRESS') {
-    return NextResponse.json({ status: 'pending', queue_status: queueStatus.status })
+  if (jobStatus.status === 'processing') {
+    return NextResponse.json({ status: 'pending', progress: jobStatus.progress })
   }
 
-  if (queueStatus.status === 'FAILED' || queueStatus.status === 'CANCELLED') {
+  if (jobStatus.status === 'failed') {
     await supabase
       .from('content_items')
-      .update({
-        assembly_manifest: { ...manifest, error: 'Generation failed', failed_at: new Date().toISOString() },
-      })
+      .update({ assembly_manifest: { ...manifest, error: jobStatus.error, failed_at: new Date().toISOString() } })
       .eq('id', item_id)
-    return NextResponse.json({ status: 'failed', error: queueStatus.error || 'Video generation failed' })
+    return NextResponse.json({ status: 'failed', error: jobStatus.error })
   }
 
-  // COMPLETED — fetch result
-  let videoUrl: string | null = null
+  // COMPLETED — download and persist to Supabase Storage (fal.ai URLs expire)
+  let persistedUrl = jobStatus.videoUrl
   try {
-    const result = await fal.queue.result(model, { requestId: request_id }) as any
-    videoUrl = result?.video?.url || null
-  } catch (err: any) {
-    return NextResponse.json({ status: 'failed', error: `Failed to retrieve result: ${err.message}` })
-  }
-
-  if (!videoUrl) {
-    return NextResponse.json({ status: 'failed', error: 'No video URL in generation result' })
-  }
-
-  // Download and persist to Supabase Storage so the fal.ai URL doesn't expire
-  let persistedUrl = videoUrl
-  try {
-    const videoRes = await fetch(videoUrl)
+    const videoRes = await fetch(jobStatus.videoUrl)
     const buffer   = Buffer.from(await videoRes.arrayBuffer())
     const filename = `${client_id}/${item_id}-${Date.now()}.mp4`
 
@@ -215,7 +166,7 @@ export async function POST(req: NextRequest) {
       const { data: pub } = supabase.storage.from('content-videos').getPublicUrl(filename)
       persistedUrl = pub.publicUrl
     }
-  } catch { /* keep fal.ai URL as fallback */ }
+  } catch { /* keep provider URL as fallback */ }
 
   await supabase
     .from('content_items')

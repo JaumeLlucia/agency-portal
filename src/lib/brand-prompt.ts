@@ -606,8 +606,18 @@ SPOKEN_LINE RULES — THIS IS TTS INPUT FOR AN EXPRESSIVE VOICE MODEL:
 • No timestamps, no shot type labels, no camera directions, no scene descriptions.
 • Short, punchy, natural. Contractions. Real speech rhythm.
 • null if the shot is silent (beauty shot, ambient sound only).
-• Punctuation drives micro-pacing. ALWAYS finish each spoken_line with proper terminal punctuation (. ! ? …). Use commas, ellipses, and em-dashes deliberately — they become real breaths in the final audio.
+• TERMINAL PUNCTUATION ONLY: end each spoken_line with . or ! or ?
+• FORBIDDEN CHARACTERS — the TTS engine reads these literally, ruining delivery:
+  ✗ Em-dashes (—) → replace with [pause] tag
+  ✗ Ellipses (…) or (...) → replace with [pause] tag or just end the sentence
+  ✗ Parentheses ( ) → rewrite as a spoken clause
+  ✗ Quotation marks " " → rewrite as reported speech
+  ✗ Semicolons ; colons : → replace with a period and start a new sentence
+  ✗ Dashes (-) mid-sentence → replace with a comma or [pause]
+• ALLOWED punctuation: period . exclamation ! question mark ? comma , apostrophe '
 • Numbers, prices, and abbreviations: write them as they should be SPOKEN ("veinte por ciento", not "20%"; "uno coma cinco kilos", not "1.5 kg").
+• For dramatic pauses: use [pause] tag, NOT punctuation. "¿Sabes qué? [pause] Todo cambia aquí."
+• For trailing-off effect: end the sentence and let [slow] tag handle the delivery.
 
 AUDIO PERFORMANCE TAGS — USE THEM:
 The TTS engine renders inline performance directions written in square brackets, IN ENGLISH, anywhere inside spoken_line. Place a tag immediately before the words it should colour. Use sparingly (1–3 tags per shot max) — the voice actor knows what to do, you are only steering the emotional curve.
@@ -623,17 +633,21 @@ Allowed tags:
 For emphasis on a single word or short phrase, wrap it in **double asterisks**. The engine will read it slightly louder and longer.
 
 GOOD spoken_line examples (Spanish marketing reel):
-  "[excited] El momento en que el queso se funde... y todo cambia."
+  "[excited] El momento en que el queso se funde. [pause] Todo cambia."
   "[warm] Llevamos veinte años en este barrio. **Veinte.**"
   "[curious] ¿Sabes qué hace especial a este plato? [pause] La masa madre de tres días."
   "[playful] Hoy te enseño un truco que **nadie** te ha contado. [whispers] De verdad, nadie."
   "[matter-of-fact] Reserva en bio. Mesa para dos, a las nueve."
+  "[energetic] Tres ingredientes. Un resultado que no vas a olvidar."
 
 BAD spoken_line examples (do not do this):
-  "Cut to close-up of pizza. The cheese melts."     ← stage direction, not dialogue
-  "[0:03] Slow-mo, queso fundiéndose."              ← timestamp + visual note
+  "El queso se funde... y todo cambia."              ← ellipsis → use [pause] instead
+  "Veinte años — toda una vida."                     ← em-dash → use [pause] or rewrite
+  "Cut to close-up of pizza. The cheese melts."      ← stage direction, not dialogue
+  "[0:03] Slow-mo, queso fundiéndose."               ← timestamp + visual note
   "Texto overlay: 'Reserva en bio'"                  ← overlay annotation
   "(excited voice) ¡Bienvenidos!"                    ← parenthetical, use [excited] instead
+  "La respuesta: calidad."                           ← colon → use a period instead
 
 HOW TO WRITE visual_prompt:
 Same 8-element format — subject+action, setting+texture, lighting, color story, composition, mood, photographic/cinematic style, technical reference. Each shot visually distinct from the last. NEVER include audio tags or spoken text here.
