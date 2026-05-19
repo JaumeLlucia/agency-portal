@@ -32,7 +32,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import { fal } from '@fal-ai/client'
-import { buildBrandedVideoPrompt, getBrandImageUrls } from '@/lib/brand-prompt'
+import { buildBrandedVideoPrompt, buildVideoShotHint, getBrandImageUrls } from '@/lib/brand-prompt'
 import {
   videoModelChain,
   FAL_VIDEO_MODELS,
@@ -76,6 +76,29 @@ function toVeoDuration(seconds: number): '4s' | '6s' | '8s' {
   return '8s'
 }
 
+// Prompt character limits per model family.
+// Veo 3.1 is the most restrictive — the 422 "Error validating the input" error
+// occurs when the prompt (after brand enrichment) exceeds the model's limit.
+// Claude's visual_prompt per shot is already 150-350 chars; enrichment can push
+// total to 2000+ chars which Veo 3.1 rejects.
+const PROMPT_MAX: Record<string, number> = {
+  veo:       750,    // fal-ai/veo3.1 — conservative safe limit
+  seedance: 1800,
+  kling:    1800,
+  ltx:      1000,
+  default:  1500,
+}
+
+function truncateForModel(model: string, prompt: string): string {
+  const limit =
+    model.startsWith('fal-ai/veo3')       ? PROMPT_MAX.veo :
+    model.startsWith('bytedance/seedance') ? PROMPT_MAX.seedance :
+    model.includes('kling-video')          ? PROMPT_MAX.kling :
+    model.includes('ltx-video')            ? PROMPT_MAX.ltx :
+    PROMPT_MAX.default
+  return prompt.slice(0, limit)
+}
+
 function buildVideoInput(
   model: string,
   prompt: string,
@@ -84,12 +107,13 @@ function buildVideoInput(
   extras: { imageUrl?: string; referenceImageUrl?: string } = {}
 ): Record<string, unknown> {
   const clampedDuration = Math.min(Math.max(durationSeconds, 3), 8)
+  const safePrompt = truncateForModel(model, prompt)
 
   // Veo 3.1 — Google's flagship, native audio, 1080p
   // duration must be '4s', '6s', or '8s' — the API rejects anything else
   if (model.startsWith('fal-ai/veo3')) {
     return {
-      prompt,
+      prompt:        safePrompt,
       aspect_ratio:  aspectRatio,
       resolution:    '1080p',
       duration:      toVeoDuration(clampedDuration), // '4s' | '6s' | '8s'
@@ -101,10 +125,10 @@ function buildVideoInput(
   // Seedance 2.0 — director camera control, 9:16 fully documented
   if (model.startsWith('bytedance/seedance')) {
     return {
-      prompt,
+      prompt:         safePrompt,
       aspect_ratio:   aspectRatio,
       resolution:     '720p',
-      duration:       clampedDuration,   // number
+      duration:       clampedDuration,
       generate_audio: true,
     }
   }
@@ -112,9 +136,9 @@ function buildVideoInput(
   // Kling — duration must be a string, supports negative_prompt
   if (model.includes('kling-video')) {
     const base: Record<string, unknown> = {
-      prompt,
+      prompt:          safePrompt,
       aspect_ratio:    aspectRatio,
-      duration:        String(Math.min(Math.max(durationSeconds, 3), 10)), // string
+      duration:        String(Math.min(Math.max(durationSeconds, 3), 10)),
       negative_prompt: 'blur, distort, low quality, watermark, text overlay, generic stock footage, AI artifact',
     }
     if (extras.imageUrl) base.image_url = extras.imageUrl
@@ -124,7 +148,7 @@ function buildVideoInput(
   // HappyHorse (spokesperson lip-sync)
   if (model.includes('happy-horse')) {
     return {
-      prompt,
+      prompt:       safePrompt,
       aspect_ratio: aspectRatio,
       duration:     String(durationSeconds),
       ...(extras.referenceImageUrl ? { reference_image_url: extras.referenceImageUrl } : {}),
@@ -134,15 +158,15 @@ function buildVideoInput(
   // LTX Video — pipeline-test tier ($0.02/clip)
   if (model.includes('ltx-video')) {
     return {
-      prompt,
+      prompt:       safePrompt,
       aspect_ratio: aspectRatio,
       duration:     durationSeconds,
       ...(extras.imageUrl ? { image_url: extras.imageUrl } : {}),
     }
   }
 
-  // Generic fallback — send what we know and let fal figure it out
-  return { prompt, aspect_ratio: aspectRatio, duration: durationSeconds }
+  // Generic fallback
+  return { prompt: safePrompt, aspect_ratio: aspectRatio, duration: durationSeconds }
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -192,14 +216,21 @@ export async function POST(req: NextRequest) {
 
   // ── Multi-shot path: shots[] from the review page ──────────────────────
   if (shots && shots.length > 0) {
+    // Claude's visual_prompt already has the full brand-aware shot direction
+    // (generated with the brand system prompt). We add ONLY a short color/style
+    // hint — NOT the full buildBrandedVideoPrompt which inflates prompts to
+    // 2000+ chars and causes Veo 3.1 422 "Error validating the input" errors.
+    const brandHint = brand ? buildVideoShotHint(brand) : ''
+
     const submissions = await Promise.allSettled(
       shots.map(shot => {
-        const basePrompt    = shot.visual_prompt || ''
-        const enrichedPrompt = brand
-          ? buildBrandedVideoPrompt(basePrompt, brand)
-          : basePrompt
+        const shotPrompt = shot.visual_prompt || ''
+        // Combine shot direction + short brand hint (separator '. ' avoids run-ons)
+        const fullPrompt = brandHint
+          ? `${shotPrompt.trim()}. ${brandHint}`
+          : shotPrompt.trim()
 
-        const input = buildVideoInput(model, enrichedPrompt, aspectRatio, shot.duration_seconds || 5)
+        const input = buildVideoInput(model, fullPrompt, aspectRatio, shot.duration_seconds || 5)
 
         return fal.queue.submit(model as any, { input }) as Promise<{ request_id: string }>
       })

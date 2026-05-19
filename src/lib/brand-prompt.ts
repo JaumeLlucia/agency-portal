@@ -758,6 +758,31 @@ export function buildBrandedVideoPrompt(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// LIGHTWEIGHT VIDEO SHOT HINT
+// Used for individual shots in multi-shot reel generation.
+// Claude's visual_prompt already encodes the full shot direction; we only need
+// a minimal brand color/style suffix to keep visual coherence across clips.
+// Kept deliberately short to stay within video model prompt length limits
+// (Veo 3.1 is most restrictive at ~800 chars).
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function buildVideoShotHint(brand: Record<string, any>): string {
+  const parts: string[] = []
+
+  const colorNote = hexToPhotographicToning(brand.primary_color)
+  if (colorNote) parts.push(colorNote)
+
+  if (brand.visual_style && typeof brand.visual_style === 'string') {
+    const style = brand.visual_style.trim().slice(0, 60)
+    if (style) parts.push(style)
+  }
+
+  parts.push('smooth natural motion, no text overlays, no watermarks')
+
+  return parts.filter(Boolean).join('. ')
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // NEGATIVE PROMPT BUILDER
 // Tells fal.ai what to avoid — kills the generic AI look
 // ─────────────────────────────────────────────────────────────────────────────
