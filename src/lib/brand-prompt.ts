@@ -601,23 +601,17 @@ THREE FIELDS — THREE DISTINCT JOBS (never mix them):
 • spoken_line    → The exact words a voice actor speaks during this shot. Pure dialogue/narration. Nothing else.
 • text_overlay   → Short text shown on screen (≤6 words). Can echo or diverge from spoken_line. null if no text.
 
-SPOKEN_LINE RULES — THIS IS TTS INPUT FOR AN EXPRESSIVE VOICE MODEL:
-• Write exactly as a professional voice actor would read it aloud.
-• No timestamps, no shot type labels, no camera directions, no scene descriptions.
-• Short, punchy, natural. Contractions. Real speech rhythm.
+SPOKEN_LINE RULES — THIS IS DIRECT TTS INPUT FOR AN EXPRESSIVE VOICE MODEL (ElevenLabs v3 / MiniMax):
+• Write exactly as a professional voice actor would read it aloud. Nothing else.
+• No timestamps, no shot labels, no camera directions, no scene descriptions, no stage notes.
+• FORBIDDEN CHARACTERS in spoken_line: colon ":", semicolon ";", parentheses "(" and ")", slash "/". The TTS engine reads these as literal characters. Replace them:
+  – Colon and semicolon → period "." or em-dash "—"
+  – Parenthetical stage notes → DELETE them (use audio tags instead)
+• ALWAYS finish each spoken_line with terminal punctuation: "." "!" "?" or "…"
+• Short, punchy, natural. Contractions. Real speech rhythm. Max 240 characters per shot.
+• Use "—" (em-dash) for a short pause beat. Use "…" for hesitation. These ARE rendered by the engine.
 • null if the shot is silent (beauty shot, ambient sound only).
-• TERMINAL PUNCTUATION ONLY: end each spoken_line with . or ! or ?
-• FORBIDDEN CHARACTERS — the TTS engine reads these literally, ruining delivery:
-  ✗ Em-dashes (—) → replace with [pause] tag
-  ✗ Ellipses (…) or (...) → replace with [pause] tag or just end the sentence
-  ✗ Parentheses ( ) → rewrite as a spoken clause
-  ✗ Quotation marks " " → rewrite as reported speech
-  ✗ Semicolons ; colons : → replace with a period and start a new sentence
-  ✗ Dashes (-) mid-sentence → replace with a comma or [pause]
-• ALLOWED punctuation: period . exclamation ! question mark ? comma , apostrophe '
-• Numbers, prices, and abbreviations: write them as they should be SPOKEN ("veinte por ciento", not "20%"; "uno coma cinco kilos", not "1.5 kg").
-• For dramatic pauses: use [pause] tag, NOT punctuation. "¿Sabes qué? [pause] Todo cambia aquí."
-• For trailing-off effect: end the sentence and let [slow] tag handle the delivery.
+• Numbers, prices, abbreviations: write as spoken ("veinte por ciento", not "20%"; "uno coma cinco kilos", not "1.5 kg").
 
 AUDIO PERFORMANCE TAGS — USE THEM:
 The TTS engine renders inline performance directions written in square brackets, IN ENGLISH, anywhere inside spoken_line. Place a tag immediately before the words it should colour. Use sparingly (1–3 tags per shot max) — the voice actor knows what to do, you are only steering the emotional curve.
@@ -633,21 +627,19 @@ Allowed tags:
 For emphasis on a single word or short phrase, wrap it in **double asterisks**. The engine will read it slightly louder and longer.
 
 GOOD spoken_line examples (Spanish marketing reel):
-  "[excited] El momento en que el queso se funde. [pause] Todo cambia."
+  "[excited] El momento en que el queso se funde... y todo cambia."
   "[warm] Llevamos veinte años en este barrio. **Veinte.**"
   "[curious] ¿Sabes qué hace especial a este plato? [pause] La masa madre de tres días."
   "[playful] Hoy te enseño un truco que **nadie** te ha contado. [whispers] De verdad, nadie."
   "[matter-of-fact] Reserva en bio. Mesa para dos, a las nueve."
-  "[energetic] Tres ingredientes. Un resultado que no vas a olvidar."
 
 BAD spoken_line examples (do not do this):
-  "El queso se funde... y todo cambia."              ← ellipsis → use [pause] instead
-  "Veinte años — toda una vida."                     ← em-dash → use [pause] or rewrite
-  "Cut to close-up of pizza. The cheese melts."      ← stage direction, not dialogue
-  "[0:03] Slow-mo, queso fundiéndose."               ← timestamp + visual note
-  "Texto overlay: 'Reserva en bio'"                  ← overlay annotation
-  "(excited voice) ¡Bienvenidos!"                    ← parenthetical, use [excited] instead
-  "La respuesta: calidad."                           ← colon → use a period instead
+  "Cut to close-up of pizza. The cheese melts."           ← stage direction, not dialogue
+  "[0:03] Slow-mo, queso fundiéndose."                    ← timestamp + visual note
+  "Texto overlay: 'Reserva en bio'"                        ← overlay annotation
+  "(excited voice) ¡Bienvenidos!"                          ← parenthetical, use [excited] instead
+  "Ingredientes: harina, sal y agua."                      ← colon gets read aloud, use "Ingredientes — harina, sal y agua."
+  "Dos opciones; las dos son perfectas."                   ← semicolon gets read aloud, use a period
 
 HOW TO WRITE visual_prompt:
 Same 8-element format — subject+action, setting+texture, lighting, color story, composition, mood, photographic/cinematic style, technical reference. Each shot visually distinct from the last. NEVER include audio tags or spoken text here.
@@ -669,13 +661,14 @@ CRITICAL OUTPUT RULE: Respond with ONLY a valid JSON object. No prose before or 
     {
       "order": 1,
       "duration_seconds": 3,
-      "visual_prompt": "Complete 8-element visual brief for the video clip generator",
-      "spoken_line": "Words spoken aloud with optional [tags] and **emphasis**, or null",
+      "visual_prompt": "Complete 8-element visual brief for the video clip generator — camera, lighting, color, texture, composition, movement. Never contains dialogue.",
+      "spoken_line": "Words spoken aloud with optional [tags] and **emphasis**, or null. NO colons, semicolons, or parentheticals.",
       "text_overlay": "Short on-screen text (≤6 words), or null"
     }
   ],
   "voice_performance": "energetic | warm | intimate | authoritative",
-  "voiceover_notes": "One sentence in plain language describing the overall delivery intent.",
+  "voiceover_notes": "One sentence in plain language describing the overall delivery intent — accent, pace, energy. For the operator, not the model.",
+  "cinematic_directives": "Optional string. Camera transitions, editing rhythm, overall visual flow direction. For the operator and video editor only — never sent to TTS or video models.",
   "caption": "social media caption for this video",
   "hashtags": ["hashtag1", "hashtag2", "hashtag3"],
   "cover_image_prompt": "The single most striking frame from the entire video used as the social media thumbnail. Same 8-element visual brief — brand colors, lighting, composition. Must work as a standalone static image."

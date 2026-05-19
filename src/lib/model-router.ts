@@ -8,7 +8,21 @@
 export type TextModel = 'claude-opus-4-7' | 'claude-sonnet-4-6' | 'deepseek-chat'
 export type ImageMode = 'text-to-image' | 'reference-composite' | 'reference-edit'
 export type VideoMode = 'text-to-video' | 'image-to-video' | 'reference-to-video'
-export type AudioMode = 'voice-clone' | 'voice-design' | 'music'
+export type AudioMode = 'voice-clone' | 'voice-design' | 'music' | 'sfx'
+
+// Generation tier — controls model quality vs cost
+export type RouteTier = 'production' | 'test'
+
+// Language codes supported by the audio chain
+export type Language = 'es' | 'en' | 'ca'
+
+// Video purpose — maps to the right model family
+export type VideoPurpose = 'broll' | 'spokesperson' | 'product_motion' | 'artistic'
+
+export interface AudioChainEntry {
+  provider: 'fal' | 'elevenlabs' | 'hedra'
+  model: string
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // FAL.AI PROFESSIONAL MODEL REGISTRY
@@ -31,73 +45,43 @@ export const FAL_IMAGE_MODELS = {
 } as const
 
 export const FAL_VIDEO_MODELS = {
-  // ── Archetype A: Talking head / lip-sync ─────────────────────────────────
-  HAPPYHORSE_T2V:  'alibaba/happy-horse/text-to-video',
-  HAPPYHORSE_REF:  'alibaba/happy-horse/reference-to-video',
-
-  // ── Archetype B: Product showcase / cinematic still→motion ───────────────
-  // Seedance 2.0: multi-reference-image cinematic, best product brand films
-  SEEDANCE_T2V:    'bytedance/seedance-2.0/text-to-video',
-  SEEDANCE_REF:    'bytedance/seedance-2.0/reference-to-video',
-  SEEDANCE_FAST:   'bytedance/seedance-2.0/fast/text-to-video',
-  // Kling 2.6 Pro: reliable i2v product animation (~€0.37/5s)
-  KLING_26_I2V:    'fal-ai/kling-video/v2.6/pro/image-to-video',
-
-  // ── Archetype C: Lifestyle brand film + voiceover (default) ──────────────
-  // Veo 3.1: Google's gold standard, native audio OFF (we supply voiceover)
-  VEO3:            'fal-ai/veo3',
-  VEO3_FAST:       'fal-ai/veo3/fast',
-  // Wan 2.7: strong cinematic quality, fast queue, good cost-quality for TEST
-  WAN_27:          'fal-ai/wan/v2.7',
-  // Luma Ray Flash 2: 720p, cheapest viable quality for test/iteration
-  LUMA_RAY2:       'fal-ai/luma-dream-machine/ray-2',
-  LUMA_RAY2_FLASH: 'fal-ai/luma-dream-machine/ray-2-flash',
-
-  // ── Archetype D: Explainer / motion graphics ─────────────────────────────
-  PIKA_22:         'fal-ai/pika/v2.2/text-to-video',
-
-  // ── Archetype E: Quick-cut social ad (multi-shot) ────────────────────────
-  HAILUO_02:       'fal-ai/minimax/hailuo-02/pro/text-to-video',
-
-  // ── Product image → animated 4K showcase ────────────────────────────────
-  LTX_I2V:        'fal-ai/ltx-2/image-to-video',
-  LTX_T2V:        'fal-ai/ltx-2/text-to-video',
-
-  // ── Legacy Kling (backward compat) ───────────────────────────────────────
-  KLING_I2V_STD:  'fal-ai/kling-video/v3/standard/image-to-video',
-  KLING_I2V_PRO:  'fal-ai/kling-video/v3/pro/image-to-video',
-  KLING_T2V_STD:  'fal-ai/kling-video/v2.5-turbo/pro/text-to-video',
-  KLING_T2V_PRO:  'fal-ai/kling-video/v2.1/master/text-to-video',
+  // ── 2026 Professional tier ────────────────────────────────────────────────
+  // Cinematic B-roll with native audio — best prompt adherence in 2026
+  VEO_3_T2V_AUDIO:   'fal-ai/veo-3/text-to-video',              // €0.40/s w/audio
+  VEO_3_T2V_SILENT:  'fal-ai/veo-3/text-to-video/silent',       // €0.20/s no audio
+  VEO_3_I2V:         'fal-ai/veo-3/image-to-video',             // €0.40/s i2v
+  // Cheapest professional B-roll — great test-tier stand-in (~€0.045/s)
+  HAILUO_02_STD:     'fal-ai/minimax/hailuo-02/standard',
+  HAILUO_02_PRO:     'fal-ai/minimax/hailuo-02/pro',
+  // Spokesperson / lip-sync / narrative — #1 ranked video model
+  HAPPYHORSE_T2V:    'alibaba/happy-horse/text-to-video',
+  HAPPYHORSE_REF:    'alibaba/happy-horse/reference-to-video',
+  // Hedra Character-3 — photo → talking avatar with native audio sync
+  HEDRA_CHAR_3:      'fal-ai/hedra/character-3',
+  // Artistic brand films — 9 reference images + audio, cinema-grade
+  SEEDANCE_T2V:      'bytedance/seedance-2.0/text-to-video',
+  SEEDANCE_REF:      'bytedance/seedance-2.0/reference-to-video',
+  // Product image → 4K video with synchronized audio
+  LTX_I2V:           'fal-ai/ltx-2/image-to-video',
+  LTX_T2V:           'fal-ai/ltx-2/text-to-video',
+  LTX_2_FAST:        'fal-ai/ltx-2/fast/text-to-video',         // cheap test-tier i2v
+  // Legacy Kling (kept for backward compat)
+  KLING_I2V_STD:     'fal-ai/kling-video/v3/standard/image-to-video',
+  KLING_I2V_PRO:     'fal-ai/kling-video/v3/pro/image-to-video',
+  KLING_T2V_STD:     'fal-ai/kling-video/v2.5-turbo/pro/text-to-video',
+  KLING_T2V_PRO:     'fal-ai/kling-video/v2.1/master/text-to-video',
 } as const
 
 export const FAL_AUDIO_MODELS = {
   // Voice clone from 3-second reference sample — broadcast quality 48kHz
-  VOICE_CLONE:     'fal-ai/lux-tts',
+  VOICE_CLONE:          'fal-ai/lux-tts',
   // Custom voice persona from description — 10 languages
-  VOICE_DESIGN:    'fal-ai/minimax/voice-design',
-  // MiniMax Speech-02-HD — top of Speech Arena (ELO 1163), strong ES + EN
-  MINIMAX_HD:      'fal-ai/minimax/speech-02-hd',
-  // Background music / jingles — full song generation
-  MUSIC:           'fal-ai/minimax-music',
+  VOICE_DESIGN:         'fal-ai/minimax/voice-design',
+  // MiniMax Speech 02 HD — multilingual TTS, professional quality, no Catalan
+  MINIMAX_SPEECH_HD:    'fal-ai/minimax/speech-02-hd',
+  // Background music / jingles — full song generation (~€0.035/track)
+  MUSIC:                'fal-ai/minimax-music',
 } as const
-
-// TTS provider identifiers used across the pipeline
-export const TTS_PROVIDERS = {
-  ELEVENLABS: 'elevenlabs',   // PRO: eleven_v3, voice clone, best ES+EN prosody
-  OPENAI:     'openai',       // TEST: gpt-4o-mini-tts, $0.015/min, no cloning
-  MINIMAX:    'minimax',      // FALLBACK: fal-ai/minimax/speech-02-hd, strong ES+EN
-  AZURE:      'azure',        // CATALAN ONLY: ca-ES native neural voice
-} as const
-export type TTSProviderID = typeof TTS_PROVIDERS[keyof typeof TTS_PROVIDERS]
-
-// Video provider identifiers
-export const VIDEO_PROVIDERS = {
-  FAL:        'fal',          // primary — all fal.ai models
-  HEDRA:      'hedra',        // specialist — archetype A talking head (direct API)
-  RUNWAY:     'runway',       // specialist — archetype D explainer (direct API)
-  HIGGSFIELD: 'higgsfield',   // specialist — archetype B DoP camera moves (WaveSpeed)
-} as const
-export type VideoProviderID = typeof VIDEO_PROVIDERS[keyof typeof VIDEO_PROVIDERS]
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ROUTING CONTEXT
@@ -114,6 +98,10 @@ export interface RoutingContext {
   needs_spokesperson?: boolean // human lip-sync video — route to HappyHorse
   has_image_source?: boolean   // product still → animate — route to LTX
   is_hero?: boolean
+  // Multi-tier routing (Phase 1+)
+  tier?: RouteTier             // 'production' | 'test' — controls model quality vs cost
+  language?: Language          // 'es' | 'en' | 'ca' — audio chain language
+  video_purpose?: VideoPurpose // 'broll' | 'spokesperson' | 'product_motion' | 'artistic'
 }
 
 export interface ImageRouteResult {
@@ -271,6 +259,100 @@ export function routeAudioModel(has_voice_reference: boolean): AudioRouteResult 
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// MULTI-TIER MODEL CHAINS
+// These return an ordered list of provider+model to attempt in sequence.
+// The caller tries the first, falls back on failure to the next, and so on.
+// ─────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Audio (voiceover) chain per tier × language.
+ *
+ * Catalan always pins ElevenLabs v3 first — MiniMax and most others have no CA
+ * support. Test tier uses MiniMax first (€0.10/1k) for ES/EN to avoid spend
+ * during pipeline iteration.
+ */
+export function audioModelChain(
+  ctx: Pick<RoutingContext, 'tier' | 'language'>
+): AudioChainEntry[] {
+  const { tier = 'production', language = 'es' } = ctx
+
+  // Catalan: ElevenLabs only regardless of tier (MiniMax has no ca support)
+  if (language === 'ca') {
+    return [
+      { provider: 'elevenlabs', model: 'eleven_v3' },
+      { provider: 'elevenlabs', model: 'eleven_multilingual_v2' },
+    ]
+  }
+
+  if (tier === 'test') {
+    return [
+      { provider: 'fal',        model: FAL_AUDIO_MODELS.MINIMAX_SPEECH_HD },
+      { provider: 'elevenlabs', model: 'eleven_multilingual_v2' },
+    ]
+  }
+
+  // Production: ElevenLabs v3 (expressive audio tags) → MiniMax HD → ElevenLabs v2
+  return [
+    { provider: 'elevenlabs', model: 'eleven_v3' },
+    { provider: 'fal',        model: FAL_AUDIO_MODELS.MINIMAX_SPEECH_HD },
+    { provider: 'elevenlabs', model: 'eleven_multilingual_v2' },
+  ]
+}
+
+/**
+ * Video model chain per purpose × tier.
+ *
+ * Returns ordered list of fal.ai model IDs to attempt in sequence.
+ * Production chain uses the most capable models for each purpose type.
+ * Test chain uses the cheapest viable models (~€0.045/s Hailuo vs €0.40/s Veo3).
+ */
+export function videoModelChain(
+  ctx: Pick<RoutingContext, 'tier' | 'video_purpose' | 'has_brand_images' | 'has_image_source'>
+): string[] {
+  const { tier = 'production', video_purpose = 'broll', has_brand_images = false, has_image_source = false } = ctx
+
+  if (tier === 'test') {
+    const testChains: Record<VideoPurpose, string[]> = {
+      broll:          [FAL_VIDEO_MODELS.HAILUO_02_STD, FAL_VIDEO_MODELS.LTX_T2V],
+      spokesperson:   [FAL_VIDEO_MODELS.HEDRA_CHAR_3,  FAL_VIDEO_MODELS.HAILUO_02_STD],
+      product_motion: [FAL_VIDEO_MODELS.LTX_2_FAST,    FAL_VIDEO_MODELS.LTX_I2V],
+      artistic:       [FAL_VIDEO_MODELS.SEEDANCE_T2V,   FAL_VIDEO_MODELS.HAILUO_02_STD],
+    }
+    return testChains[video_purpose] || testChains.broll
+  }
+
+  const productionChains: Record<VideoPurpose, string[]> = {
+    broll: [
+      FAL_VIDEO_MODELS.VEO_3_T2V_AUDIO,
+      FAL_VIDEO_MODELS.KLING_T2V_PRO,
+      FAL_VIDEO_MODELS.HAILUO_02_STD,
+    ],
+    spokesperson: [
+      FAL_VIDEO_MODELS.HEDRA_CHAR_3,
+      FAL_VIDEO_MODELS.HAPPYHORSE_T2V,
+      FAL_VIDEO_MODELS.VEO_3_T2V_AUDIO,
+    ],
+    product_motion: has_image_source
+      ? [FAL_VIDEO_MODELS.KLING_I2V_PRO,   FAL_VIDEO_MODELS.VEO_3_I2V,    FAL_VIDEO_MODELS.LTX_I2V]
+      : [FAL_VIDEO_MODELS.VEO_3_T2V_AUDIO, FAL_VIDEO_MODELS.KLING_T2V_PRO, FAL_VIDEO_MODELS.LTX_T2V],
+    artistic: has_brand_images
+      ? [FAL_VIDEO_MODELS.SEEDANCE_REF,    FAL_VIDEO_MODELS.VEO_3_T2V_AUDIO, FAL_VIDEO_MODELS.HAILUO_02_PRO]
+      : [FAL_VIDEO_MODELS.SEEDANCE_T2V,    FAL_VIDEO_MODELS.VEO_3_T2V_AUDIO, FAL_VIDEO_MODELS.HAILUO_02_PRO],
+  }
+
+  return productionChains[video_purpose] || productionChains.broll
+}
+
+/**
+ * Estimate cost for the first model in a video chain × duration.
+ * Used by the UI to preview generation cost before kicking off.
+ */
+export function estimateChainVideoCost(chain: string[], durationSeconds: number): number {
+  if (chain.length === 0) return 0
+  return estimateVideoCost(chain[0], durationSeconds)
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // ASPECT RATIO HELPERS — model-specific format strings
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -360,26 +442,24 @@ const IMAGE_COSTS_EUR: Record<string, number> = {
 }
 
 const VIDEO_COSTS_EUR_PER_SEC: Record<string, number> = {
-  'alibaba/happy-horse/text-to-video':          0.15,
-  'alibaba/happy-horse/reference-to-video':     0.15,
-  'bytedance/seedance-2.0/text-to-video':       0.25,
-  'bytedance/seedance-2.0/reference-to-video':  0.28,
-  'bytedance/seedance-2.0/fast/text-to-video':  0.22,
-  'fal-ai/veo3':                                0.37,
-  'fal-ai/veo3/fast':                           0.09,
-  'fal-ai/wan/v2.7':                            0.07,
-  'fal-ai/luma-dream-machine/ray-2':            0.09,
-  'fal-ai/luma-dream-machine/ray-2-flash':      0.06,
-  'fal-ai/pika/v2.2/text-to-video':            0.06,
-  'fal-ai/minimax/hailuo-02/pro/text-to-video': 0.07,
-  'fal-ai/kling-video/v2.6/pro/image-to-video': 0.07,
-  'fal-ai/ltx-2/image-to-video':               0.06,
-  'fal-ai/ltx-2/text-to-video':                0.06,
+  // 2026 professional models
+  'fal-ai/veo-3/text-to-video':                  0.40,  // w/native audio
+  'fal-ai/veo-3/text-to-video/silent':           0.20,
+  'fal-ai/veo-3/image-to-video':                 0.40,
+  'fal-ai/minimax/hailuo-02/standard':           0.045, // cheapest professional
+  'fal-ai/minimax/hailuo-02/pro':                0.09,
+  'fal-ai/hedra/character-3':                    0.05,  // talking avatar (per second est.)
+  'alibaba/happy-horse/text-to-video':           0.80,
+  'alibaba/happy-horse/reference-to-video':      0.80,
+  'bytedance/seedance-2.0/text-to-video':        0.27,
+  'bytedance/seedance-2.0/reference-to-video':   0.27,
+  'fal-ai/ltx-2/image-to-video':                 0.12,
+  'fal-ai/ltx-2/text-to-video':                  0.12,
+  'fal-ai/ltx-2/fast/text-to-video':             0.06,
   'fal-ai/kling-video/v3/standard/image-to-video': 0.35,
   'fal-ai/kling-video/v3/pro/image-to-video':      1.40,
-  'hedra/character-3':                          0.05,
-  'runway/gen4-turbo':                          0.045,
-  'higgsfield/dop':                             0.06,
+  'fal-ai/kling-video/v2.5-turbo/pro/text-to-video': 0.35,
+  'fal-ai/kling-video/v2.1/master/text-to-video':    1.40,
 }
 
 const TEXT_COSTS_EUR_PER_1M: Record<TextModel, { input: number; output: number }> = {
@@ -409,232 +489,4 @@ export function estimateCost(model: 'claude' | 'deepseek', inputTokens: number, 
     return (inputTokens * 0.14 + outputTokens * 0.28) / 1_000_000
   }
   return (inputTokens * 3 + outputTokens * 15) / 1_000_000
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// REEL ARCHETYPE SYSTEM
-// Five demand-based archetypes determine which video + TTS model pair is used,
-// mirroring the image routing logic where content type drives model selection.
-// ─────────────────────────────────────────────────────────────────────────────
-
-/**
- * A — Talking head / lip-sync: founder or brand persona speaking to camera
- * B — Product showcase: static image/product animated into cinematic clip
- * C — Lifestyle brand film: B-roll with voiceover (default, most common)
- * D — Explainer / motion graphics: text-heavy, infographic-style
- * E — Quick-cut social ad: multi-shot montage, fast edits
- */
-export type ReelArchetype = 'A' | 'B' | 'C' | 'D' | 'E'
-export type QualityTier   = 'test' | 'pro'
-
-export interface ReelRoutingContext {
-  archetype:           ReelArchetype
-  quality_tier:        QualityTier
-  language:            string          // 'es' | 'en' | 'ca' | etc.
-  has_brand_face:      boolean         // brand-person reference image/video available
-  has_product_image:   boolean         // product still available for i2v
-  has_brand_images:    boolean         // any brand reference images
-  client_tier:         string          // starter | growth | pro
-  hedra_key_set:       boolean         // HEDRA_API_KEY configured
-  runway_key_set:      boolean         // RUNWAY_API_KEY configured
-  higgsfield_key_set:  boolean         // HIGGSFIELD_API_KEY configured (via WaveSpeed)
-}
-
-export interface ReelRouteResult {
-  // Video
-  videoProvider:         VideoProviderID
-  videoModel:            string
-  videoMode:             VideoMode
-  // TTS
-  ttsProvider:           TTSProviderID
-  ttsModel:              string
-  requiresManualVoiceover: boolean    // true when language='ca' and no Azure key
-  // Cost estimates (EUR)
-  estimatedClipCostEur:  number       // per 5-second clip
-  estimatedTtsCostEur:   number       // per ~30-second reel voiceover
-  estimatedTotal30sEur:  number       // 6 clips × clipCost + ttsCost
-  // Routing explanation
-  routingReason:         string
-}
-
-/**
- * Auto-infer the reel archetype from contextual signals when the operator
- * has not explicitly picked one. Explicit selection always wins over inference.
- */
-export function inferReelArchetype(ctx: {
-  needs_spokesperson?: boolean
-  has_product_image?:  boolean
-  direction?:          string
-}): ReelArchetype {
-  const dir = (ctx.direction || '').toLowerCase()
-  if (ctx.needs_spokesperson ||
-      dir.includes('talking') || dir.includes('founder speaks') ||
-      dir.includes('spokesperson') || dir.includes('talking head') ||
-      dir.includes('cara a cámara') || dir.includes('habla a cámara')) {
-    return 'A'
-  }
-  if (ctx.has_product_image ||
-      dir.includes('product') || dir.includes('producto') ||
-      dir.includes('showcase') || dir.includes('product reveal')) {
-    return 'B'
-  }
-  if (dir.includes('explainer') || dir.includes('explicativo') ||
-      dir.includes('motion graphic') || dir.includes('infographic') ||
-      dir.includes('how it works') || dir.includes('step by step')) {
-    return 'D'
-  }
-  if (dir.includes('quick cut') || dir.includes('fast cut') ||
-      dir.includes('social ad') || dir.includes('montage') ||
-      dir.includes('montaje') || dir.includes('cortes rápidos')) {
-    return 'E'
-  }
-  return 'C' // default: lifestyle + voiceover
-}
-
-// Per-archetype model pairs [pro, test] — these are the fal.ai model IDs used
-// when the provider is 'fal'. For specialist providers (Hedra/Runway/Higgsfield),
-// the provider itself knows its model — videoModel is set to the provider's model.
-const ARCHETYPE_FAL_MODELS: Record<
-  ReelArchetype,
-  { pro: string; test: string; mode: VideoMode }
-> = {
-  A: { pro: FAL_VIDEO_MODELS.HAPPYHORSE_T2V, test: FAL_VIDEO_MODELS.HAPPYHORSE_T2V, mode: 'text-to-video' },
-  B: { pro: FAL_VIDEO_MODELS.SEEDANCE_REF,   test: FAL_VIDEO_MODELS.KLING_26_I2V,   mode: 'reference-to-video' },
-  C: { pro: FAL_VIDEO_MODELS.VEO3_FAST,      test: FAL_VIDEO_MODELS.WAN_27,         mode: 'text-to-video' },
-  D: { pro: FAL_VIDEO_MODELS.PIKA_22,        test: FAL_VIDEO_MODELS.PIKA_22,        mode: 'text-to-video' },
-  E: { pro: FAL_VIDEO_MODELS.SEEDANCE_FAST,  test: FAL_VIDEO_MODELS.HAILUO_02,      mode: 'text-to-video' },
-}
-
-const CLIP_COST_EUR: Record<string, number> = {
-  // Archetype C
-  [FAL_VIDEO_MODELS.VEO3]:            1.85,
-  [FAL_VIDEO_MODELS.VEO3_FAST]:       0.46,
-  [FAL_VIDEO_MODELS.WAN_27]:          0.37,
-  [FAL_VIDEO_MODELS.LUMA_RAY2]:       0.46,
-  [FAL_VIDEO_MODELS.LUMA_RAY2_FLASH]: 0.28,
-  // Archetype A
-  [FAL_VIDEO_MODELS.HAPPYHORSE_T2V]:  0.74,
-  [FAL_VIDEO_MODELS.HAPPYHORSE_REF]:  0.74,
-  // Archetype B
-  [FAL_VIDEO_MODELS.SEEDANCE_REF]:    1.39,
-  [FAL_VIDEO_MODELS.SEEDANCE_T2V]:    1.25,
-  [FAL_VIDEO_MODELS.SEEDANCE_FAST]:   1.11,
-  [FAL_VIDEO_MODELS.KLING_26_I2V]:    0.37,
-  // Archetype D
-  [FAL_VIDEO_MODELS.PIKA_22]:         0.28,
-  // Archetype E
-  [FAL_VIDEO_MODELS.HAILUO_02]:       0.37,
-  // LTX
-  [FAL_VIDEO_MODELS.LTX_I2V]:         0.28,
-  // Hedra (direct API, per-second)
-  'hedra/character-3':                 0.25,
-  // Runway Gen-4 Turbo
-  'runway/gen4-turbo':                 0.23,
-  // Higgsfield DoP (via WaveSpeed)
-  'higgsfield/dop':                    0.30,
-}
-
-const TTS_COST_EUR_PER_30S: Record<TTSProviderID, number> = {
-  elevenlabs: 0.40,   // ~1333 chars × $0.30/1k = ~€0.40 (promo price)
-  openai:     0.05,   // $0.015/min × 0.5 min = $0.0075 ≈ €0.05
-  minimax:    0.15,   // ~$0.15/min estimate via fal.ai
-  azure:      0.10,   // ~$22/1M chars, ~450 chars/30s ≈ €0.01 (effectively free)
-}
-
-export function routeReelGeneration(ctx: ReelRoutingContext): ReelRouteResult {
-  const {
-    archetype, quality_tier, language,
-    has_brand_face, has_product_image, has_brand_images,
-    hedra_key_set, runway_key_set, higgsfield_key_set,
-  } = ctx
-
-  // ── Catalan: manual voiceover required ───────────────────────────────────
-  const requiresManualVoiceover = language === 'ca'
-  const ttsProvider: TTSProviderID = requiresManualVoiceover
-    ? 'azure'                           // placeholder; UI shows manual badge
-    : quality_tier === 'test'
-      ? 'openai'
-      : 'elevenlabs'
-  const ttsModel = ttsProvider === ('openai' as TTSProviderID) ? 'gpt-4o-mini-tts'
-    : ttsProvider === ('azure'   as TTSProviderID) ? 'microsoft/azure-neural-tts'
-    : ttsProvider === ('minimax' as TTSProviderID) ? FAL_AUDIO_MODELS.MINIMAX_HD
-    : 'eleven_v3'
-
-  // ── Video routing: specialist providers first, fal.ai as default ──────────
-  let videoProvider: VideoProviderID = 'fal'
-  let videoModel: string
-  let videoMode: VideoMode
-  let reason: string
-
-  const falPair = ARCHETYPE_FAL_MODELS[archetype]
-
-  // Archetype A — Hedra Character 3 if key set, else HappyHorse
-  if (archetype === 'A') {
-    if (hedra_key_set && quality_tier === 'pro') {
-      videoProvider = 'hedra'
-      videoModel    = 'hedra/character-3'
-      videoMode     = 'text-to-video'
-      reason        = 'A/pro: Hedra Character 3 — 10-min lip-sync, purpose-built talking head'
-    } else {
-      videoProvider = 'fal'
-      videoModel    = has_brand_face ? FAL_VIDEO_MODELS.HAPPYHORSE_REF : FAL_VIDEO_MODELS.HAPPYHORSE_T2V
-      videoMode     = has_brand_face ? 'reference-to-video' : 'text-to-video'
-      reason        = `A/${quality_tier}: HappyHorse${has_brand_face ? ' ref-to-video' : ' t2v'}${hedra_key_set ? '' : ' (HEDRA_API_KEY not set)'}`
-    }
-  // Archetype B — Higgsfield DoP for premium camera moves, else Seedance/Kling
-  } else if (archetype === 'B') {
-    if (higgsfield_key_set && quality_tier === 'pro') {
-      videoProvider = 'higgsfield'
-      videoModel    = 'higgsfield/dop'
-      videoMode     = 'image-to-video'
-      reason        = 'B/pro: Higgsfield DoP — signature cinematic camera moves on still imagery'
-    } else if (quality_tier === 'pro') {
-      videoProvider = 'fal'
-      videoModel    = has_brand_images ? FAL_VIDEO_MODELS.SEEDANCE_REF : FAL_VIDEO_MODELS.SEEDANCE_T2V
-      videoMode     = has_brand_images ? 'reference-to-video' : 'text-to-video'
-      reason        = `B/pro: Seedance 2.0 ${has_brand_images ? 'ref' : 't2v'} — cinematic product with multi-reference`
-    } else {
-      videoProvider = 'fal'
-      videoModel    = has_product_image ? FAL_VIDEO_MODELS.KLING_26_I2V : FAL_VIDEO_MODELS.SEEDANCE_FAST
-      videoMode     = has_product_image ? 'image-to-video' : 'text-to-video'
-      reason        = `B/test: ${has_product_image ? 'Kling 2.6 i2v' : 'Seedance Fast'}`
-    }
-  // Archetype D — Runway Gen-4 Turbo for explainers, else Pika 2.2
-  } else if (archetype === 'D') {
-    if (runway_key_set && quality_tier === 'pro') {
-      videoProvider = 'runway'
-      videoModel    = 'runway/gen4-turbo'
-      videoMode     = 'text-to-video'
-      reason        = 'D/pro: Runway Gen-4 Turbo + Aleph edits — best for text-overlay explainers'
-    } else {
-      videoProvider = 'fal'
-      videoModel    = FAL_VIDEO_MODELS.PIKA_22
-      videoMode     = 'text-to-video'
-      reason        = `D/${quality_tier}: Pika 2.2${runway_key_set ? '' : ' (RUNWAY_API_KEY not set)'}`
-    }
-  // Archetypes C + E — fal.ai only
-  } else {
-    videoProvider = 'fal'
-    videoModel    = quality_tier === 'pro' ? falPair.pro : falPair.test
-    videoMode     = falPair.mode
-    reason        = `${archetype}/${quality_tier}: ${videoModel.split('/').pop()}`
-  }
-
-  const estimatedClipCostEur  = CLIP_COST_EUR[videoModel] ?? 0.46
-  const estimatedTtsCostEur   = requiresManualVoiceover ? 0 : (TTS_COST_EUR_PER_30S[ttsProvider] ?? 0.40)
-  const estimatedTotal30sEur  = estimatedClipCostEur * 6 + estimatedTtsCostEur
-
-  return {
-    videoProvider, videoModel, videoMode,
-    ttsProvider, ttsModel, requiresManualVoiceover,
-    estimatedClipCostEur, estimatedTtsCostEur, estimatedTotal30sEur,
-    routingReason: reason,
-  }
-}
-
-export function estimateTTSCost(provider: TTSProviderID, characterCount: number): number {
-  if (provider === 'openai')     return characterCount * 0.000015
-  if (provider === 'minimax')    return characterCount * 0.0001
-  if (provider === 'azure')      return characterCount * 0.000022
-  return characterCount * 0.0003  // elevenlabs
 }

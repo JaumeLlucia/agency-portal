@@ -56,17 +56,6 @@ const TONES = [
 
 type ToneId = typeof TONES[number]['id']
 
-type ReelArchetype = 'A' | 'B' | 'C' | 'D' | 'E'
-type QualityTier   = 'test' | 'pro'
-
-const ARCHETYPES: { id: ReelArchetype; label: string; desc: string; proModel: string; testModel: string; proCost: string; testCost: string }[] = [
-  { id: 'A', label: 'Talking head',   desc: 'Founder/spokesperson speaking to camera (lip-sync)',  proModel: 'Hedra C3',       testModel: 'HappyHorse', proCost: '~€1.5/clip',  testCost: '~€0.74/clip' },
-  { id: 'B', label: 'Product',        desc: 'Cinematic product showcase, animated still imagery',   proModel: 'Seedance 2.0',   testModel: 'Kling 2.6',  proCost: '~€1.4/clip',  testCost: '~€0.37/clip' },
-  { id: 'C', label: 'Lifestyle',      desc: 'Brand film with voiceover, B-roll (default)',          proModel: 'Veo 3.1 Fast',   testModel: 'Wan 2.7',    proCost: '~€0.46/clip', testCost: '~€0.37/clip' },
-  { id: 'D', label: 'Explainer',      desc: 'Motion graphics, text-heavy, how-it-works',            proModel: 'Runway Gen-4',   testModel: 'Pika 2.2',   proCost: '~€0.23/clip', testCost: '~€0.28/clip' },
-  { id: 'E', label: 'Quick-cut ad',   desc: 'Multi-shot social ad, fast edits, montage',            proModel: 'Seedance Fast',  testModel: 'Hailuo 02',  proCost: '~€1.1/clip',  testCost: '~€0.37/clip' },
-]
-
 export default function ContentDetailPage() {
   const params = useParams()
   const clientId = params.id as string
@@ -104,6 +93,18 @@ export default function ContentDetailPage() {
   const [editableShots, setEditableShots] = useState<any[]>([])
   const [savingShots,   setSavingShots]   = useState(false)
 
+  // Generation tier — controls model quality vs cost
+  // 'production' = professional models (€6–10/reel), 'test' = cheap models (€0.50/reel)
+  type GenerationTier = 'production' | 'test'
+  const [generationTier, setGenerationTier] = useState<GenerationTier>('test')
+
+  // Music + SFX state
+  const [musicUrl,          setMusicUrl]          = useState<string | null>(null)
+  const [generatingMusic,   setGeneratingMusic]   = useState(false)
+  const [sfxUrls,           setSfxUrls]           = useState<string[]>([])
+  const [generatingSfx,     setGeneratingSfx]     = useState(false)
+  const [sfxDescription,    setSfxDescription]    = useState('')
+
   // Video clip pipeline state — for reels/videos that already have a script
   const [clipQueue,       setClipQueue]       = useState<any[]>([])
   const [clips,           setClips]           = useState<any[]>([])
@@ -112,10 +113,7 @@ export default function ContentDetailPage() {
   const [clipProgress,    setClipProgress]    = useState(0)
   const [assemblingVideo, setAssemblingVideo] = useState(false)
   const [clipQuality,     setClipQuality]     = useState<'fast' | 'pro'>('fast')
-
-  // Archetype + quality tier — drive demand-based model routing
-  const [videoArchetype, setVideoArchetype] = useState<ReelArchetype>('C')
-  const [qualityTier,    setQualityTier]    = useState<QualityTier>('pro')
+  const [videoPurpose,    setVideoPurpose]    = useState<'broll' | 'spokesperson' | 'product_motion' | 'artistic'>('broll')
 
 
   // Poll the DB for carousel slide images after background generation starts.
@@ -216,18 +214,12 @@ export default function ContentDetailPage() {
           setSelectedTone(perf as ToneId)
         }
 
+        // Seed generation tier from DB (defaults to 'test' for safety)
+        if (loadedItem.generation_tier === 'production') setGenerationTier('production')
+        else setGenerationTier('test')
+
         // Seed editable shots from DB
         if (Array.isArray(meta.shots)) setEditableShots(meta.shots)
-
-        // Seed archetype from DB (item column wins over metadata)
-        const storedArchetype = loadedItem.video_archetype || meta.video_archetype
-        if (['A', 'B', 'C', 'D', 'E'].includes(storedArchetype)) {
-          setVideoArchetype(storedArchetype as ReelArchetype)
-        }
-        // Seed quality tier
-        if (loadedItem.quality_tier === 'test' || loadedItem.quality_tier === 'pro') {
-          setQualityTier(loadedItem.quality_tier as QualityTier)
-        }
 
         // Hydrate clip pipeline state from assembly_manifest if this item
         // has already had clips submitted or completed.
@@ -237,6 +229,8 @@ export default function ContentDetailPage() {
         if (Array.isArray(manifest.clips))      setClips(manifest.clips)
         if (Array.isArray(manifest.clip_queue)) setClipQueue(manifest.clip_queue)
         if (manifest.quality === 'pro')         setClipQuality('pro')
+        if (manifest.music_url)                 setMusicUrl(manifest.music_url)
+        if (Array.isArray(manifest.sfx_urls))   setSfxUrls(manifest.sfx_urls)
       } catch (e: any) {
         setLoadError(e.message || 'Failed to load')
       } finally {
@@ -601,12 +595,12 @@ export default function ContentDetailPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          client_id:   clientId,
-          item_id:     itemId,
-          voiceover:   voiceoverText,
-          voice_id:    selectedVoice,
-          tone:        selectedTone,
-          quality_tier: qualityTier,
+          client_id: clientId,
+          item_id: itemId,
+          voiceover: voiceoverText,
+          voice_id: selectedVoice,
+          tone: selectedTone,
+          tier: generationTier,
         }),
       })
       const data = await res.json()
@@ -632,12 +626,12 @@ export default function ContentDetailPage() {
   async function saveShots() {
     setSavingShots(true)
     setError('')
-    // Re-derive voiceover text from the (now-edited) spoken lines so the
-    // voiceover textarea always reflects what will be sent to ElevenLabs.
+    // Re-derive voiceover text from the (now-edited) spoken lines.
+    // Join with \n\n so ElevenLabs v3 renders a real pause between shots.
     const freshVoiceover = editableShots
       .filter((s: any) => s.spoken_line && String(s.spoken_line).trim())
       .map((s: any) => String(s.spoken_line).trim())
-      .join(' ')
+      .join('\n\n')
     const newMeta = {
       ...(typeof item.metadata === 'string'
         ? (() => { try { return JSON.parse(item.metadata) } catch { return {} } })()
@@ -702,16 +696,19 @@ export default function ContentDetailPage() {
     setGeneratingClips(true)
     setClipProgress(0)
 
+    // Persist the selected tier to DB before generation so n8n + status route can read it
+    await patch({ generation_tier: generationTier })
+
     const res = await fetch('/api/content/generate-video', {
       method:  'POST',
       headers: { 'Content-Type': 'application/json' },
       body:    JSON.stringify({
-        client_id:    clientId,
-        item_id:      itemId,
+        client_id:     clientId,
+        item_id:       itemId,
         shots,
-        archetype:    videoArchetype,
-        quality_tier: qualityTier,
-        quality:      clipQuality,    // legacy compat
+        quality:       clipQuality,
+        tier:          generationTier,
+        video_purpose: videoPurpose,
       }),
     })
     const data = await res.json()
@@ -800,6 +797,65 @@ export default function ContentDetailPage() {
 
     setSuccess('Assembly job queued. Final MP4 will be ready in a few minutes.')
     setItem((prev: any) => ({ ...prev, status: 'assembling' }))
+  }
+
+  async function generateMusic() {
+    if (!item) return
+    setGeneratingMusic(true)
+    setError('')
+    const res = await fetch('/api/content/generate-music', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_id: clientId,
+        item_id: itemId,
+        mood: item.direction?.slice(0, 120) || 'warm upbeat marketing background music',
+        duration_seconds: (() => {
+          const meta = typeof item.metadata === 'string' ? JSON.parse(item.metadata || '{}') : (item.metadata || {})
+          const shots: any[] = Array.isArray(meta.shots) ? meta.shots : []
+          return shots.reduce((sum: number, s: any) => sum + (s.duration_seconds || 5), 0) || 25
+        })(),
+        tier: generationTier,
+      }),
+    })
+    const data = await res.json()
+    setGeneratingMusic(false)
+    if (res.ok && data.music_url) {
+      setMusicUrl(data.music_url)
+      setSuccess(`Music generated with ${data.provider_used} ✓`)
+      setTimeout(() => setSuccess(''), 3000)
+    } else {
+      setError(data.error || 'Music generation failed')
+    }
+  }
+
+  async function generateSfx() {
+    if (!sfxDescription.trim()) {
+      setError('Describe the sound effect first')
+      return
+    }
+    setGeneratingSfx(true)
+    setError('')
+    const res = await fetch('/api/content/generate-sfx', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        client_id: clientId,
+        item_id: itemId,
+        description: sfxDescription.trim(),
+        duration_seconds: 3,
+      }),
+    })
+    const data = await res.json()
+    setGeneratingSfx(false)
+    if (res.ok && data.sfx_url) {
+      setSfxUrls(data.sfx_urls || [data.sfx_url])
+      setSfxDescription('')
+      setSuccess('SFX generated ✓')
+      setTimeout(() => setSuccess(''), 3000)
+    } else {
+      setError(data.error || 'SFX generation failed')
+    }
   }
 
   function addHashtag(raw: string) {
@@ -1138,13 +1194,60 @@ export default function ContentDetailPage() {
             </div>
           )}
 
-          {/* Script review banner */}
+          {/* Script review banner — includes tier toggle */}
           {item.status === 'script_review' && (
             <div style={{ marginBottom: '20px', padding: '14px 16px', background: '#1a1410', border: '1px solid #C4956A44', borderRadius: '8px' }}>
               <div style={{ fontWeight: '500', fontSize: '13px', color: '#C4956A', marginBottom: '4px' }}>Script ready — edit scenes, then generate voiceover</div>
-              <p style={{ margin: 0, fontSize: '12px', color: '#666', lineHeight: 1.6 }}>
-                Step 1: Review and edit scene spoken lines and visuals below. Step 2: Pick a voice + tone and click Generate voiceover. Step 3: After approving the audio, click Generate clips to start Kling.
+              <p style={{ margin: 0, fontSize: '12px', color: '#666', lineHeight: 1.6, marginBottom: '12px' }}>
+                Step 1: Review and edit scene spoken lines and visuals below. Step 2: Pick a voice + tone and click Generate voiceover. Step 3: After approving the audio, click Generate clips.
               </p>
+
+              {/* Generation tier toggle */}
+              <div style={{ borderTop: '1px solid #2a2014', paddingTop: '12px' }}>
+                <div style={{ fontSize: '11px', color: '#888', marginBottom: '8px', letterSpacing: '1px', textTransform: 'uppercase' as const }}>Generation quality</div>
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button
+                    onClick={async () => {
+                      setGenerationTier('test')
+                      await patch({ generation_tier: 'test' })
+                    }}
+                    style={{
+                      padding: '6px 14px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                      border: generationTier === 'test' ? '1px solid #8AA8D4' : '1px solid #2a2a2a',
+                      background: generationTier === 'test' ? '#0a1a2a' : 'transparent',
+                      color: generationTier === 'test' ? '#8AA8D4' : '#555',
+                    }}
+                    title="Cheap models for pipeline testing (~€0.50–1.50/reel). Change to Production once the pipeline works."
+                  >
+                    Testing (~€0.50–1.50)
+                  </button>
+                  <button
+                    onClick={async () => {
+                      setGenerationTier('production')
+                      await patch({ generation_tier: 'production' })
+                    }}
+                    style={{
+                      padding: '6px 14px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
+                      border: generationTier === 'production' ? '1px solid #C4956A' : '1px solid #2a2a2a',
+                      background: generationTier === 'production' ? '#1a1410' : 'transparent',
+                      color: generationTier === 'production' ? '#C4956A' : '#555',
+                    }}
+                    title="Professional models (ElevenLabs v3 + Veo 3.1 + Nano Banana Pro). ~€6–10/reel."
+                  >
+                    Production (~€6–10)
+                  </button>
+                </div>
+                {generationTier === 'test' && (
+                  <p style={{ margin: '8px 0 0', fontSize: '11px', color: '#555', lineHeight: 1.5 }}>
+                    Testing: MiniMax Speech HD voiceover + Hailuo 02 video clips. Once the pipeline publishes correctly, switch to Production.
+                  </p>
+                )}
+                {generationTier === 'production' && (
+                  <p style={{ margin: '8px 0 0', fontSize: '11px', color: '#7a5a30', lineHeight: 1.5 }}>
+                    Production: ElevenLabs v3 voiceover + Veo 3.1 video clips. Professional-grade output for client delivery.
+                  </p>
+                )}
+              </div>
             </div>
           )}
 
@@ -1296,45 +1399,6 @@ export default function ContentDetailPage() {
                 </select>
               </div>
 
-              {/* Catalan manual voiceover badge */}
-              {(() => {
-                const lang = voiceoverText ? (
-                  /\b(però|perquè|això|també|aquí|quan|amb|dels|avui|demà)\b/i.test(voiceoverText) ? 'ca' : null
-                ) : null
-                if (lang !== 'ca') return null
-                return (
-                  <div style={{ padding: '10px 12px', background: '#1a1200', border: '1px solid #3a3000', borderRadius: '8px', marginBottom: '12px', fontSize: '12px', color: '#C4956A' }}>
-                    <strong>Catalan detected.</strong> Automated voiceover quality for ca-ES is limited — manual recording recommended. Upload an MP3 below, or configure <code>AZURE_SPEECH_KEY</code> for Azure Neural ca-ES.
-                  </div>
-                )
-              })()}
-
-              {/* Quality tier + TTS engine selector */}
-              <div style={{ marginBottom: '12px' }}>
-                <div style={{ fontSize: '11px', color: '#444', marginBottom: '6px' }}>Voiceover quality</div>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  {([
-                    { key: 'pro'  as QualityTier, label: 'Pro — ElevenLabs v3',       sub: 'Voice clone, expressive tags', color: '#8DB4A0' },
-                    { key: 'test' as QualityTier, label: 'Test — OpenAI Mini-TTS',     sub: '~$0.015/min, fast, no clone',  color: '#8AA8D4' },
-                  ]).map(q => (
-                    <button
-                      key={q.key}
-                      onClick={() => setQualityTier(q.key)}
-                      disabled={isPublished}
-                      style={{
-                        flex: 1, padding: '8px 12px', borderRadius: '8px', textAlign: 'left' as const,
-                        cursor: 'pointer', transition: 'all 0.15s',
-                        border: qualityTier === q.key ? `1px solid ${q.color}` : '1px solid #2a2a2a',
-                        background: qualityTier === q.key ? '#0a0f0a' : 'transparent',
-                      }}
-                    >
-                      <div style={{ fontSize: '12px', color: qualityTier === q.key ? q.color : '#555', fontWeight: '500' }}>{q.label}</div>
-                      <div style={{ fontSize: '10px', color: '#444', marginTop: '2px' }}>{q.sub}</div>
-                    </button>
-                  ))}
-                </div>
-              </div>
-
               <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' as const }}>
                 <button
                   onClick={generateVoiceover}
@@ -1345,7 +1409,7 @@ export default function ContentDetailPage() {
                     fontWeight: '500',
                   }}
                 >
-                  {generatingVoiceover ? 'Generating audio...' : `▶ Generate voiceover (${qualityTier})`}
+                  {generatingVoiceover ? 'Generating audio...' : '▶ Generate voiceover'}
                 </button>
 
                 <button
@@ -1401,66 +1465,31 @@ export default function ContentDetailPage() {
                   Video clips
                 </div>
 
-                {/* Archetype selector + TEST/PRO quality — only before first generation */}
+                {/* Video purpose + quality picker — only relevant before first generation */}
                 {!hasClips && !busy && (
-                  <div style={{ marginBottom: '14px' }}>
-                    {/* Archetype pills */}
-                    <div style={{ fontSize: '11px', color: '#444', marginBottom: '6px' }}>Content archetype</div>
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' as const, marginBottom: '12px' }}>
-                      {ARCHETYPES.map(a => (
+                  <div style={{ marginBottom: '12px' }}>
+                    <div style={{ fontSize: '11px', color: '#444', marginBottom: '6px', letterSpacing: '1px', textTransform: 'uppercase' as const }}>Video style</div>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' as const, marginBottom: '10px' }}>
+                      {([
+                        { key: 'broll',          label: 'B-roll',       desc: generationTier === 'production' ? 'Veo 3.1 w/audio' : 'Hailuo 02' },
+                        { key: 'spokesperson',   label: 'Spokesperson', desc: 'Hedra Character-3' },
+                        { key: 'product_motion', label: 'Product',      desc: generationTier === 'production' ? 'Kling Pro i2v' : 'LTX 2 Fast' },
+                        { key: 'artistic',       label: 'Artistic',     desc: 'Seedance 2.0' },
+                      ] as const).map(p => (
                         <button
-                          key={a.id}
-                          onClick={() => setVideoArchetype(a.id)}
-                          title={a.desc}
+                          key={p.key}
+                          onClick={() => setVideoPurpose(p.key)}
+                          title={p.desc}
                           style={{
                             padding: '5px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
-                            border: videoArchetype === a.id ? '1px solid #8DB4A0' : '1px solid #2a2a2a',
-                            background: videoArchetype === a.id ? '#0a1a14' : 'transparent',
-                            color: videoArchetype === a.id ? '#8DB4A0' : '#555',
+                            border: videoPurpose === p.key ? '1px solid #8AA8D4' : '1px solid #2a2a2a',
+                            background: videoPurpose === p.key ? '#0a1a2a' : 'transparent',
+                            color: videoPurpose === p.key ? '#8AA8D4' : '#555',
                           }}
                         >
-                          {a.id} · {a.label}
+                          {p.label} <span style={{ fontSize: '10px', opacity: 0.6 }}>({p.desc})</span>
                         </button>
                       ))}
-                    </div>
-
-                    {/* Selected archetype detail */}
-                    {(() => {
-                      const a = ARCHETYPES.find(x => x.id === videoArchetype)!
-                      return (
-                        <div style={{ padding: '8px 12px', background: '#0f0f0f', border: '1px solid #1a1a1a', borderRadius: '8px', marginBottom: '10px', fontSize: '11px', color: '#555' }}>
-                          <span style={{ color: '#666' }}>{a.desc}</span>
-                          <span style={{ marginLeft: '12px', color: '#333' }}>PRO: <span style={{ color: '#8DB4A0' }}>{a.proModel} ({a.proCost})</span></span>
-                          <span style={{ marginLeft: '12px', color: '#333' }}>TEST: <span style={{ color: '#8AA8D4' }}>{a.testModel} ({a.testCost})</span></span>
-                        </div>
-                      )
-                    })()}
-
-                    {/* PRO / TEST quality selector */}
-                    <div style={{ fontSize: '11px', color: '#444', marginBottom: '6px' }}>Generation quality</div>
-                    <div style={{ display: 'flex', gap: '8px' }}>
-                      {([
-                        { key: 'pro'  as QualityTier, label: 'PRO',  sub: 'Production quality. Use for client delivery.', color: '#8DB4A0' },
-                        { key: 'test' as QualityTier, label: 'TEST', sub: 'Cheaper model. Pipeline testing only.', color: '#8AA8D4' },
-                      ]).map(q => {
-                        const a = ARCHETYPES.find(x => x.id === videoArchetype)!
-                        const costStr = q.key === 'pro' ? a.proCost : a.testCost
-                        return (
-                          <button
-                            key={q.key}
-                            onClick={() => setQualityTier(q.key)}
-                            style={{
-                              flex: 1, padding: '8px 12px', borderRadius: '8px', textAlign: 'left' as const,
-                              cursor: 'pointer', transition: 'all 0.15s',
-                              border: qualityTier === q.key ? `1px solid ${q.color}` : '1px solid #2a2a2a',
-                              background: qualityTier === q.key ? '#0a0f0a' : 'transparent',
-                            }}
-                          >
-                            <div style={{ fontSize: '12px', color: qualityTier === q.key ? q.color : '#555', fontWeight: '500' }}>{q.label} — {costStr}</div>
-                            <div style={{ fontSize: '10px', color: '#444', marginTop: '2px' }}>{q.sub}</div>
-                          </button>
-                        )
-                      })}
                     </div>
                   </div>
                 )}
@@ -1468,11 +1497,7 @@ export default function ContentDetailPage() {
                 {/* Shot list preview */}
                 <div style={{ background: '#0f0f0f', border: '1px solid #1a1a1a', borderRadius: '8px', padding: '12px', marginBottom: '12px' }}>
                   <div style={{ fontSize: '11px', color: '#555', marginBottom: '8px' }}>
-                    {(() => {
-                      const a = ARCHETYPES.find(x => x.id === videoArchetype)!
-                      const costStr = qualityTier === 'pro' ? a.proCost : a.testCost
-                      return `${shots.length} shots · ${costStr} per clip (${qualityTier.toUpperCase()} · ${qualityTier === 'pro' ? a.proModel : a.testModel})`
-                    })()}
+                    {shots.length} shots · ~{(shots.length * (clipQuality === 'pro' ? 1.40 : 0.35)).toFixed(2)}€ estimate
                   </div>
                   {shots.map((shot: any) => (
                     <div key={shot.order} style={{ marginBottom: '10px', paddingBottom: '10px', borderBottom: '1px solid #141414' }}>
@@ -1547,10 +1572,10 @@ export default function ContentDetailPage() {
                     {pollingClips
                       ? `Rendering... ${clips.length}/${shots.length}`
                       : generatingClips
-                      ? `Submitting to ${ARCHETYPES.find(a => a.id === videoArchetype)?.[qualityTier === 'pro' ? 'proModel' : 'testModel'] || 'provider'}...`
+                      ? 'Submitting to Kling...'
                       : hasClips
-                      ? `↺ Regenerate clips (${qualityTier.toUpperCase()})`
-                      : `▶ Generate ${shots.length} clips · ${qualityTier.toUpperCase()} · ${ARCHETYPES.find(a => a.id === videoArchetype)?.[qualityTier === 'pro' ? 'proCost' : 'testCost'] || ''}`}
+                      ? '↺ Regenerate clips'
+                      : `▶ Generate ${shots.length} clips`}
                   </button>
 
                   {allReady && (
@@ -1584,6 +1609,77 @@ export default function ContentDetailPage() {
               </div>
             )
           })()}
+
+          {/* Cinematic directives — operator-only camera notes from script */}
+          {isReel && metadata.cinematic_directives && (
+            <div style={{ marginBottom: '16px', padding: '10px 14px', background: '#0a0a14', border: '1px solid #2a2a4a', borderRadius: '8px' }}>
+              <div style={{ fontSize: '10px', letterSpacing: '2px', color: '#4a4a8a', textTransform: 'uppercase' as const, marginBottom: '4px' }}>🎬 Cinematic directives</div>
+              <p style={{ fontSize: '12px', color: '#6a6aaa', margin: 0, lineHeight: 1.5, fontStyle: 'italic' as const }}>{metadata.cinematic_directives}</p>
+            </div>
+          )}
+
+          {/* Music + SFX section */}
+          {isReel && (
+            <div style={{ marginBottom: '24px' }}>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>
+                Music & Sound
+              </div>
+
+              {/* Background music */}
+              <div style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '8px', padding: '12px', marginBottom: '10px' }}>
+                <div style={{ fontSize: '11px', color: '#555', marginBottom: '8px' }}>Background music</div>
+                {musicUrl && (
+                  <audio controls src={musicUrl} style={{ width: '100%', borderRadius: '4px', marginBottom: '8px' }} />
+                )}
+                <button
+                  onClick={generateMusic}
+                  disabled={generatingMusic || isPublished}
+                  style={{
+                    padding: '7px 14px', background: generatingMusic ? '#1a1a1a' : '#0a1a0a',
+                    border: '1px solid #2a4a2a', borderRadius: '6px', color: generatingMusic ? '#444' : '#8DB4A0',
+                    fontSize: '12px', cursor: 'pointer',
+                  }}
+                >
+                  {generatingMusic ? 'Generating...' : musicUrl ? '↺ Regenerate music' : `▶ Generate music (${generationTier === 'production' ? 'ElevenLabs' : 'MiniMax'})`}
+                </button>
+              </div>
+
+              {/* Sound effects */}
+              <div style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '8px', padding: '12px' }}>
+                <div style={{ fontSize: '11px', color: '#555', marginBottom: '8px' }}>Sound effects</div>
+                {sfxUrls.length > 0 && (
+                  <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '6px', marginBottom: '10px' }}>
+                    {sfxUrls.map((url, i) => (
+                      <audio key={i} controls src={url} style={{ width: '100%', borderRadius: '4px' }} />
+                    ))}
+                  </div>
+                )}
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <input
+                    value={sfxDescription}
+                    onChange={e => setSfxDescription(e.target.value.slice(0, 200))}
+                    placeholder="Describe the sound effect (e.g. pizza oven door slam)"
+                    disabled={isPublished}
+                    style={{
+                      flex: 1, padding: '6px 10px', background: '#111', border: '1px solid #2a2a2a',
+                      borderRadius: '6px', color: '#f0ede6', fontSize: '12px', outline: 'none',
+                      fontFamily: 'system-ui, sans-serif',
+                    }}
+                  />
+                  <button
+                    onClick={generateSfx}
+                    disabled={generatingSfx || !sfxDescription.trim() || isPublished}
+                    style={{
+                      padding: '6px 14px', background: '#0a1a0a', border: '1px solid #2a4a2a',
+                      borderRadius: '6px', color: '#8DB4A0', fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap' as const,
+                    }}
+                  >
+                    {generatingSfx ? 'Generating...' : '+ Add SFX'}
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* Revision notes */}
           {!isPublished && (

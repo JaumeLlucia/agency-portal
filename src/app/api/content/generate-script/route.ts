@@ -5,7 +5,6 @@ import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { buildVideoScriptSystemPrompt, type Platform } from '@/lib/brand-prompt'
 import { estimateCost } from '@/lib/brand-prompt'
-import { inferReelArchetype } from '@/lib/model-router'
 
 // Claude script calls occasionally run 20-30s with long system prompts.
 export const runtime = 'nodejs'
@@ -105,27 +104,29 @@ export async function POST(req: NextRequest) {
     }, { status: 500 })
   }
 
-  // Build voiceover from spoken_line fields — this is the ONLY source of truth
-  // for what the voice actor reads. spoken_line is intentionally separate from
-  // visual_prompt and text_overlay so Claude cannot bleed stage directions in.
-  //
-  // Join with a paragraph break so ElevenLabs v3 renders a real pause between
-  // shots (it treats double newlines as semantic beats). Trailing punctuation
-  // and inline [audio tags] / **emphasis** must be preserved verbatim — they
-  // become performance in the rendered audio.
+  // Post-Claude validator: ElevenLabs v3 reads `:` `;` `( )` literally as spoken
+  // characters. Claude sometimes bleeds these into spoken_line despite the rules.
+  // This pass auto-rewrites them so the TTS engine never receives them.
+  function sanitizeSpokenLine(text: string | null | undefined): string | null {
+    if (!text || !String(text).trim()) return null
+    return String(text)
+      .replace(/\(([^)]{0,120})\)/g, '')   // strip ALL parentheticals
+      .replace(/[:;]\s*/g, '. ')            // colon/semicolon → period + space
+      .replace(/\s{2,}/g, ' ')             // collapse double spaces
+      .trim() || null
+  }
+
   const shots: any[] = Array.isArray(parsed.shots) ? parsed.shots : []
-  const voiceover = shots
+
+  // Apply spoken_line sanitisation to every shot
+  const sanitizedShots = shots.map((s: any) => ({
+    ...s,
+    spoken_line: sanitizeSpokenLine(s.spoken_line),
+  }))
+  const voiceover = sanitizedShots
     .filter((s: any) => s.spoken_line && String(s.spoken_line).trim())
     .map((s: any) => String(s.spoken_line).trim())
     .join('\n\n')
-
-  // Auto-infer the reel archetype from the direction brief so the review page
-  // can pre-select the right video generation model.
-  const video_archetype = inferReelArchetype({
-    needs_spokesperson: body.needs_spokesperson || false,
-    has_product_image:  body.has_product_image  || false,
-    direction,
-  })
 
   const ALLOWED_PERFORMANCES = ['energetic', 'warm', 'intimate', 'authoritative'] as const
   const voicePerformance = ALLOWED_PERFORMANCES.includes(parsed.voice_performance)
@@ -140,6 +141,10 @@ export async function POST(req: NextRequest) {
     ? parsed.cover_image_prompt.trim().slice(0, 1000)
     : null
 
+  const cinematicDirectives = typeof parsed.cinematic_directives === 'string'
+    ? parsed.cinematic_directives.trim().slice(0, 500)
+    : null
+
   // Persist caption, hashtags, cover image, and video metadata to content item
   await supabase
     .from('content_items')
@@ -149,10 +154,10 @@ export async function POST(req: NextRequest) {
       image_prompt: coverImagePrompt,
       metadata:     JSON.stringify({
         voiceover,
-        shots,
-        voice_performance: voicePerformance,
-        voiceover_notes:   voiceoverNotes,
-        video_archetype,
+        shots:              sanitizedShots,
+        voice_performance:  voicePerformance,
+        voiceover_notes:    voiceoverNotes,
+        cinematic_directives: cinematicDirectives,
       }),
       updated_at:   new Date().toISOString(),
     })
@@ -171,13 +176,13 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({
     voiceover,
-    shots,
-    voice_performance:  voicePerformance,
-    voiceover_notes:    voiceoverNotes,
-    video_archetype,
-    caption:            parsed.caption,
-    hashtags:           parsed.hashtags,
-    cover_image_prompt: coverImagePrompt,
-    cost_eur:           cost,
+    shots:                sanitizedShots,
+    voice_performance:    voicePerformance,
+    voiceover_notes:      voiceoverNotes,
+    cinematic_directives: cinematicDirectives,
+    caption:              parsed.caption,
+    hashtags:             parsed.hashtags,
+    cover_image_prompt:   coverImagePrompt,
+    cost_eur:             cost,
   })
 }
