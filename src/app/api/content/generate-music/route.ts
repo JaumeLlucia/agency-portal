@@ -65,9 +65,10 @@ export async function POST(req: NextRequest) {
       },
     }) as any
 
+    // MiniMax Music output: primary field is result.audio.url (verified May 2026)
     const audioUrl: string =
-      result?.data?.audio?.url ||
       result?.audio?.url ||
+      result?.data?.audio?.url ||
       result?.data?.audio_file?.url ||
       ''
 

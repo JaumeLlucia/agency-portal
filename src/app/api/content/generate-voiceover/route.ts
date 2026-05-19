@@ -238,19 +238,24 @@ export async function POST(req: NextRequest) {
           ? 'Deep_Voice_Man'
           : 'Friendly_Person'   // energetic / neutral default
 
+        // Correct MiniMax Speech-02-HD schema: voice settings are nested
+        // under voice_setting object, not top-level fields. Output at result.audio.url.
         const result = await fal.subscribe(step.model as any, {
           input: {
-            text:     cleanText,
-            voice_id: minimaxVoice,
-            speed:    tone === 'energetic' ? 1.1 : tone === 'intimate' ? 0.85 : 1.0,
-            vol:      1.0,
-            pitch:    0,
+            text: cleanText,
+            voice_setting: {
+              voice_id: minimaxVoice,
+              speed:    tone === 'energetic' ? 1.1 : tone === 'intimate' ? 0.85 : 1.0,
+              vol:      1.0,
+              pitch:    0,
+            },
+            output_format: 'mp3',
           },
         }) as any
 
         const audioUrl: string =
-          result?.data?.audio?.url ||
           result?.audio?.url ||
+          result?.data?.audio?.url ||
           result?.data?.audio_url ||
           ''
         if (!audioUrl) throw new Error('MiniMax returned no audio URL')

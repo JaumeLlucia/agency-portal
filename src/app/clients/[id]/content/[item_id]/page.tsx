@@ -1314,7 +1314,7 @@ export default function ContentDetailPage() {
                     Production (~€6–10)
                   </button>
                   <span style={{ fontSize: '10px', color: '#333', marginLeft: '4px' }}>
-                    {generationTier === 'test' ? '· MiniMax VO + Hailuo 02 video' : '· ElevenLabs v3 + Veo 3.1 video'}
+                    {generationTier === 'test' ? '· MiniMax Speech + Veo 3.1 Fast (~$0.15/s)' : '· ElevenLabs v3 + Veo 3.1 (~$0.40/s)'}
                   </span>
                 </div>
               )}
@@ -1460,10 +1460,10 @@ export default function ContentDetailPage() {
                     <div style={{ fontSize: '11px', color: '#444', marginBottom: '6px', letterSpacing: '1px', textTransform: 'uppercase' as const }}>Video style</div>
                     <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' as const, marginBottom: '10px' }}>
                       {([
-                        { key: 'broll',          label: 'B-roll',       desc: generationTier === 'production' ? 'Veo 3.1 w/audio' : 'Hailuo 02' },
-                        { key: 'spokesperson',   label: 'Spokesperson', desc: 'Hedra Character-3' },
-                        { key: 'product_motion', label: 'Product',      desc: generationTier === 'production' ? 'Kling Pro i2v' : 'LTX 2 Fast' },
-                        { key: 'artistic',       label: 'Artistic',     desc: 'Seedance 2.0' },
+                        { key: 'broll',          label: 'B-roll',       desc: generationTier === 'production' ? 'Veo 3.1 w/audio' : 'Veo 3.1 Fast' },
+                        { key: 'spokesperson',   label: 'Spokesperson', desc: 'HappyHorse lip-sync' },
+                        { key: 'product_motion', label: 'Product',      desc: generationTier === 'production' ? 'Kling v3 Pro i2v' : 'Kling v3 Std i2v' },
+                        { key: 'artistic',       label: 'Artistic',     desc: generationTier === 'production' ? 'Seedance 2.0' : 'Seedance 2.0 Fast' },
                       ] as const).map(p => (
                         <button
                           key={p.key}
