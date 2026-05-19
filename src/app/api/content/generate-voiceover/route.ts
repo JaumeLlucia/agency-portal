@@ -120,14 +120,20 @@ function detectLanguage(text: string): Language {
   return 'en'
 }
 
-// Pull diagnostic info from an ElevenLabs SDK error
+// Pull diagnostic info from an ElevenLabs SDK error.
+// The SDK wraps HTTP errors in an object where body can be empty for 401/403.
+// We dig through multiple properties to get something useful.
 function describeElevenError(e: any): { status: number | null; detail: string } {
-  const status = e?.statusCode ?? e?.status ?? null
+  const status = e?.statusCode ?? e?.status ?? e?.response?.status ?? null
+  // SDK can put the detail in different places depending on error type
   const bodyDetail =
-    (typeof e?.body === 'string' && e.body) ||
-    (e?.body && typeof e.body === 'object' && JSON.stringify(e.body)) ||
+    (typeof e?.body === 'string' && e.body.trim() !== '' && e.body) ||
+    (e?.body && typeof e.body === 'object' && Object.keys(e.body).length > 0 && JSON.stringify(e.body)) ||
     e?.message ||
-    'unknown error'
+    (status === 401 ? 'Unauthorized — check ELEVENLABS_API_KEY in Vercel env' :
+     status === 403 ? 'Forbidden — voice not in VoiceLab, or output_format not on your plan' :
+     status === 429 ? 'Rate limit or character quota exhausted' :
+     'unknown error')
   return { status, detail: String(bodyDetail).slice(0, 500) }
 }
 
@@ -147,8 +153,10 @@ async function getSupabase() {
   )
 }
 
-// mp3_44100_192 = 44.1 kHz / 192 kbps — broadcast-clean for Remotion assembly
-const OUTPUT_FORMAT = 'mp3_44100_192'
+// mp3_44100_128 = 44.1 kHz / 128 kbps — works on ALL ElevenLabs plans including Starter.
+// 192 kbps requires Creator plan and returns a 403 with empty body on lower tiers,
+// which caused the "eleven_v3: {}" failure. 128 kbps is excellent for voiceover.
+const OUTPUT_FORMAT = 'mp3_44100_128'
 
 export async function POST(req: NextRequest) {
   const body = await req.json()
@@ -214,19 +222,37 @@ export async function POST(req: NextRequest) {
         break
 
       } else if (step.provider === 'fal' && step.model === FAL_AUDIO_MODELS.MINIMAX_SPEECH_HD) {
-        // MiniMax Speech 02 HD via fal.ai — does not support audio tags, strip v3 markup
+        // MiniMax Speech 02 HD via fal.ai.
+        // - Does not support v3 audio tags — strip them before sending
+        // - voice_id must be a named preset (NOT 'default') — MiniMax rejects unknown IDs
+        // - Does not accept language_code or output_format as input parameters
+        // - Speed is a float multiplier, vol/pitch are also available
         const cleanText = stripV3Markup(voiceover)
+
+        // Pick a gender-neutral Spanish-friendly voice preset.
+        // MiniMax preset names: "Wise_Woman" | "Friendly_Person" | "Inspirational_girl"
+        // | "Deep_Voice_Man" | "Calm_Woman" | "Casual_Guy" | "Lively_Girl" | "Patient_Man"
+        const minimaxVoice = tone === 'warm' || tone === 'intimate'
+          ? 'Calm_Woman'
+          : tone === 'authoritative'
+          ? 'Deep_Voice_Man'
+          : 'Friendly_Person'   // energetic / neutral default
+
         const result = await fal.subscribe(step.model as any, {
           input: {
-            text: cleanText,
-            voice_id: 'default',
-            language_code: language === 'ca' ? 'es' : language, // MiniMax: ca → es fallback
-            speed: tone === 'energetic' ? 1.1 : tone === 'intimate' ? 0.9 : 1.0,
-            output_format: 'mp3',
+            text:     cleanText,
+            voice_id: minimaxVoice,
+            speed:    tone === 'energetic' ? 1.1 : tone === 'intimate' ? 0.85 : 1.0,
+            vol:      1.0,
+            pitch:    0,
           },
         }) as any
 
-        const audioUrl: string = result?.data?.audio?.url || result?.audio?.url || ''
+        const audioUrl: string =
+          result?.data?.audio?.url ||
+          result?.audio?.url ||
+          result?.data?.audio_url ||
+          ''
         if (!audioUrl) throw new Error('MiniMax returned no audio URL')
 
         const resp = await fetch(audioUrl)
@@ -249,6 +275,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       error: `All voiceover providers failed. ${errors.join(' | ')}`,
       chain_attempted: chain.map(s => `${s.provider}/${s.model}`),
+      debug_hints: [
+        'If ElevenLabs shows "Unauthorized" or empty {}: check ELEVENLABS_API_KEY is set in Vercel env',
+        'If ElevenLabs shows "Forbidden": voice ID not in your VoiceLab, or output format not on your plan',
+        'If MiniMax shows 422: model may be behind waitlist on fal.ai — chain will fall to ElevenLabs v2',
+      ],
     }, { status: 500 })
   }
 
