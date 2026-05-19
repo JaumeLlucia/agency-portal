@@ -312,18 +312,17 @@ export function videoModelChain(
 ): string[] {
   const { tier = 'production', video_purpose = 'broll', has_brand_images = false, has_image_source = false } = ctx
 
-  // ── Test tier: Veo 3.1 Fast — same Google model as production but $0.15/s
-  // (vs $0.40/s). Validates the full pipeline with actual professional output
-  // at ~$0.75/5s clip vs $2/5s. 7 clips ≈ $5.25 — acceptable for testing.
-  // LTX ($0.02/clip) is the fallback if fal.ai quotas block Veo.
+  // ── Test tier: Kling v2.1 Master first (confirmed end-to-end working),
+  // then Veo 3.1 Fast as an upgrade once we confirm fal.ai access.
+  // LTX as final fallback ($0.02/clip — pipeline-only quality).
   if (tier === 'test') {
     const testChains: Record<VideoPurpose, string[]> = {
-      broll:          [FAL_VIDEO_MODELS.VEO_3_T2V_FAST,  FAL_VIDEO_MODELS.LTX_T2V],
-      spokesperson:   [FAL_VIDEO_MODELS.HAPPYHORSE_T2V,  FAL_VIDEO_MODELS.VEO_3_T2V_FAST],
+      broll:          [FAL_VIDEO_MODELS.KLING_T2V_PRO, FAL_VIDEO_MODELS.VEO_3_T2V_FAST, FAL_VIDEO_MODELS.LTX_T2V],
+      spokesperson:   [FAL_VIDEO_MODELS.HAPPYHORSE_T2V, FAL_VIDEO_MODELS.KLING_T2V_PRO],
       product_motion: has_image_source
         ? [FAL_VIDEO_MODELS.KLING_I2V_STD, FAL_VIDEO_MODELS.LTX_I2V]
-        : [FAL_VIDEO_MODELS.VEO_3_T2V_FAST, FAL_VIDEO_MODELS.LTX_T2V],
-      artistic:       [FAL_VIDEO_MODELS.SEEDANCE_T2V_FAST, FAL_VIDEO_MODELS.VEO_3_T2V_FAST],
+        : [FAL_VIDEO_MODELS.KLING_T2V_PRO, FAL_VIDEO_MODELS.LTX_T2V],
+      artistic:       [FAL_VIDEO_MODELS.SEEDANCE_T2V_FAST, FAL_VIDEO_MODELS.KLING_T2V_PRO],
     }
     return testChains[video_purpose] || testChains.broll
   }

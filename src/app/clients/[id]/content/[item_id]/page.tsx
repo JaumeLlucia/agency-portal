@@ -753,8 +753,19 @@ export default function ContentDetailPage() {
 
       if (statusData.status === 'complete' || statusData.status === 'complete_with_errors') {
         setPollingClips(false)
-        if (allClips.length === 0) setError('All clips failed to generate')
-        else setSuccess(`${allClips.length} clips ready ✓`)
+        if (allClips.length === 0) {
+          // Surface fal.ai failure reasons so we can diagnose model access issues
+          const reasons = (statusData.failed_clips || [])
+            .map((f: any) => f.reason)
+            .filter(Boolean)
+            .slice(0, 3)
+            .join(' | ')
+          setError(reasons
+            ? `Clips failed — ${reasons}`
+            : 'All clips failed. Check fal.ai account access for the selected model.')
+        } else {
+          setSuccess(`${allClips.length} clips ready ✓`)
+        }
         return
       }
       attempts++

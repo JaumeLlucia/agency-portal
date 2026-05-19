@@ -84,20 +84,22 @@ export async function POST(req: NextRequest) {
         }
 
         if (queueStatus.status === 'FAILED' || queueStatus.status === 'CANCELLED') {
-          return { kind: 'failed', job, reason: queueStatus.error || 'Kling reported failure' }
+          const reason = queueStatus.error || queueStatus.detail || queueStatus.message || 'fal.ai reported failure'
+          return { kind: 'failed', job, reason: `[${job.model}] ${reason}` }
         }
 
         // COMPLETED — fetch the video URL
         try {
           const result = await fal.queue.result(job.model, { requestId: job.request_id }) as any
-          const url    = result?.video?.url
-          if (!url) return { kind: 'failed', job, reason: 'no video URL in result' }
+          // Try all known output field paths across model families
+          const url = result?.video?.url || result?.data?.video?.url || result?.output?.url || null
+          if (!url) return { kind: 'failed', job, reason: `[${job.model}] generation completed but no video URL found in result` }
           return {
             kind: 'completed',
             clip: { order: job.order, url, duration_seconds: job.duration_seconds },
           }
         } catch (err: any) {
-          return { kind: 'failed', job, reason: err.message || 'result fetch failed' }
+          return { kind: 'failed', job, reason: `[${job.model}] result fetch failed: ${err.message}` }
         }
       })
     )
