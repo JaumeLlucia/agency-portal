@@ -123,10 +123,11 @@ export async function POST(req: NextRequest) {
   const brandImageUrls = brand ? getBrandImageUrls(brand) : []
   const hasBrandImages = brandImageUrls.length > 0
 
-  // ── Mode 0: Professional / multi-tier model chain ────────────────────────
-  // For all requests that are NOT explicitly forcing the legacy Kling path,
-  // use the videoModelChain router. This covers Veo 3.1, Hailuo 02, Hedra,
-  // Seedance, LTX, and Kling as a fallback within the chain.
+  // ── Mode 0: Multi-tier chain — handles both multi-shot (shots[]) and single clip ──
+  // Replaces the old binary kling/professional split.
+  // When shots[] is present (from the review page), submits each shot in parallel
+  // using the chain model — same pattern as the old Kling multi-shot mode.
+  // When no shots, does a single clip from body.prompt / body.direction.
   if (!forceKling) {
     const chain = videoModelChain({
       tier,
@@ -135,51 +136,109 @@ export async function POST(req: NextRequest) {
       has_image_source: video_purpose === 'product_motion' && !!body.image_url,
     })
 
-    const model = chain[0] // primary; fallback logic added in Phase 2 provider abstraction
-    const duration_seconds = parseInt(body.duration_seconds) || 5
+    const model = chain[0]
+    const aspectRatio = String(body.platform || 'instagram').includes('linkedin') ? '16:9' : '9:16'
 
-    // Derive mode from the selected model
-    const isI2V = model.includes('image-to-video') || video_purpose === 'product_motion'
-    const mode  = isI2V ? 'image-to-video'
-      : model.includes('reference') ? 'reference-to-video'
-      : 'text-to-video'
+    // ── Multi-shot path: shots[] from the review page ─────────────────────
+    if (shots && shots.length > 0) {
+      const submissions = await Promise.allSettled(
+        shots.map(shot => {
+          const enrichedPrompt = brand
+            ? buildBrandedVideoPrompt(shot.visual_prompt, brand)
+            : shot.visual_prompt
 
-    // Build prompt with brand context
-    const basePrompt = String(body.prompt || body.direction || '').trim().slice(0, 1000)
-    const enrichedPrompt = brand
-      ? buildBrandedVideoPrompt(basePrompt, brand)
-      : basePrompt
+          return fal.queue.submit(model as any, {
+            input: {
+              prompt:          enrichedPrompt,
+              duration:        String(Math.min(Math.max(shot.duration_seconds || 5, 3), 10)),
+              aspect_ratio:    aspectRatio,
+              negative_prompt: 'blur, distort, low quality, watermark, text overlay, generic stock footage',
+            },
+          }) as Promise<{ request_id: string }>
+        })
+      )
 
-    // Build model-specific input
-    const videoInput: Record<string, any> = {
-      prompt: enrichedPrompt,
-      aspect_ratio: String(body.platform || 'instagram').includes('linkedin') ? '16:9' : '9:16',
-      duration: String(duration_seconds),
-    }
+      const clip_queue: Array<{ request_id: string; order: number; model: string; duration_seconds: number; tier: string }> = []
+      const errors: string[] = []
 
-    // Reference-to-video: attach first brand image
-    if (mode === 'reference-to-video' && brandImageUrls[0]) {
-      videoInput.reference_image_url = brandImageUrls[0]
-    }
+      submissions.forEach((res, idx) => {
+        const shot = shots[idx]
+        if (res.status === 'fulfilled' && res.value?.request_id) {
+          clip_queue.push({
+            request_id:       res.value.request_id,
+            order:            shot.order,
+            model,
+            duration_seconds: shot.duration_seconds,
+            tier,
+          })
+        } else {
+          const msg = res.status === 'rejected'
+            ? (res.reason?.message || String(res.reason))
+            : 'no request_id returned'
+          errors.push(`Shot ${shot.order}: ${msg}`)
+        }
+      })
 
-    // LTX image-to-video: start from existing content item image
-    if (mode === 'image-to-video') {
-      const { data: itemForVideo } = await supabase
-        .from('content_items')
-        .select('image_url')
-        .eq('id', item_id)
-        .single()
-
-      if (!itemForVideo?.image_url) {
-        return NextResponse.json({ error: 'image-to-video requires a generated image on the content item' }, { status: 400 })
+      if (clip_queue.length === 0) {
+        return NextResponse.json(
+          { error: `All clip submissions failed. ${errors.join(' · ')}` },
+          { status: 500 }
+        )
       }
-      videoInput.image_url = itemForVideo.image_url
-      delete videoInput.aspect_ratio // LTX infers aspect from source image
+
+      await supabase
+        .from('content_items')
+        .update({
+          generation_tier: tier,
+          assembly_manifest: {
+            clip_queue,
+            model,
+            tier,
+            video_purpose,
+            submitted_at: new Date().toISOString(),
+          },
+          updated_at: new Date().toISOString(),
+        })
+        .eq('id', item_id)
+
+      try {
+        await supabase.from('generation_jobs').insert({
+          client_id, item_id,
+          job_type:     'video_clips',
+          model,
+          provider:     'fal',
+          tier,
+          cost_eur:     clip_queue.length * estimateVideoCost(model, 5),
+          status:       'processing',
+          triggered_by: body.triggered_by || 'operator',
+        })
+      } catch { /* non-critical */ }
+
+      return NextResponse.json({
+        success:    true,
+        clip_queue,
+        model,
+        tier,
+        video_purpose,
+        errors:     errors.length > 0 ? errors : undefined,
+        message:    `${clip_queue.length}/${shots.length} clips queued with ${model} (${tier} tier). Poll /api/content/generate-video/status.`,
+      })
     }
+
+    // ── Single-clip path: no shots[], use body.prompt / body.direction ────
+    const duration_seconds = parseInt(body.duration_seconds) || 5
+    const basePrompt = String(body.prompt || body.direction || '').trim().slice(0, 1000)
+    const enrichedPrompt = brand ? buildBrandedVideoPrompt(basePrompt, brand) : basePrompt
 
     let request_id: string
     try {
-      const result = await fal.queue.submit(model as any, { input: videoInput }) as { request_id: string }
+      const result = await fal.queue.submit(model as any, {
+        input: {
+          prompt:       enrichedPrompt,
+          aspect_ratio: aspectRatio,
+          duration:     String(duration_seconds),
+        },
+      }) as { request_id: string }
       request_id = result.request_id
     } catch (err: any) {
       return NextResponse.json({ error: `Video queue failed: ${err.message}` }, { status: 500 })
@@ -190,9 +249,7 @@ export async function POST(req: NextRequest) {
       .update({
         generation_tier: tier,
         assembly_manifest: {
-          request_id, model, mode, enrichedPrompt,
-          tier, video_purpose,
-          chain_available: chain,
+          request_id, model, tier, video_purpose,
           submitted_at: new Date().toISOString(),
         },
         updated_at: new Date().toISOString(),
@@ -216,7 +273,6 @@ export async function POST(req: NextRequest) {
       success: true,
       request_id,
       model,
-      mode,
       tier,
       video_purpose,
       message: `Video queued with ${model} (${tier} tier). Poll /api/content/generate-video/status.`,

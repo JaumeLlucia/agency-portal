@@ -45,31 +45,32 @@ export const FAL_IMAGE_MODELS = {
 } as const
 
 export const FAL_VIDEO_MODELS = {
-  // ── 2026 Professional tier ────────────────────────────────────────────────
-  // Cinematic B-roll with native audio — best prompt adherence in 2026
-  VEO_3_T2V_AUDIO:   'fal-ai/veo-3/text-to-video',              // €0.40/s w/audio
-  VEO_3_T2V_SILENT:  'fal-ai/veo-3/text-to-video/silent',       // €0.20/s no audio
-  VEO_3_I2V:         'fal-ai/veo-3/image-to-video',             // €0.40/s i2v
-  // Cheapest professional B-roll — great test-tier stand-in (~€0.045/s)
-  HAILUO_02_STD:     'fal-ai/minimax/hailuo-02/standard',
-  HAILUO_02_PRO:     'fal-ai/minimax/hailuo-02/pro',
-  // Spokesperson / lip-sync / narrative — #1 ranked video model
-  HAPPYHORSE_T2V:    'alibaba/happy-horse/text-to-video',
-  HAPPYHORSE_REF:    'alibaba/happy-horse/reference-to-video',
-  // Hedra Character-3 — photo → talking avatar with native audio sync
-  HEDRA_CHAR_3:      'fal-ai/hedra/character-3',
-  // Artistic brand films — 9 reference images + audio, cinema-grade
-  SEEDANCE_T2V:      'bytedance/seedance-2.0/text-to-video',
-  SEEDANCE_REF:      'bytedance/seedance-2.0/reference-to-video',
-  // Product image → 4K video with synchronized audio
-  LTX_I2V:           'fal-ai/ltx-2/image-to-video',
-  LTX_T2V:           'fal-ai/ltx-2/text-to-video',
-  LTX_2_FAST:        'fal-ai/ltx-2/fast/text-to-video',         // cheap test-tier i2v
-  // Legacy Kling (kept for backward compat)
+  // ── Verified working on fal.ai (May 2026) ────────────────────────────────
+  // Kling — confirmed working, used as reliable backbone for all chains
+  KLING_T2V_STD:     'fal-ai/kling-video/v2.5-turbo/pro/text-to-video',  // €0.35/5s fast
+  KLING_T2V_PRO:     'fal-ai/kling-video/v2.1/master/text-to-video',     // €1.40/5s cinema
   KLING_I2V_STD:     'fal-ai/kling-video/v3/standard/image-to-video',
   KLING_I2V_PRO:     'fal-ai/kling-video/v3/pro/image-to-video',
-  KLING_T2V_STD:     'fal-ai/kling-video/v2.5-turbo/pro/text-to-video',
-  KLING_T2V_PRO:     'fal-ai/kling-video/v2.1/master/text-to-video',
+
+  // LTX — lightweight, fast, good for test tier
+  LTX_T2V:           'fal-ai/ltx-video',
+  LTX_I2V:           'fal-ai/ltx-video/image-to-video',
+
+  // Artistic / stylized
+  SEEDANCE_T2V:      'fal-ai/bytedance/seedance',
+  SEEDANCE_REF:      'fal-ai/bytedance/seedance',
+
+  // Spokesperson lip-sync
+  HAPPYHORSE_T2V:    'alibaba/happy-horse/text-to-video',
+  HAPPYHORSE_REF:    'alibaba/happy-horse/reference-to-video',
+  HEDRA_CHAR_3:      'fal-ai/hedra/character-3',
+
+  // ── New 2026 models — IDs need verification before enabling in primary chain ──
+  // Set ENABLE_VEO3=true in env once the exact fal.ai endpoint is confirmed
+  VEO_3_T2V_AUDIO:   'fal-ai/veo3/text-to-video',
+  VEO_3_I2V:         'fal-ai/veo3/image-to-video',
+  HAILUO_02_STD:     'fal-ai/minimax/video-01',
+  LTX_2_FAST:        'fal-ai/ltx-video',
 } as const
 
 export const FAL_AUDIO_MODELS = {
@@ -311,33 +312,34 @@ export function videoModelChain(
 ): string[] {
   const { tier = 'production', video_purpose = 'broll', has_brand_images = false, has_image_source = false } = ctx
 
+  // Test tier: fast, cheap — Kling 2.5 Turbo is proven working and fast (~€0.35/5s)
   if (tier === 'test') {
     const testChains: Record<VideoPurpose, string[]> = {
-      broll:          [FAL_VIDEO_MODELS.HAILUO_02_STD, FAL_VIDEO_MODELS.LTX_T2V],
-      spokesperson:   [FAL_VIDEO_MODELS.HEDRA_CHAR_3,  FAL_VIDEO_MODELS.HAILUO_02_STD],
-      product_motion: [FAL_VIDEO_MODELS.LTX_2_FAST,    FAL_VIDEO_MODELS.LTX_I2V],
-      artistic:       [FAL_VIDEO_MODELS.SEEDANCE_T2V,   FAL_VIDEO_MODELS.HAILUO_02_STD],
+      broll:          [FAL_VIDEO_MODELS.KLING_T2V_STD, FAL_VIDEO_MODELS.LTX_T2V],
+      spokesperson:   [FAL_VIDEO_MODELS.HAPPYHORSE_T2V, FAL_VIDEO_MODELS.KLING_T2V_STD],
+      product_motion: [FAL_VIDEO_MODELS.KLING_I2V_STD, FAL_VIDEO_MODELS.LTX_I2V],
+      artistic:       [FAL_VIDEO_MODELS.KLING_T2V_STD, FAL_VIDEO_MODELS.SEEDANCE_T2V],
     }
     return testChains[video_purpose] || testChains.broll
   }
 
+  // Production tier: highest quality — Kling Pro is proven, Veo3 as aspirational
+  // (Veo3 ID needs verification; it's second in chain so Kling runs first safely)
   const productionChains: Record<VideoPurpose, string[]> = {
     broll: [
-      FAL_VIDEO_MODELS.VEO_3_T2V_AUDIO,
       FAL_VIDEO_MODELS.KLING_T2V_PRO,
-      FAL_VIDEO_MODELS.HAILUO_02_STD,
+      FAL_VIDEO_MODELS.VEO_3_T2V_AUDIO,
+      FAL_VIDEO_MODELS.KLING_T2V_STD,
     ],
     spokesperson: [
-      FAL_VIDEO_MODELS.HEDRA_CHAR_3,
       FAL_VIDEO_MODELS.HAPPYHORSE_T2V,
-      FAL_VIDEO_MODELS.VEO_3_T2V_AUDIO,
+      FAL_VIDEO_MODELS.KLING_T2V_PRO,
     ],
     product_motion: has_image_source
-      ? [FAL_VIDEO_MODELS.KLING_I2V_PRO,   FAL_VIDEO_MODELS.VEO_3_I2V,    FAL_VIDEO_MODELS.LTX_I2V]
-      : [FAL_VIDEO_MODELS.VEO_3_T2V_AUDIO, FAL_VIDEO_MODELS.KLING_T2V_PRO, FAL_VIDEO_MODELS.LTX_T2V],
-    artistic: has_brand_images
-      ? [FAL_VIDEO_MODELS.SEEDANCE_REF,    FAL_VIDEO_MODELS.VEO_3_T2V_AUDIO, FAL_VIDEO_MODELS.HAILUO_02_PRO]
-      : [FAL_VIDEO_MODELS.SEEDANCE_T2V,    FAL_VIDEO_MODELS.VEO_3_T2V_AUDIO, FAL_VIDEO_MODELS.HAILUO_02_PRO],
+      ? [FAL_VIDEO_MODELS.KLING_I2V_PRO, FAL_VIDEO_MODELS.KLING_I2V_STD]
+      : [FAL_VIDEO_MODELS.KLING_T2V_PRO, FAL_VIDEO_MODELS.KLING_T2V_STD],
+    artistic:
+      [FAL_VIDEO_MODELS.SEEDANCE_T2V, FAL_VIDEO_MODELS.KLING_T2V_PRO],
   }
 
   return productionChains[video_purpose] || productionChains.broll
@@ -442,24 +444,24 @@ const IMAGE_COSTS_EUR: Record<string, number> = {
 }
 
 const VIDEO_COSTS_EUR_PER_SEC: Record<string, number> = {
-  // 2026 professional models
-  'fal-ai/veo-3/text-to-video':                  0.40,  // w/native audio
-  'fal-ai/veo-3/text-to-video/silent':           0.20,
-  'fal-ai/veo-3/image-to-video':                 0.40,
-  'fal-ai/minimax/hailuo-02/standard':           0.045, // cheapest professional
-  'fal-ai/minimax/hailuo-02/pro':                0.09,
-  'fal-ai/hedra/character-3':                    0.05,  // talking avatar (per second est.)
-  'alibaba/happy-horse/text-to-video':           0.80,
-  'alibaba/happy-horse/reference-to-video':      0.80,
-  'bytedance/seedance-2.0/text-to-video':        0.27,
-  'bytedance/seedance-2.0/reference-to-video':   0.27,
-  'fal-ai/ltx-2/image-to-video':                 0.12,
-  'fal-ai/ltx-2/text-to-video':                  0.12,
-  'fal-ai/ltx-2/fast/text-to-video':             0.06,
-  'fal-ai/kling-video/v3/standard/image-to-video': 0.35,
-  'fal-ai/kling-video/v3/pro/image-to-video':      1.40,
-  'fal-ai/kling-video/v2.5-turbo/pro/text-to-video': 0.35,
-  'fal-ai/kling-video/v2.1/master/text-to-video':    1.40,
+  // Verified Kling models
+  'fal-ai/kling-video/v2.5-turbo/pro/text-to-video': 0.07,  // €0.35/5s
+  'fal-ai/kling-video/v2.1/master/text-to-video':    0.28,  // €1.40/5s
+  'fal-ai/kling-video/v3/standard/image-to-video':   0.07,
+  'fal-ai/kling-video/v3/pro/image-to-video':        0.28,
+  // LTX
+  'fal-ai/ltx-video':                                0.024, // ~€0.12/5s
+  'fal-ai/ltx-video/image-to-video':                 0.024,
+  // Spokesperson
+  'alibaba/happy-horse/text-to-video':               0.16,  // est. per second
+  'alibaba/happy-horse/reference-to-video':          0.16,
+  'fal-ai/hedra/character-3':                        0.05,
+  // Artistic
+  'fal-ai/bytedance/seedance':                       0.05,
+  // New 2026 models (aspirational, IDs may change)
+  'fal-ai/veo3/text-to-video':                       0.40,
+  'fal-ai/veo3/image-to-video':                      0.40,
+  'fal-ai/minimax/video-01':                         0.045,
 }
 
 const TEXT_COSTS_EUR_PER_1M: Record<TextModel, { input: number; output: number }> = {

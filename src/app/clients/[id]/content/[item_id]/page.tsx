@@ -1629,7 +1629,7 @@ export default function ContentDetailPage() {
                     fontSize: '12px', cursor: 'pointer',
                   }}
                 >
-                  {generatingMusic ? 'Generating...' : musicUrl ? '↺ Regenerate music' : `▶ Generate music (${generationTier === 'production' ? 'ElevenLabs' : 'MiniMax'})`}
+                  {generatingMusic ? 'Generating...' : musicUrl ? '↺ Regenerate music' : '▶ Generate music (MiniMax)'}
                 </button>
               </div>
 
