@@ -68,6 +68,14 @@ async function getSupabase() {
 // Using wrong params causes silent failures or 422 errors.
 // Sources: fal.ai model pages verified May 2026.
 
+// Veo 3.1 only accepts specific duration strings: '4s', '6s', '8s'.
+// Map any raw second value to the nearest allowed bucket.
+function toVeoDuration(seconds: number): '4s' | '6s' | '8s' {
+  if (seconds <= 4) return '4s'
+  if (seconds <= 6) return '6s'
+  return '8s'
+}
+
 function buildVideoInput(
   model: string,
   prompt: string,
@@ -75,15 +83,16 @@ function buildVideoInput(
   durationSeconds: number,
   extras: { imageUrl?: string; referenceImageUrl?: string } = {}
 ): Record<string, unknown> {
-  const clampedDuration = Math.min(Math.max(durationSeconds, 3), 8) // Veo3 max is 8
+  const clampedDuration = Math.min(Math.max(durationSeconds, 3), 8)
 
   // Veo 3.1 — Google's flagship, native audio, 1080p
+  // duration must be '4s', '6s', or '8s' — the API rejects anything else
   if (model.startsWith('fal-ai/veo3')) {
     return {
       prompt,
       aspect_ratio:  aspectRatio,
       resolution:    '1080p',
-      duration:      clampedDuration,    // number
+      duration:      toVeoDuration(clampedDuration), // '4s' | '6s' | '8s'
       audio_enabled: true,
       ...(extras.imageUrl ? { image_url: extras.imageUrl } : {}),
     }
