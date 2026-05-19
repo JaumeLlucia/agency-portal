@@ -1194,60 +1194,13 @@ export default function ContentDetailPage() {
             </div>
           )}
 
-          {/* Script review banner — includes tier toggle */}
+          {/* Script review banner */}
           {item.status === 'script_review' && (
             <div style={{ marginBottom: '20px', padding: '14px 16px', background: '#1a1410', border: '1px solid #C4956A44', borderRadius: '8px' }}>
               <div style={{ fontWeight: '500', fontSize: '13px', color: '#C4956A', marginBottom: '4px' }}>Script ready — edit scenes, then generate voiceover</div>
-              <p style={{ margin: 0, fontSize: '12px', color: '#666', lineHeight: 1.6, marginBottom: '12px' }}>
-                Step 1: Review and edit scene spoken lines and visuals below. Step 2: Pick a voice + tone and click Generate voiceover. Step 3: After approving the audio, click Generate clips.
+              <p style={{ margin: 0, fontSize: '12px', color: '#666', lineHeight: 1.6 }}>
+                Step 1: Review and edit scene spoken lines below. Step 2: Set generation quality, pick voice + tone, then Generate voiceover. Step 3: After approving audio, Generate clips.
               </p>
-
-              {/* Generation tier toggle */}
-              <div style={{ borderTop: '1px solid #2a2014', paddingTop: '12px' }}>
-                <div style={{ fontSize: '11px', color: '#888', marginBottom: '8px', letterSpacing: '1px', textTransform: 'uppercase' as const }}>Generation quality</div>
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <button
-                    onClick={async () => {
-                      setGenerationTier('test')
-                      await patch({ generation_tier: 'test' })
-                    }}
-                    style={{
-                      padding: '6px 14px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
-                      border: generationTier === 'test' ? '1px solid #8AA8D4' : '1px solid #2a2a2a',
-                      background: generationTier === 'test' ? '#0a1a2a' : 'transparent',
-                      color: generationTier === 'test' ? '#8AA8D4' : '#555',
-                    }}
-                    title="Cheap models for pipeline testing (~€0.50–1.50/reel). Change to Production once the pipeline works."
-                  >
-                    Testing (~€0.50–1.50)
-                  </button>
-                  <button
-                    onClick={async () => {
-                      setGenerationTier('production')
-                      await patch({ generation_tier: 'production' })
-                    }}
-                    style={{
-                      padding: '6px 14px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
-                      border: generationTier === 'production' ? '1px solid #C4956A' : '1px solid #2a2a2a',
-                      background: generationTier === 'production' ? '#1a1410' : 'transparent',
-                      color: generationTier === 'production' ? '#C4956A' : '#555',
-                    }}
-                    title="Professional models (ElevenLabs v3 + Veo 3.1 + Nano Banana Pro). ~€6–10/reel."
-                  >
-                    Production (~€6–10)
-                  </button>
-                </div>
-                {generationTier === 'test' && (
-                  <p style={{ margin: '8px 0 0', fontSize: '11px', color: '#555', lineHeight: 1.5 }}>
-                    Testing: MiniMax Speech HD voiceover + Hailuo 02 video clips. Once the pipeline publishes correctly, switch to Production.
-                  </p>
-                )}
-                {generationTier === 'production' && (
-                  <p style={{ margin: '8px 0 0', fontSize: '11px', color: '#7a5a30', lineHeight: 1.5 }}>
-                    Production: ElevenLabs v3 voiceover + Veo 3.1 video clips. Professional-grade output for client delivery.
-                  </p>
-                )}
-              </div>
             </div>
           )}
 
@@ -1285,7 +1238,7 @@ export default function ContentDetailPage() {
 
                     {/* Visual prompt */}
                     <div style={{ marginBottom: '8px' }}>
-                      <div style={{ fontSize: '10px', color: '#4a4a6a', letterSpacing: '1px', marginBottom: '4px' }}>🎬 VISUAL PROMPT (sent to Kling)</div>
+                      <div style={{ fontSize: '10px', color: '#4a4a6a', letterSpacing: '1px', marginBottom: '4px' }}>🎬 VISUAL PROMPT (sent to video model)</div>
                       <textarea
                         value={shot.visual_prompt || ''}
                         onChange={e => setEditableShots(prev => prev.map((s, i) => i === idx ? { ...s, visual_prompt: e.target.value } : s))}
@@ -1329,6 +1282,42 @@ export default function ContentDetailPage() {
                   </button>
                 )}
               </div>
+
+              {/* Generation tier toggle — always visible for reels so the operator
+                  can switch between testing (cheap) and production (professional)
+                  regardless of item status. Persisted to content_items.generation_tier. */}
+              {!isPublished && (
+                <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginBottom: '14px', padding: '10px 12px', background: '#0f0f0f', border: '1px solid #1e1e1e', borderRadius: '8px' }}>
+                  <span style={{ fontSize: '11px', color: '#444', marginRight: '4px', whiteSpace: 'nowrap' as const }}>Generation quality</span>
+                  <button
+                    onClick={async () => { setGenerationTier('test'); await patch({ generation_tier: 'test' }) }}
+                    style={{
+                      padding: '4px 12px', borderRadius: '20px', fontSize: '11px', cursor: 'pointer',
+                      border: generationTier === 'test' ? '1px solid #8AA8D4' : '1px solid #2a2a2a',
+                      background: generationTier === 'test' ? '#0a1a2a' : 'transparent',
+                      color: generationTier === 'test' ? '#8AA8D4' : '#555',
+                    }}
+                    title="MiniMax Speech HD for VO + Hailuo 02 for video. ~€0.50–1.50/reel. Use while building the pipeline."
+                  >
+                    Testing (~€0.50)
+                  </button>
+                  <button
+                    onClick={async () => { setGenerationTier('production'); await patch({ generation_tier: 'production' }) }}
+                    style={{
+                      padding: '4px 12px', borderRadius: '20px', fontSize: '11px', cursor: 'pointer',
+                      border: generationTier === 'production' ? '1px solid #C4956A' : '1px solid #2a2a2a',
+                      background: generationTier === 'production' ? '#1a1410' : 'transparent',
+                      color: generationTier === 'production' ? '#C4956A' : '#555',
+                    }}
+                    title="ElevenLabs v3 for VO + Veo 3.1 for video. ~€6–10/reel. Use for client delivery."
+                  >
+                    Production (~€6–10)
+                  </button>
+                  <span style={{ fontSize: '10px', color: '#333', marginLeft: '4px' }}>
+                    {generationTier === 'test' ? '· MiniMax VO + Hailuo 02 video' : '· ElevenLabs v3 + Veo 3.1 video'}
+                  </span>
+                </div>
+              )}
 
               {/* Delivery intent — one-line note from the script writer about
                   how the voiceover should feel. Helps the operator know what
