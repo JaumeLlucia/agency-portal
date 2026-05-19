@@ -1,5 +1,5 @@
 # AI Content Agency Portal — Claude Code Context
-**Version:** 2.2 — May 2026 (Session 10 — Brief-Triggered Pipeline)
+**Version:** 2.3 — May 2026 (Session 14 — Multi-Provider Pipeline Redesign)
 **Use:** Upload this file at the start of every Claude Code session.
 
 ---
@@ -28,8 +28,9 @@ Solo-operated AI content agency. One operator manages 15+ client brands. Each cl
 | Automation | n8n hosted on Railway |
 | Caption AI | Claude Opus 4.7 (carousel/LinkedIn/hero) · Sonnet 4.6 (standard) · Deepseek V3 (bulk fallback) |
 | Image AI | fal.ai professional tier — model-router.ts selects per task (see section 7b) |
-| Video AI | HappyHorse-1.0 (lip-sync) · Seedance 2.0 (artistic) · LTX 2.0 Pro (i2v) · Kling 3.0 (legacy) |
-| Voiceover | ElevenLabs API · fal.ai lux-tts (voice clone from reference) |
+| Video AI | Veo 3.1 (B-roll prod) · Hailuo 02 (B-roll test) · Hedra Character-3 (spokesperson) · Seedance 2.0 (artistic) · Kling 3.0 (legacy i2v) |
+| Voiceover | ElevenLabs v3 (prod) · MiniMax Speech HD via fal (test) · ElevenLabs v2 (fallback) — chain in src/lib/providers/ |
+| Music / SFX | ElevenLabs Music direct (prod) · MiniMax Music 2.5 via fal (test) · ElevenLabs Sound Effects |
 | Video assembly | Remotion (Docker service, not yet deployed) |
 | Publishing | Instagram Graph API · LinkedIn API |
 | Auth | Supabase magic link (Resend for email) |
@@ -63,9 +64,11 @@ src/
       generate/route.ts                         → ⭐ RECENTLY REBUILT — main caption generation
       generate-image/route.ts                   → ⭐ RECENTLY REBUILT — fal.ai image generation
       generate-carousel/route.ts                → ⭐ RECENTLY REBUILT — per-slide carousel images
-      generate-script/route.ts                  → reel script via Claude
-      generate-voiceover/route.ts               → ElevenLabs voiceover
-      generate-video/route.ts                   → Kling video (async, not yet tested)
+      generate-script/route.ts                  → ⭐ UPDATED (S14) — spoken_line sanitiser, cinematic_directives field
+      generate-voiceover/route.ts               → ⭐ REBUILT (S14) — multi-provider chain (ElevenLabs v3/MiniMax/v2), tier+language routing
+      generate-video/route.ts                   → ⭐ UPDATED (S14) — video_purpose + tier params, videoModelChain, Veo 3.1 / Hailuo 02
+      generate-music/route.ts                   → ⭐ NEW (S14) — ElevenLabs Music (prod) / MiniMax Music (test)
+      generate-sfx/route.ts                     → ⭐ NEW (S14) — ElevenLabs Sound Effects, appends to assembly_manifest.sfx_urls[]
       assemble-video/route.ts                   → stores manifest, fires n8n webhook
       items/create/route.ts                     → creates placeholder content_item
       items/[item_id]/route.ts                  → ⭐ RECENTLY REBUILT — GET + PATCH (approve triggers learning)
@@ -116,9 +119,20 @@ src/
       ...
     health/route.ts
   lib/
-    brand-prompt.ts                             → ⭐ UPDATED (Session 10) — added buildBriefRevisionPrompt()
-    brand-prompt.ts                             → ⭐ UPDATED — shared brand DNA + image art direction + buildBrandHooks()
-    model-router.ts                             → ⭐ NEW — professional fal.ai model registry + routing logic (all endpoints import from here)
+    brand-prompt.ts                             → ⭐ UPDATED (S14) — SPOKEN_LINE RULES hardened, cinematic_directives schema field
+    model-router.ts                             → ⭐ UPDATED (S14) — RouteTier, VideoPurpose, Language types; Veo 3.1/Hailuo 02/Hedra/LTX-2 Fast; videoModelChain + audioModelChain
+    providers/                                  → ⭐ NEW (S14) — provider abstraction layer
+      types.ts                                  → IAsyncProvider, ProviderJob, ProviderResult, VideoInput, AudioInput
+      registry.ts                               → circuit breaker + getAudioProviderChain / getVideoProviderChain
+      index.ts                                  → barrel + factory createAudioProvider / createVideoProvider
+      fal/falVideoProvider.ts                   → generic fal.ai video wrapper
+      fal/falAudioProvider.ts                   → MiniMax Speech HD + MiniMax Music
+      elevenlabs/elevenLabsAudioProvider.ts     → ElevenLabs v3 + v2
+      elevenlabs/elevenLabsMusicProvider.ts     → ElevenLabs Music direct API
+      elevenlabs/elevenLabsSfxProvider.ts       → ElevenLabs Sound Effects
+      hedra/hedraDirectProvider.ts              → Hedra Character-3 direct API stub
+      higgsfield/higgsfieldVideoProvider.ts     → Higgsfield stub (activated via HIGGSFIELD_API_KEY)
+      whisper/whisperVerifier.ts                → WER-based QC (enabled via WHISPER_VERIFY=true)
     image-picker.ts                             → ⭐ NEW (Session 10) — smart reference image selector (Claude Sonnet picks per brief)
     item-auth.ts                                → ⭐ NEW (Session 10) — unified auth module (identifyActor, loadItemForActor, fireRunGeneration)
     brand-context.ts                            → original brand context lib (being superseded)
@@ -360,6 +374,19 @@ ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS routing_reason text;  -- de
 -- ⭐ Session 13 (2026-05-14) — voiceover_url column (STILL NEEDS TO BE RUN)
 ALTER TABLE content_items ADD COLUMN IF NOT EXISTS voiceover_url text;
 
+-- ⭐ Session 14 (2026-05-19) — multi-provider pipeline (STILL NEEDS TO BE RUN)
+ALTER TABLE generation_jobs
+  ADD COLUMN IF NOT EXISTS tier text DEFAULT 'production',
+  ADD COLUMN IF NOT EXISTS provider text,
+  ADD COLUMN IF NOT EXISTS latency_ms integer,
+  ADD COLUMN IF NOT EXISTS fallback_used boolean DEFAULT false;
+ALTER TABLE content_items
+  ADD COLUMN IF NOT EXISTS generation_tier text DEFAULT 'production';
+ALTER TABLE brand_profiles
+  ADD COLUMN IF NOT EXISTS preferred_music_style text;
+CREATE INDEX IF NOT EXISTS idx_generation_jobs_tier_provider
+  ON generation_jobs (tier, provider);
+
 -- ⭐ Session 10 (2026-05-07) — Brief-triggered pipeline, smart image picker, brief revisions
 ALTER TABLE content_items ADD COLUMN IF NOT EXISTS brief_revision_count integer DEFAULT 0;
 ALTER TABLE content_items ADD COLUMN IF NOT EXISTS brief_revision_history jsonb DEFAULT '[]'::jsonb;
@@ -398,13 +425,15 @@ ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS image_picker_reason text;
 | SUPABASE_SERVICE_ROLE_KEY | ✅ Set |
 | ANTHROPIC_API_KEY | ✅ Set |
 | FAL_API_KEY | ✅ Set |
-| ELEVENLABS_API_KEY | ✅ Set |
+| ELEVENLABS_API_KEY | ✅ Set — used for voiceover v3/v2 AND Music AND SFX |
 | DEEPSEEK_API_KEY | ⚠️ Empty — code falls back to Claude |
-| WEBHOOK_SECRET | ✅ Must set (Session 10) — same value in Vercel + n8n Docker, used for inter-service auth |
-| N8N_RUN_GENERATION_WEBHOOK | 🔲 NEW (Session 10) — Set to n8n WF-GEN webhook URL for brief approval trigger |
+| WEBHOOK_SECRET | ✅ Must set — same value in Vercel + n8n Docker |
+| N8N_RUN_GENERATION_WEBHOOK | 🔲 Set to n8n WF-GEN webhook URL |
 | N8N_VIDEO_ASSEMBLY_WEBHOOK | 🔲 Set to Railway n8n URL |
 | NEXT_PUBLIC_APP_URL | ✅ Set to https://agency-portal-chi.vercel.app |
-| N8N_CALENDAR_WEBHOOK | ⚠️ Deprecated (Session 10) — replaced by /api/webhooks/run-generation |
+| WHISPER_VERIFY | 🔲 Optional — set to `true` to enable Whisper WER-based voiceover QC |
+| HEDRA_API_KEY | 🔲 Optional — activates HedraDirectProvider (Hedra direct API, not fal wrapper) |
+| HIGGSFIELD_API_KEY | 🔲 Optional (Phase 3) — activates HiggsfieldVideoProvider stub |
 
 ---
 
@@ -457,28 +486,44 @@ Returns a negative prompt for fal.ai blocking: stock photo look, artificial ligh
 - Ideogram: `{ prompt, aspect_ratio: "ASPECT_1_1", rendering_speed: "QUALITY" }` — no negative_prompt
 - FLUX.2 / legacy FLUX: `{ prompt, negative_prompt, image_size: "square_hd", guidance_scale: 3.5 }`
 
-### Video Models (select via `video_style` param)
+### Video Models — `videoModelChain(ctx)` in model-router.ts
 
-| video_style | Condition | Model | fal.ai ID |
-|---|---|---|---|
-| `spokesperson` | lip-sync, human on camera | HappyHorse-1.0 | `alibaba/happy-horse/text-to-video` |
-| `artistic` | brand film, has brand images | Seedance 2.0 | `bytedance/seedance-2.0/reference-to-video` |
-| `product` | static image → video | LTX 2.0 Pro | `fal-ai/ltx-2/image-to-video` |
-| `kling` (default) | backward compat | Kling 3.0 | `fal-ai/kling-video/v3/...` |
+Uses `video_purpose` + `tier` (replaces old `video_style`). `video_style` still accepted as deprecated alias.
 
-### Audio Models
+| video_purpose | tier | Primary model | Fallback 1 | Fallback 2 |
+|---|---|---|---|---|
+| `broll` | production | Veo 3.1 w/audio `fal-ai/veo-3/text-to-video` (€0.40/s) | Kling Pro t2v | Hailuo 02 Std |
+| `broll` | test | Hailuo 02 Std `fal-ai/minimax/hailuo-02/standard` (€0.045/s) | LTX T2V | — |
+| `spokesperson` | production | Hedra Character-3 `fal-ai/hedra/character-3` | HappyHorse T2V | Veo 3.1 |
+| `spokesperson` | test | Hedra Character-3 | Hailuo 02 Std | — |
+| `product_motion` | production | Kling 3.0 Pro i2v `fal-ai/kling-video/v3/pro/image-to-video` (€0.14/s) | Veo 3.1 i2v | LTX i2v |
+| `product_motion` | test | LTX 2 Fast `fal-ai/ltx-2/fast/text-to-video` | LTX i2v | — |
+| `artistic` | production | Seedance 2.0 ref `bytedance/seedance-2.0/reference-to-video` | Veo 3.1 | Hailuo 02 Pro |
+| `artistic` | test | Seedance 2.0 t2v | Hailuo 02 Std | — |
 
-| Use case | Model | fal.ai ID |
+### Audio (Voiceover) Chain — `audioModelChain(ctx)` in model-router.ts
+
+| tier | language | Chain (in order) |
 |---|---|---|
-| Voice clone from reference audio | lux-tts | `fal-ai/lux-tts` |
-| Custom voice from description | MiniMax Voice Design | `fal-ai/minimax/voice-design` |
-| Background music / jingles | MiniMax Music | `fal-ai/minimax-music` |
+| production | es / en | ElevenLabs v3 → MiniMax Speech HD (fal) → ElevenLabs v2 |
+| production | ca | ElevenLabs v3 → ElevenLabs v2 (MiniMax has no Catalan) |
+| test | es / en | MiniMax Speech HD (fal, €0.10/1k) → ElevenLabs v2 |
+| test | ca | ElevenLabs v3 → ElevenLabs v2 |
 
-### Routing Hints (passed in request body)
-- `needs_text: true` — routes image generation to Ideogram V3
-- `is_photorealistic: true` — routes to FLUX.2 [pro]
-- `video_style: 'spokesperson' | 'artistic' | 'product'` — selects video model
-- `model_override: "fal-ai/..."` — operator/n8n can force a specific model
+### Music + SFX Models
+
+| Use case | Production model | Test model |
+|---|---|---|
+| Background music | ElevenLabs Music direct (licensed catalog) | MiniMax Music 2.5 via fal (~€0.035/track) |
+| Sound effects | ElevenLabs Sound Effects direct | Same |
+
+### Routing fields (passed in request body)
+- `tier: 'production' | 'test'` — controls model quality chain. Persisted in `content_items.generation_tier`.
+- `video_purpose: 'broll' | 'spokesperson' | 'product_motion' | 'artistic'` — selects video chain
+- `language: 'es' | 'en' | 'ca'` — routes voiceover chain (especially important for Catalan)
+- `needs_text: true` — routes image to Ideogram V3
+- `is_photorealistic: true` — routes image to FLUX.2 [pro]
+- `model_override: "fal-ai/..."` — operator can force a specific model
 
 ---
 
@@ -520,15 +565,33 @@ Returns a negative prompt for fal.ai blocking: stock photo look, artificial ligh
 }
 ```
 
-**Response shape — reel:**
+**Response shape — reel (from /api/content/generate-script):**
 ```json
 {
+  "shots": [
+    {
+      "order": 1,
+      "duration_seconds": 3,
+      "visual_prompt": "camera+scene brief for video model only",
+      "spoken_line": "[excited] The words spoken aloud — NO colons semicolons parentheses.",
+      "text_overlay": "Optional on-screen text or null"
+    }
+  ],
+  "voice_performance": "energetic | warm | intimate | authoritative",
+  "voiceover_notes": "One sentence delivery intent for operator.",
+  "cinematic_directives": "Optional camera/edit direction for operator only — never sent to TTS or video.",
+  "voiceover": "Joined spoken_lines (auto-derived, sent to ElevenLabs)",
   "caption": "...",
   "hashtags": ["..."],
-  "image_prompt": "...",
-  "script": { "hook": "...", "body": "...", "cta": "...", "voiceover_notes": "..." }
+  "cover_image_prompt": "..."
 }
 ```
+
+**CRITICAL — spoken_line formatting rules (TTS input):**
+- NO colons `:`, semicolons `;`, parentheses `( )` — ElevenLabs v3 reads them literally
+- The server-side `sanitizeSpokenLine()` in generate-script auto-rewrites them but Claude should not produce them
+- Use em-dash `—` for pauses, `…` for hesitation, `.` where you'd write `:`
+- Audio tags `[excited]`, `[warm]`, `**emphasis**` are rendered as performance by v3 — keep them
 
 ### POST /api/content/generate-image
 - Accepts: `client_id`, `prompt`, `platform`, `content_type`, `item_id` (optional), `quality` (schnell/pro), `series_anchor` (carousel), `slide_number` (carousel)
@@ -620,13 +683,18 @@ All 14 workflows are in `n8n/` directory as JSON files. WF-01 through WF-14.
 
 ---
 
-## 11. VIDEO PIPELINE (PARKED)
+## 11. VIDEO PIPELINE
 
-**Core constraint:** Kling takes 2–5 minutes per clip. Vercel serverless timeout is 60 seconds. Synchronous `fal.run()` always fails for video.
+**Core constraint:** Video models take 2–5 minutes per clip. Vercel serverless timeout is 60 seconds. Synchronous `fal.run()` always fails for video.
 
-**Required pattern:** `fal.queue.submit()` → store job ID → poll endpoint → webhook when done.
+**Required pattern:** `fal.queue.submit()` → store job ID → poll `/api/content/generate-video/status` → webhook when done.
 
-**Current state:** Both routes updated to Kling 3.0. `generate-video/route.ts` supports two modes: multi-shot text-to-video (from new-video page, sends `shots[]`) and single image-to-video (from content review page). Status route handles both `clip_queue` polling (multi-shot) and single-request polling. Quality is `standard` (€0.10/clip) or `pro` (€0.25/clip).
+**Current state (Session 14):** `generate-video/route.ts` supports three modes:
+1. **New provider chain (default):** `video_purpose` + `tier` → `videoModelChain()` → first model in chain submitted via `fal.queue.submit()`. Covers Veo 3.1 (prod B-roll), Hailuo 02 (test B-roll), Hedra (spokesperson), Kling i2v (product), Seedance (artistic).
+2. **Multi-shot Kling (legacy):** when `video_style: 'kling'` explicitly passed + `shots[]` array — original Kling t2v pipeline.
+3. **Single i2v Kling (legacy):** when `video_style: 'kling'` + no shots — single image-to-video.
+
+**Remotion assembly:** NOT deployed. The `assemble-video` endpoint fires a webhook to n8n which is supposed to trigger Remotion on Railway, but Remotion hasn't been deployed yet. Clips can be generated but final MP4 assembly is still blocked.
 
 ---
 
@@ -664,18 +732,26 @@ Instagram and LinkedIn publishing are built but blocked on OAuth tokens.
 | Calendar UI (client portal) | ✅ Upgraded | Approve/revise/discard at brief stage, revision history badge |
 | Content detail UI (operator) | ⭐ REBUILT (Session 10) | State-aware buttons: approve & schedule / send to client / revise content / discard |
 | Client portal content tab | ⭐ UPDATED (Session 10) | Three states: awaiting approval, approved, published; discard button added |
-| Generate reel script | ⭐ REBUILT (Session 13) | spoken_line schema; voiceover derived from shot lines; cover_image_prompt; regenerate() in review page uses generate-script |
-| Reel voiceover quality | ⭐ REBUILT (Session 13) | eleven_multilingual_v2, tone param (energetic/warm/neutral), voice settings tuned for marketing |
-| Reel pipeline human-in-loop | ⭐ NEW (Session 13) | WF-07 + WF-GEN stop at script_review; operator reviews script+audio before Kling clips |
+| Generate reel script | ⭐ REBUILT (S13+S14) | spoken_line schema; server-side spoken_line sanitiser; cinematic_directives field; cover_image_prompt |
+| Reel voiceover quality | ⭐ REBUILT (Session 14) | Multi-provider chain: ElevenLabs v3 → MiniMax Speech HD → ElevenLabs v2; tier-aware; language-aware (CA support) |
+| Voiceover punctuation fix | ⭐ FIXED (Session 14) | cleanVoiceoverForSpeech normalises : ; () → '.'; SPOKEN_LINE RULES hardened in Claude prompt |
+| Reel pipeline human-in-loop | ✅ Working (Session 13) | WF-07 + WF-GEN stop at script_review; operator reviews script+audio before clips |
+| Generation tier toggle | ⭐ NEW (Session 14) | Testing (~€0.50) / Production (~€6–10) toggle at script_review; persists to DB as generation_tier |
+| Video purpose routing | ⭐ NEW (Session 14) | video_purpose: broll/spokesperson/product_motion/artistic; videoModelChain() selects per tier |
+| Veo 3.1 integration | ⭐ NEW (Session 14) | Production B-roll: Veo 3.1 w/audio €0.40/s; Test B-roll: Hailuo 02 €0.045/s |
+| Provider abstraction layer | ⭐ NEW (Session 14) | src/lib/providers/: IAsyncProvider, circuit breaker, fal/elevenlabs/hedra providers |
+| Background music generation | ⭐ NEW (Session 14) | POST /api/content/generate-music; ElevenLabs Music (prod) / MiniMax Music (test) |
+| SFX generation | ⭐ NEW (Session 14) | POST /api/content/generate-sfx; ElevenLabs Sound Effects; appends to assembly_manifest.sfx_urls[] |
+| Whisper QC | ⭐ NEW (Session 14) | WER-based post-render verify; enabled via WHISPER_VERIFY=true; returns whisper_wer in response |
+| Hedra / Higgsfield stubs | ⭐ NEW (Session 14) | HedraDirectProvider stub; HiggsfieldVideoProvider stub; activated by env keys |
 | Calendar grid colors | ✅ FIXED (Session 13) | effectiveStatus drives colors; persists after navigation; status legend added |
-| Calendar generate button | ✅ FIXED (Session 13) | Shows when !calendar (not items.length===0); published items shown + factored into new quota |
-| Calendar generation quota | ⭐ UPDATED (Session 13) | Queries existing published items; reduces quota; passes published list to Claude as context |
+| Calendar generate button | ✅ FIXED (Session 13) | Shows when !calendar; published items factored into quota |
 | Publish to Instagram | 🔲 Blocked | Needs OAuth tokens |
 | Publish to LinkedIn | 🔲 Blocked | Needs OAuth tokens |
 | n8n: publishing queue (WF-12) | 🔲 Not tested | Blocked on OAuth |
 | n8n: weekly brand learning (WF-13) | 🔲 Ready to activate | Import and enable |
 | Client portal | ✅ Built | Working |
-| Video pipeline | 🔲 Parked | Needs Remotion deployed |
+| Video pipeline (Remotion) | 🔲 Parked | Clips generate fine; Remotion assembly service not deployed |
 | Stripe subscriptions | 🔲 Not started | |
 | Sentry error tracking | 🔲 Not started | |
 
@@ -707,6 +783,9 @@ Instagram and LinkedIn publishing are built but blocked on OAuth tokens.
 | Calendar generate button hidden when published items exist | Condition changed from items.length===0 to !calendar |
 | Calendar JSON truncation (4096 tokens) | max_tokens raised to 8192; direction trimmed to 40-60 words |
 | Reel regenerate() used /api/content/generate (wrong endpoint) | regenerate() branches on isReel → calls generate-script for reels |
+| Voiceover reads colons/semicolons literally ("dos puntos") | cleanVoiceoverForSpeech: `[:;]\s+` → `'. '`; SPOKEN_LINE RULES forbid these chars; sanitizeSpokenLine() server-side post-Claude validator |
+| Voiceover pause beats lost (single-space join) | saveShots() now joins spoken_lines with `\n\n` (was ` `) — v3 treats double newlines as pause beats |
+| Single binary "kling vs professional" video routing | Replaced with videoModelChain(purpose × tier) — Veo 3.1 / Hailuo 02 / Hedra / Seedance / Kling fully described |
 
 ---
 
@@ -758,23 +837,38 @@ RLS has caused silent insert failures multiple times. It is the #1 hard-to-diagn
 **7. Field naming — use brand_profiles column names exactly:**
 The correct field is `brand_voice` (text[]), not `voice_adjectives`. Use `brand-context.ts` or `brand-prompt.ts` as reference for all field names.
 
+**8. spoken_line in reel scripts — NEVER include `:` `;` `( )` :**
+ElevenLabs v3 reads colons, semicolons, and parentheses as literal spoken words. Three-layer enforcement:
+- Claude prompt SPOKEN_LINE RULES in `buildVideoScriptSystemPrompt` (brand-prompt.ts)
+- Server-side `sanitizeSpokenLine()` in `generate-script/route.ts` auto-rewrites after Claude
+- `cleanVoiceoverForSpeech()` in `generate-voiceover/route.ts` as final safety net
+
+**9. Video generation tier propagation:**
+`tier` must flow from UI toggle → `content_items.generation_tier` (PATCH) → every downstream API call body. Endpoints that accept `tier`: generate-voiceover, generate-video, generate-music, generate-sfx. n8n WF-GEN must forward `tier` from `content_items.generation_tier`.
+
+**10. Provider abstraction — add providers via `src/lib/providers/`, not inline:**
+All future audio/video providers implement `IAsyncProvider` from `src/lib/providers/types.ts`. Register in `registry.ts` and export from `index.ts`. Routes import from `@/lib/providers` only.
+
 ---
 
-## 16. PRIORITY BACKLOG (as of Session 13)
+## 16. PRIORITY BACKLOG (as of Session 14 — 2026-05-19)
 
 ### Immediate — must do before next test
-1. **Run SQL** — `ALTER TABLE content_items ADD COLUMN IF NOT EXISTS voiceover_url text;`
-2. **Re-import WF-GEN and WF-07** into n8n — both JSON files updated in repo (reel branch now generates script+voiceover and stops at script_review)
-3. **Add tone selector UI** to review page voiceover section — `selectedTone` state exists but dropdown not yet rendered; also pass `tone` in `generateVoiceover()` call
+1. **Run Session 13 SQL** — `ALTER TABLE content_items ADD COLUMN IF NOT EXISTS voiceover_url text;`
+2. **Run Session 14 SQL** — four columns on generation_jobs, generation_tier on content_items, preferred_music_style on brand_profiles (see Section 5)
+3. **Update n8n WF-GEN** — must forward `tier` field from `content_items.generation_tier` to all downstream API calls (voiceover, video, music)
+4. **Update n8n WF-08** (video polling) — must read `provider` + `model` from `clip_queue[i]` rather than hard-coding Kling model path
 
 ### Next
-4. **Wire `tone` and `voice` dropdowns** in the voiceover section of the review page — state exists, API accepts it, just needs the UI
-5. **Activate WF-13** (weekly brand learning) — import and enable
-6. **Instagram OAuth** — setup demo account, test WF-12 publish
-7. **Test reel end-to-end**: brief approve → WF-GEN → generate-script → generate-voiceover → status=script_review → operator approves → generate clips → assemble
+5. **Test reel end-to-end (test tier first)**: brief → script → toggle to "Testing" → voiceover (expect MiniMax) → clips (expect Hailuo 02) → music → assemble
+6. **Test production tier reel**: same flow with "Production" → voiceover (expect ElevenLabs v3) → clips (expect Veo 3.1) → ElevenLabs Music
+7. **Activate WF-13** (weekly brand learning) — import and enable
+8. **Instagram OAuth** — setup demo account, test WF-12 publish
 
 ### Later
-11. Complete video pipeline async rewrite (Kling via fal.queue) + deploy Remotion
+9. Deploy Remotion on Railway for final video assembly (MP4 stitching)
+10. Enable WHISPER_VERIFY=true once pipeline is confirmed working (WER-based voiceover QC)
+11. Wire HEDRA_API_KEY to test Hedra Direct provider for spokesperson reels
 12. Stripe subscriptions
 13. Sentry error tracking
 14. Re-enable RLS once multi-client auth ready
