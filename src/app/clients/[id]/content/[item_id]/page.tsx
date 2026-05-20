@@ -8,6 +8,8 @@ const STATUS_LABELS: Record<string, string> = {
   scheduled: 'Scheduled',
   pending_generation: 'Generating…',
   script_review: 'Script ready',
+  pending_clips: 'Clips queued',
+  clips_ready: 'Clips ready — assembling…',
   in_review: 'Needs review',
   client_review: 'Sent to client',
   approved: 'Approved',
@@ -22,6 +24,8 @@ const STATUS_COLORS: Record<string, string> = {
   scheduled: '#8AA8D4',
   pending_generation: '#6B8A7A',
   script_review: '#C4956A',
+  pending_clips: '#8AA8D4',
+  clips_ready: '#8AA8D4',
   in_review: '#C4956A',
   client_review: '#8AA8D4',
   approved: '#8DB4A0',
@@ -115,6 +119,31 @@ export default function ContentDetailPage() {
   const [clipQuality,     setClipQuality]     = useState<'fast' | 'pro'>('fast')
   const [videoPurpose,    setVideoPurpose]    = useState<'broll' | 'spokesperson' | 'product_motion' | 'artistic'>('broll')
 
+
+  // Poll the DB while video assembly is running (status = assembling or clips_ready).
+  // When video-assembly-complete flips status to in_review and sets video_url,
+  // this effect picks it up so the operator sees the finished video without reloading.
+  useEffect(() => {
+    if (!item) return
+    const assemblyInProgress = item.status === 'assembling' || item.status === 'clips_ready'
+    if (!assemblyInProgress) return
+
+    let attempts = 0
+    const interval = setInterval(async () => {
+      attempts++
+      if (attempts > 60) { clearInterval(interval); return } // 5-minute cap (60 × 5s)
+      try {
+        const res  = await fetch(`/api/content/items/${itemId}`)
+        const data = await res.json()
+        if (!data.item) return
+        if (data.item.status === 'in_review' || data.item.status === 'approved' || data.item.video_url) {
+          setItem(data.item)
+          if (data.item.video_url) clearInterval(interval)
+        }
+      } catch { /* non-critical */ }
+    }, 5000)
+    return () => clearInterval(interval)
+  }, [item?.status, itemId])
 
   // Poll the DB for carousel slide images after background generation starts.
   // The after() task in generate-carousel writes image_url values asynchronously —
@@ -1012,6 +1041,21 @@ export default function ContentDetailPage() {
         <div style={{ maxWidth: '1100px', margin: '20px auto 0', padding: '0 24px' }}>
           <div style={{ background: '#2a1a1a', border: '1px solid #5a2a2a', borderRadius: '8px', padding: '12px 16px', fontSize: '14px', color: '#e87461' }}>
             {error}
+          </div>
+        </div>
+      )}
+
+      {(item.status === 'assembling' || item.status === 'clips_ready') && (
+        <div style={{ maxWidth: '1100px', margin: '20px auto 0', padding: '0 24px' }}>
+          <div style={{ background: '#0a0a1a', border: '1px solid #8AA8D444', borderRadius: '8px', padding: '16px', fontSize: '14px', color: '#8AA8D4', display: 'flex', alignItems: 'center', gap: '12px' }}>
+            <span style={{ fontSize: '18px' }}>⚙</span>
+            <div>
+              <div style={{ fontWeight: '500', marginBottom: '4px' }}>Assembling final video…</div>
+              <p style={{ margin: 0, fontSize: '12px', color: '#666', lineHeight: '1.5' }}>
+                FFmpeg is downloading clips, mixing audio, and uploading the MP4. This takes 2–5 minutes.
+                This page refreshes automatically when the video is ready.
+              </p>
+            </div>
           </div>
         </div>
       )}

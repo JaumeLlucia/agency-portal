@@ -179,7 +179,7 @@ async function submitShotsForItem(
 async function pollClipsForItem(
   supabase: any,
   item: { id: string; client_id: string; assembly_manifest: any }
-): Promise<{ ok: boolean; completed: number; pending: number; failed: number; all_done: boolean }> {
+): Promise<{ ok: boolean; completed: number; pending: number; failed: number; all_done: boolean; item_id: string; client_id: string }> {
   const manifest = parseJson(item.assembly_manifest)
   const clipQueue: ClipJob[] = Array.isArray(manifest.clip_queue) ? manifest.clip_queue : []
   const alreadyCompleted: Array<{ order: number; url: string; duration_seconds: number }> =
@@ -273,6 +273,8 @@ async function pollClipsForItem(
     pending:   stillPending.length,
     failed:    failedClips.length,
     all_done:  allDone,
+    item_id:   item.id,
+    client_id: item.client_id,
   }
 }
 
@@ -325,11 +327,18 @@ export async function POST(req: NextRequest) {
     pollReport.push({ item_id: item.id, ...result })
   }
 
+  // Items that became fully rendered in this poll cycle — WF-08 uses this to
+  // trigger assembly immediately rather than waiting for the next cron tick.
+  const clipsReady = pollReport
+    .filter((r: any) => r.all_done && r.completed > 0)
+    .map((r: any) => ({ item_id: r.item_id, client_id: r.client_id }))
+
   return NextResponse.json({
     success:     true,
     submitted:   submissionReport.length,
     polled:      pollReport.length,
     submissions: submissionReport,
     polls:       pollReport,
+    clips_ready: clipsReady,
   })
 }

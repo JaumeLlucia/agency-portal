@@ -141,7 +141,7 @@ export default async function DashboardPage() {
       .order('updated_at', { ascending: false })
       .limit(20),
     supabase.from('content_items').select('*', { count: 'exact', head: true }).eq('status', 'published'),
-    supabase.from('content_items').select('*', { count: 'exact', head: true }).in('status', ['pending_generation', 'generating']),
+    supabase.from('content_items').select('*', { count: 'exact', head: true }).in('status', ['pending_generation', 'generating', 'clips_ready', 'assembling']),
     supabase.from('generation_jobs').select('job_type, cost_eur').gte('created_at', startOfMonth).limit(500),
     supabase.from('content_items')
       .select('client_id, status, created_at')

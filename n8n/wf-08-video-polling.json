@@ -1,6 +1,6 @@
 {
-  "_authenticationNote": "Environment variables do not work on this n8n instance. All API calls use manual header authentication via x-webhook-secret. Placeholder values like 'USE_HEADER_AUTH_CREDENTIAL' are reminders to manually configure the actual header in n8n's HTTP Request nodes. When importing, ensure each HTTP call to our API has the x-webhook-secret header configured with the appropriate credential.",
-  "name": "WF-08 — Video Clips Polling",
+  "_authenticationNote": "Outgoing HTTP calls use x-webhook-secret header — configure via n8n Header Auth credential. Webhook receiver nodes use authentication:none — security enforced on the Next.js side.",
+  "name": "WF-08 — Video Clips Polling + Auto-Assembly",
   "nodes": [
     {
       "parameters": {
@@ -17,10 +17,7 @@
       "name": "Every 2 Minutes",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [
-        200,
-        300
-      ]
+      "position": [200, 300]
     },
     {
       "parameters": {
@@ -32,31 +29,33 @@
             {
               "name": "x-webhook-secret",
               "value": "USE_HEADER_AUTH_CREDENTIAL"
+            },
+            {
+              "name": "content-type",
+              "value": "application/json"
             }
           ]
         },
         "sendBody": true,
-        "options": {
-          "timeout": 120000
-        },
         "contentType": "raw",
-        "body": "{}"
+        "body": "{}",
+        "options": {
+          "timeout": 120000,
+          "response": { "response": { "neverError": true } }
+        }
       },
       "id": "wf08-n02",
-      "name": "Poll Assembling Items",
+      "name": "Poll Clip Status",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        420,
-        300
-      ]
+      "position": [420, 300]
     },
     {
       "parameters": {
         "conditions": {
           "conditions": [
             {
-              "leftValue": "={{ $json.clips_ready ? $json.clips_ready.length : 0 }}",
+              "leftValue": "={{ ($json.clips_ready || []).length }}",
               "rightValue": 0,
               "operator": {
                 "type": "number",
@@ -72,10 +71,7 @@
       "name": "Any Clips Ready?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [
-        640,
-        300
-      ]
+      "position": [640, 300]
     },
     {
       "parameters": {
@@ -86,10 +82,7 @@
       "name": "Split Ready Items",
       "type": "n8n-nodes-base.splitOut",
       "typeVersion": 1,
-      "position": [
-        860,
-        200
-      ]
+      "position": [860, 180]
     },
     {
       "parameters": {
@@ -110,77 +103,17 @@
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify({ item_id: $json.item_id }) }}",
+        "body": "={{ JSON.stringify({ item_id: $json.item_id, triggered_by: 'n8n' }) }}",
         "options": {
-          "timeout": 300000
+          "timeout": 30000,
+          "response": { "response": { "neverError": true } }
         }
       },
       "id": "wf08-n05",
-      "name": "Trigger Video Assembly",
+      "name": "Trigger Assembly",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [
-        1080,
-        200
-      ]
-    },
-    {
-      "parameters": {
-        "method": "PATCH",
-        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $json.item_id }}",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "x-webhook-secret",
-              "value": "USE_HEADER_AUTH_CREDENTIAL"
-            },
-            {
-              "name": "content-type",
-              "value": "application/json"
-            }
-          ]
-        },
-        "sendBody": true,
-        "options": {},
-        "contentType": "raw",
-        "body": "{\"status\":\"in_review\"}"
-      },
-      "id": "wf08-n06",
-      "name": "Mark In Review",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [
-        1300,
-        200
-      ]
-    },
-    {
-      "parameters": {
-        "workflowId": {
-          "__rl": true,
-          "value": "WF-09 — Content Review Notifier",
-          "mode": "name"
-        },
-        "workflowInputs": {
-          "mappingMode": "defineBelow",
-          "value": {
-            "item_id": "={{ $json.item_id }}",
-            "client_id": "={{ $json.client_id }}",
-            "content_type": "reel",
-            "platform": "={{ $json.platform || 'instagram' }}"
-          }
-        },
-        "options": {}
-      },
-      "id": "wf08-n07",
-      "name": "WF-09 Notify Operator",
-      "type": "n8n-nodes-base.executeWorkflow",
-      "typeVersion": 2,
-      "position": [
-        1520,
-        200
-      ]
+      "position": [1080, 180]
     }
   ],
   "connections": {
@@ -188,14 +121,14 @@
       "main": [
         [
           {
-            "node": "Poll Assembling Items",
+            "node": "Poll Clip Status",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Poll Assembling Items": {
+    "Poll Clip Status": {
       "main": [
         [
           {
@@ -222,29 +155,7 @@
       "main": [
         [
           {
-            "node": "Trigger Video Assembly",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Trigger Video Assembly": {
-      "main": [
-        [
-          {
-            "node": "Mark In Review",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Mark In Review": {
-      "main": [
-        [
-          {
-            "node": "WF-09 Notify Operator",
+            "node": "Trigger Assembly",
             "type": "main",
             "index": 0
           }

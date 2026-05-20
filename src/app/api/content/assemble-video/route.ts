@@ -1,4 +1,18 @@
-// src/app/api/content/assemble-video
+/**
+ * POST /api/content/assemble-video
+ *
+ * Accepts { item_id } and fetches everything else from the DB.
+ * Can also accept overrides { clips, voiceover_url, shots, caption, hashtags }
+ * for the manual "Assemble final video" button in the UI.
+ *
+ * 1. Fetches the full content_item + existing assembly_manifest from DB
+ * 2. Builds a complete manifest (clips + voiceover + music + sfx)
+ * 3. Stores it in assembly_manifest, sets status = 'assembling'
+ * 4. Fires webhook to n8n Digital Ocean → WF-VIDEO-ASSEMBLE
+ *    n8n downloads clips, runs FFmpeg, uploads to Supabase Storage,
+ *    then calls /api/webhooks/video-assembly-complete which sets status = 'in_review'
+ */
+
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
@@ -15,72 +29,99 @@ async function getSupabase() {
     {
       cookies: {
         getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
+        setAll: (cs: { name: string; value: string; options: Record<string, unknown> }[]) =>
+          cs.forEach(({ name, value, options }) => cookieStore.set(name, value, options)),
       },
     }
   )
 }
 
-/**
- * POST /api/content/assemble-video
- *
- * Stores the assembly manifest (clips + voiceover + metadata) in the DB,
- * then fires a webhook to n8n which runs the Remotion render on Railway.
- *
- * Remotion cannot run on Vercel (serverless timeout + memory limits).
- * The n8n workflow runs `npx remotion render` on a Railway container.
- *
- * Body:
- * {
- *   client_id, item_id,
- *   clips: [{ order, url, duration }],
- *   voiceover_url,
- *   shots: [{ order, text_overlay }],
- *   caption, hashtags,
- *   platform
- * }
- */
+function parseJson(raw: any): Record<string, any> {
+  if (!raw) return {}
+  if (typeof raw === 'string') { try { return JSON.parse(raw) } catch { return {} } }
+  return raw
+}
+
 export async function POST(req: NextRequest) {
-  const body = await req.json()
+  const body = await req.json().catch(() => ({}))
+  const item_id = String(body.item_id || '').trim().slice(0, 36)
 
-  const client_id    = String(body.client_id || '').trim().slice(0, 36)
-  const item_id      = String(body.item_id || '').trim().slice(0, 36)
-  const clips        = Array.isArray(body.clips) ? body.clips.slice(0, 10) : []
-  const voiceover_url = String(body.voiceover_url || '').trim().slice(0, 500)
-  const shots        = Array.isArray(body.shots) ? body.shots.slice(0, 10) : []
-  const caption      = String(body.caption || '').trim().slice(0, 2200)
-  const hashtags     = Array.isArray(body.hashtags) ? body.hashtags.slice(0, 30) : []
-  const platform     = String(body.platform || 'instagram').trim().slice(0, 20)
-
-  if (!client_id || !item_id || clips.length === 0) {
-    return NextResponse.json({ error: 'client_id, item_id, and clips are required' }, { status: 400 })
+  if (!item_id) {
+    return NextResponse.json({ error: 'item_id is required' }, { status: 400 })
   }
 
   const supabase = await getSupabase()
 
-  // Build the assembly manifest — stored in DB so n8n/Remotion can read it
+  // Fetch the full content item from DB
+  const { data: item, error: fetchError } = await supabase
+    .from('content_items')
+    .select('*')
+    .eq('id', item_id)
+    .single()
+
+  if (fetchError || !item) {
+    return NextResponse.json({ error: 'Content item not found' }, { status: 404 })
+  }
+
+  const client_id      = item.client_id
+  const existingManifest = parseJson(item.assembly_manifest)
+  const meta           = parseJson(item.metadata)
+
+  // Resolve clips — request body overrides (manual trigger), else DB
+  const clips: Array<{ order: number; url: string; duration_seconds: number }> =
+    Array.isArray(body.clips) ? body.clips :
+    Array.isArray(existingManifest.clips) ? existingManifest.clips : []
+
+  if (clips.length === 0) {
+    return NextResponse.json({
+      error: 'No clips available for assembly. Generate video clips first.',
+    }, { status: 400 })
+  }
+
+  // Resolve voiceover — body override → DB column → existing manifest
+  const voiceover_url: string =
+    body.voiceover_url ||
+    item.voiceover_url ||
+    existingManifest.voiceover_url ||
+    ''
+
+  // Resolve music / sfx from existing manifest (set by generate-music / generate-sfx routes)
+  const music_url: string  = existingManifest.music_url  || ''
+  const sfx_urls:  string[] = Array.isArray(existingManifest.sfx_urls) ? existingManifest.sfx_urls : []
+
+  // Shots provide text_overlay data for subtitle rendering (optional)
+  const shots: any[] =
+    Array.isArray(body.shots) ? body.shots :
+    Array.isArray(meta.shots) ? meta.shots : []
+
+  const caption   = (body.caption   || item.caption   || '').toString().trim()
+  const hashtags  = Array.isArray(body.hashtags)  ? body.hashtags  :
+                    Array.isArray(item.hashtags)   ? item.hashtags  : []
+  const platform  = body.platform || item.platform || 'instagram'
+
+  // Build the assembly manifest passed to n8n / FFmpeg
   const manifest = {
     item_id,
     client_id,
-    clips,          // [{ order, url, duration }]
+    clips:         clips.sort((a: any, b: any) => (a.order || 0) - (b.order || 0)),
     voiceover_url,
-    shots,          // [{ order, text_overlay }] — for subtitle/overlay rendering
+    music_url,
+    sfx_urls,
+    shots,
     platform,
-    aspect_ratio: '9:16',
-    fps: 30,
+    aspect_ratio:  '9:16',
+    fps:           30,
   }
 
-  // Store manifest and update content item
+  // Persist manifest + update caption/hashtags + mark as assembling
   const { error: updateError } = await supabase
     .from('content_items')
     .update({
-      caption,
-      hashtags,
+      caption:          caption || item.caption,
+      hashtags:         hashtags.length > 0 ? hashtags : item.hashtags,
       assembly_manifest: manifest,
-      status: 'assembling',
-      updated_at: new Date().toISOString(),
+      status:           'assembling',
+      updated_at:       new Date().toISOString(),
     })
     .eq('id', item_id)
 
@@ -92,35 +133,45 @@ export async function POST(req: NextRequest) {
   await supabase.from('generation_jobs').insert({
     client_id,
     item_id,
-    job_type: 'video_assembly',
-    model: 'remotion',
-    status: 'queued',
-    triggered_by: 'operator',
-    created_at: new Date().toISOString(),
-  })
+    job_type:     'video_assembly',
+    model:        'ffmpeg',
+    status:       'queued',
+    triggered_by: body.triggered_by || 'operator',
+    created_at:   new Date().toISOString(),
+  }).catch(() => {}) // non-critical
 
-  // Fire n8n webhook to trigger Remotion render on Railway
+  // Fire webhook to n8n Digital Ocean (WF-VIDEO-ASSEMBLE)
+  // N8N_VIDEO_ASSEMBLY_WEBHOOK = http://144.126.238.132:5678/webhook/video-assembly
   const n8nWebhookUrl = process.env.N8N_VIDEO_ASSEMBLY_WEBHOOK
   if (n8nWebhookUrl) {
     try {
-      await fetch(n8nWebhookUrl, {
-        method: 'POST',
+      const webhookRes = await fetch(n8nWebhookUrl, {
+        method:  'POST',
         headers: {
-          'Content-Type': 'application/json',
-          'x-webhook-secret': process.env.WEBHOOK_SECRET || '',
+          'Content-Type':      'application/json',
+          'x-webhook-secret':  process.env.WEBHOOK_SECRET || '',
         },
         body: JSON.stringify({ item_id, client_id, manifest }),
       })
-    } catch (err) {
-      // Non-fatal — job is queued in DB, n8n can poll for it
-      console.error('n8n webhook failed:', err)
+      if (!webhookRes.ok) {
+        const txt = await webhookRes.text().catch(() => '')
+        console.error(`assemble-video: n8n webhook ${webhookRes.status}: ${txt.slice(0, 200)}`)
+      }
+    } catch (err: any) {
+      console.error('assemble-video: n8n webhook error:', err.message)
+      // Non-fatal — job is queued in DB; n8n can poll for assembling items
     }
+  } else {
+    console.warn('assemble-video: N8N_VIDEO_ASSEMBLY_WEBHOOK not set — assembly queued in DB only')
   }
 
   return NextResponse.json({
-    success: true,
-    job_id: item_id,
-    status: 'assembling',
-    message: 'Assembly job queued. Final MP4 will be ready in ~2–5 minutes.',
+    success:      true,
+    job_id:       item_id,
+    status:       'assembling',
+    message:      'Assembly queued. Final MP4 will be ready in ~2–5 minutes.',
+    clips_count:  clips.length,
+    has_voiceover: !!voiceover_url,
+    has_music:     !!music_url,
   })
 }
