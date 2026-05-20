@@ -130,7 +130,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Log the assembly job
-  await supabase.from('generation_jobs').insert({
+  void supabase.from('generation_jobs').insert({
     client_id,
     item_id,
     job_type:     'video_assembly',
@@ -138,7 +138,7 @@ export async function POST(req: NextRequest) {
     status:       'queued',
     triggered_by: body.triggered_by || 'operator',
     created_at:   new Date().toISOString(),
-  }).catch(() => {}) // non-critical
+  })
 
   // Fire webhook to n8n Digital Ocean (WF-VIDEO-ASSEMBLE)
   // N8N_VIDEO_ASSEMBLY_WEBHOOK = http://144.126.238.132:5678/webhook/video-assembly

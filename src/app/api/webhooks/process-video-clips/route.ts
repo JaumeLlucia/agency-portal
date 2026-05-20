@@ -186,7 +186,7 @@ async function pollClipsForItem(
     Array.isArray(manifest.clips) ? manifest.clips : []
 
   if (clipQueue.length === 0) {
-    return { ok: false, completed: alreadyCompleted.length, pending: 0, failed: 0, all_done: alreadyCompleted.length > 0 }
+    return { ok: false, completed: alreadyCompleted.length, pending: 0, failed: 0, all_done: alreadyCompleted.length > 0, item_id: item.id, client_id: item.client_id }
   }
 
   const results = await Promise.allSettled(
@@ -324,7 +324,7 @@ export async function POST(req: NextRequest) {
     if (queue.length === 0) continue // nothing in flight for this item
 
     const result = await pollClipsForItem(supabase, item)
-    pollReport.push({ item_id: item.id, ...result })
+    pollReport.push(result)
   }
 
   // Items that became fully rendered in this poll cycle — WF-08 uses this to
