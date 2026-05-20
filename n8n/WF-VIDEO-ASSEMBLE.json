@@ -24,7 +24,7 @@
         "url": "http://ffmpeg-service:3000/assemble",
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify($json) }}",
+        "body": "={{ JSON.stringify($json.body) }}",
         "options": {
           "timeout": 600000,
           "response": {
@@ -88,7 +88,7 @@
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify({ item_id: $('Webhook — Assembly Job').item.json.item_id, client_id: $('Webhook — Assembly Job').item.json.client_id, video_url: $json.video_url }) }}",
+        "body": "={{ JSON.stringify({ item_id: $('Webhook — Assembly Job').item.json.body.item_id, client_id: $('Webhook — Assembly Job').item.json.body.client_id, video_url: $json.video_url }) }}",
         "options": {
           "timeout": 30000
         }
@@ -118,7 +118,7 @@
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify({ item_id: $('Webhook — Assembly Job').item.json.item_id, client_id: $('Webhook — Assembly Job').item.json.client_id, error: $json.error || 'Assembly service returned failure' }) }}",
+        "body": "={{ JSON.stringify({ item_id: $('Webhook — Assembly Job').item.json.body.item_id, client_id: $('Webhook — Assembly Job').item.json.body.client_id, error: $json.error || 'Assembly service returned failure' }) }}",
         "options": {
           "timeout": 30000,
           "response": {
