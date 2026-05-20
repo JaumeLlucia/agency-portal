@@ -1,6 +1,5 @@
 {
-  "_setupNote": "SETUP REQUIRED on Digital Ocean before activating this workflow:\n1. SSH into droplet: ssh root@144.126.238.132\n2. Install FFmpeg in the running n8n container:\n   docker exec --user root n8n apk add --no-cache ffmpeg bash curl\n3. For permanent install (survives restart), edit your docker-compose.yml:\n   Add: command: sh -c 'apk add --no-cache ffmpeg bash curl && n8n start'\n4. Set N8N_VIDEO_ASSEMBLY_WEBHOOK in Vercel to:\n   http://144.126.238.132:5678/webhook/video-assembly\n5. Required env vars in n8n Docker (-e flags):\n   NEXT_PUBLIC_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY,\n   APP_URL, WEBHOOK_SECRET",
-  "_authenticationNote": "Incoming webhook uses authentication:none — security via WEBHOOK_SECRET in the Next.js assemble-video route which is the caller. Outgoing HTTP calls to our API use x-webhook-secret header configured manually in n8n credential.",
+  "_setupNote": "SETUP: Run docker-compose up -d --build from the server directory that contains docker-compose.yml and ffmpeg-service/. The ffmpeg-service container handles all FFmpeg work. n8n calls it via http://ffmpeg-service:3000/assemble on the internal Docker network.",
   "name": "WF-VIDEO-ASSEMBLE — FFmpeg Video Assembly",
   "nodes": [
     {
@@ -21,35 +20,36 @@
     },
     {
       "parameters": {
-        "jsCode": "// Build a shell command that downloads clips, runs FFmpeg, uploads the result,\n// and echoes SUCCESS:<public_url> on completion.\n// All URLs are injected at generation time so Execute Command needs no env access.\n\nconst data = $input.first().json;\nconst { item_id, client_id, manifest } = data;\nconst { clips = [], voiceover_url = '', music_url = '' } = manifest || {};\n\n// n8n env vars injected via Docker -e flags\nconst supabaseUrl   = ($env.NEXT_PUBLIC_SUPABASE_URL || '').replace(/\\/$/,'');\nconst serviceRole   = $env.SUPABASE_SERVICE_ROLE_KEY || '';\nconst appUrl        = ($env.APP_URL || 'https://agency-portal-chi.vercel.app').replace(/\\/$/,'');\nconst webhookSecret = $env.WEBHOOK_SECRET || '';\n\nif (!item_id) throw new Error('item_id missing in webhook payload');\nif (!supabaseUrl || !serviceRole) throw new Error('Supabase env vars not set in n8n Docker. Add NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY via -e flags.');\nif (clips.length === 0) throw new Error('No clips in manifest for item ' + item_id);\n\nconst sortedClips = [...clips].sort((a, b) => (a.order || 0) - (b.order || 0));\nconst p = `/tmp/vasm_${item_id}`; // temp file prefix — unique per item to allow parallel runs\nconst storagePath = `reels/${item_id}.mp4`;\nconst publicUrl   = `${supabaseUrl}/storage/v1/object/public/content-videos/${storagePath}`;\n\n// Shell-escape a string for single-quote context: end quote, escape, reopen\nconst esc = (s) => String(s).replace(/'/g, \"'\\\\'' \");\n\nconst cmds = [];\n\n// 1. Download each clip\nsortedClips.forEach((clip, i) => {\n  cmds.push(`curl -sf --max-time 150 -o '${p}_clip${i}.mp4' '${esc(clip.url)}'`);\n});\n\n// 2. Write concat list\nconst concatLines = sortedClips.map((_, i) => `file '${p}_clip${i}.mp4'`).join('\\\\n');\ncmds.push(`printf '${concatLines}\\\\n' > '${p}_concat.txt'`);\n\n// 3. Concatenate clips\ncmds.push(`ffmpeg -y -f concat -safe 0 -i '${p}_concat.txt' -c copy '${p}_video.mp4' 2>&1`);\n\n// 4. Add voiceover (strips clip audio and replaces with voiceover)\nif (voiceover_url) {\n  cmds.push(`curl -sf --max-time 90 -o '${p}_vo.mp3' '${esc(voiceover_url)}'`);\n  if (music_url) {\n    // Mix voiceover (full volume) + background music (15% volume)\n    cmds.push(\n      `curl -sf --max-time 90 -o '${p}_music.mp3' '${esc(music_url)}' && ` +\n      `ffmpeg -y -i '${p}_video.mp4' -i '${p}_vo.mp3' -i '${p}_music.mp3' ` +\n      `-filter_complex \"[1:a]volume=1.0[vo];[2:a]volume=0.15[bg];[vo][bg]amix=inputs=2:duration=first[aout]\" ` +\n      `-map 0:v -map '[aout]' -c:v copy -c:a aac -shortest '${p}_final.mp4' 2>&1`\n    );\n  } else {\n    cmds.push(\n      `ffmpeg -y -i '${p}_video.mp4' -i '${p}_vo.mp3' ` +\n      `-map 0:v -map 1:a -c:v copy -c:a aac -shortest '${p}_final.mp4' 2>&1`\n    );\n  }\n} else {\n  // No voiceover — keep clip native audio (Veo 3.1 includes ambient audio)\n  cmds.push(`cp '${p}_video.mp4' '${p}_final.mp4'`);\n}\n\n// 5. Upload to Supabase Storage (upsert)\ncmds.push(\n  `HTTP_CODE=$(curl -sf -o /dev/null -w '%{http_code}' -X POST ` +\n  `'${esc(supabaseUrl)}/storage/v1/object/content-videos/${storagePath}' ` +\n  `-H 'Authorization: Bearer ${esc(serviceRole)}' ` +\n  `-H 'Content-Type: video/mp4' ` +\n  `-H 'x-upsert: true' ` +\n  `--data-binary @'${p}_final.mp4') && ` +\n  `{ [ \"$HTTP_CODE\" = \"200\" ] || [ \"$HTTP_CODE\" = \"201\" ]; } || ` +\n  `{ echo \"FAIL:Upload returned HTTP $HTTP_CODE\"; exit 1; }`\n);\n\n// 6. Cleanup temp files\ncmds.push(`rm -f '${p}'_*.mp4 '${p}_concat.txt'`);\n\n// 7. Signal success with the public URL\ncmds.push(`echo 'SUCCESS:${publicUrl}'`);\n\nconst command = cmds.join(' && ');\n\nreturn [{ json: {\n  item_id,\n  client_id,\n  command,\n  video_url: publicUrl,\n  app_url:   appUrl,\n  webhook_secret: webhookSecret,\n} }];"
+        "method": "POST",
+        "url": "http://ffmpeg-service:3000/assemble",
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 600000,
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
       },
       "id": "va-n02",
-      "name": "Build Assembly Command",
-      "type": "n8n-nodes-base.code",
-      "typeVersion": 2,
+      "name": "Call FFmpeg Service",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
       "position": [440, 300]
-    },
-    {
-      "parameters": {
-        "command": "={{ $json.command }}"
-      },
-      "id": "va-n03",
-      "name": "Run FFmpeg Assembly",
-      "type": "n8n-nodes-base.executeCommand",
-      "typeVersion": 1,
-      "position": [680, 300],
-      "onError": "continueRegularOutput"
     },
     {
       "parameters": {
         "conditions": {
           "conditions": [
             {
-              "leftValue": "={{ $json.stdout || '' }}",
-              "rightValue": "SUCCESS:",
+              "leftValue": "={{ $json.success }}",
+              "rightValue": true,
               "operator": {
-                "type": "string",
-                "operation": "contains"
+                "type": "boolean",
+                "operation": "equal"
               }
             }
           ],
@@ -57,22 +57,22 @@
         },
         "options": {}
       },
-      "id": "va-n04",
+      "id": "va-n03",
       "name": "Assembly Succeeded?",
       "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [920, 300]
+      "position": [680, 300]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $('Build Assembly Command').item.json.app_url }}/api/webhooks/video-assembly-complete",
+        "url": "=https://agency-portal-chi.vercel.app/api/webhooks/video-assembly-complete",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "x-webhook-secret",
-              "value": "={{ $('Build Assembly Command').item.json.webhook_secret }}"
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
             },
             {
               "name": "content-type",
@@ -82,27 +82,27 @@
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify({ item_id: $('Build Assembly Command').item.json.item_id, client_id: $('Build Assembly Command').item.json.client_id, video_url: $('Build Assembly Command').item.json.video_url }) }}",
+        "body": "={{ JSON.stringify({ item_id: $('Webhook — Assembly Job').item.json.item_id, client_id: $('Webhook — Assembly Job').item.json.client_id, video_url: $json.video_url }) }}",
         "options": {
           "timeout": 30000
         }
       },
-      "id": "va-n05",
+      "id": "va-n04",
       "name": "Notify — Assembly Complete",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1160, 180]
+      "position": [920, 180]
     },
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ $('Build Assembly Command').item.json.app_url }}/api/webhooks/video-assembly-complete",
+        "url": "=https://agency-portal-chi.vercel.app/api/webhooks/video-assembly-complete",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
             {
               "name": "x-webhook-secret",
-              "value": "={{ $('Build Assembly Command').item.json.webhook_secret }}"
+              "value": "USE_HEADER_AUTH_CREDENTIAL"
             },
             {
               "name": "content-type",
@@ -112,17 +112,21 @@
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify({ item_id: $('Build Assembly Command').item.json.item_id, client_id: $('Build Assembly Command').item.json.client_id, error: 'FFmpeg assembly failed. stdout: ' + ($json.stdout || '').slice(0, 300) }) }}",
+        "body": "={{ JSON.stringify({ item_id: $('Webhook — Assembly Job').item.json.item_id, client_id: $('Webhook — Assembly Job').item.json.client_id, error: $json.error || 'Assembly service returned failure' }) }}",
         "options": {
           "timeout": 30000,
-          "response": { "response": { "neverError": true } }
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
         }
       },
-      "id": "va-n06",
+      "id": "va-n05",
       "name": "Notify — Assembly Failed",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [1160, 420]
+      "position": [920, 420]
     }
   ],
   "connections": {
@@ -130,25 +134,14 @@
       "main": [
         [
           {
-            "node": "Build Assembly Command",
+            "node": "Call FFmpeg Service",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Build Assembly Command": {
-      "main": [
-        [
-          {
-            "node": "Run FFmpeg Assembly",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Run FFmpeg Assembly": {
+    "Call FFmpeg Service": {
       "main": [
         [
           {
@@ -183,7 +176,7 @@
     "executionOrder": "v1",
     "saveDataSuccessExecution": "all",
     "saveExecutionProgress": true,
-    "executionTimeout": 600
+    "executionTimeout": 720
   },
   "id": "wf-video-assemble",
   "meta": {
