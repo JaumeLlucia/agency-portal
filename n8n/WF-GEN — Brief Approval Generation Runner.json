@@ -133,8 +133,8 @@
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, platform: $('Webhook Trigger').item.json.body.platform, pillar: $('Webhook Trigger').item.json.body.pillar || '', direction: $('Webhook Trigger').item.json.body.direction || '', triggered_by: 'webhook' }) }}",
-        "options": { "timeout": 90000 }
+        "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, platform: $('Webhook Trigger').item.json.body.platform, pillar: $('Webhook Trigger').item.json.body.pillar || '', direction: $('Webhook Trigger').item.json.body.direction || '', tier: $('Webhook Trigger').item.json.body.tier || 'production', triggered_by: 'webhook' }) }}",
+        "options": { "timeout": 150000 }
       },
       "id": "wfgen-generate-reel-script",
       "name": "Generate Reel Script",

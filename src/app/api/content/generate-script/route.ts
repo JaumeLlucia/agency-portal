@@ -1,29 +1,23 @@
 // src/app/api/content/generate-script/route.ts
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createClient } from '@supabase/supabase-js'
 import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { buildVideoScriptSystemPrompt, type Platform } from '@/lib/brand-prompt'
 import { estimateCost } from '@/lib/brand-prompt'
 
-// Claude script calls occasionally run 20-30s with long system prompts.
+// Claude can take 40-55s for a large brand profile + 4000-token script output.
+// 120s gives comfortable headroom. Vercel Pro allows up to 300s; free/hobby cap is 60s.
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
+export const maxDuration = 120
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
+// Use the direct client (service role) instead of the SSR cookie-based client.
+// This route is called both from the browser AND from n8n (no cookies) — the
+// SSR adapter is redundant because we use the service role key which bypasses RLS entirely.
+function getSupabase() {
+  return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
-      },
-    }
   )
 }
 
@@ -39,6 +33,21 @@ function extractJSON(text: string): any {
 }
 
 export async function POST(req: NextRequest) {
+  // Top-level catch: converts any unhandled exception into a JSON 500 with a
+  // useful message. Without this, runtime errors produce a Vercel generic 500
+  // with no diagnostic body, making n8n logs completely opaque.
+  try {
+  return await handleGenerateScript(req)
+  } catch (fatal: any) {
+    console.error('[generate-script] Unhandled exception:', fatal?.message || fatal)
+    return NextResponse.json(
+      { error: `Unhandled error in generate-script: ${fatal?.message || 'unknown'}` },
+      { status: 500 }
+    )
+  }
+}
+
+async function handleGenerateScript(req: NextRequest) {
   const body      = await req.json()
   const client_id = String(body.client_id || '').trim().slice(0, 36)
   const item_id   = String(body.item_id || '').trim().slice(0, 36)
@@ -50,7 +59,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'client_id and item_id are required' }, { status: 400 })
   }
 
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   const { data: brand } = await supabase
     .from('brand_profiles')

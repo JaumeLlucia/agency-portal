@@ -21,7 +21,9 @@ import { createClient } from '@supabase/supabase-js'
 import { NextResponse, type NextRequest } from 'next/server'
 import { timingSafeEqual } from 'crypto'
 
-export const maxDuration = 60
+// run-generation calls generate-script directly on the reel path when n8n
+// isn't reachable. generate-script can take up to 110s for large brand profiles.
+export const maxDuration = 120
 
 function verifyWebhookSecret(req: NextRequest): boolean {
   const secret = process.env.WEBHOOK_SECRET
@@ -153,6 +155,7 @@ async function triggerN8N(webhookUrl: string, item: any): Promise<void> {
         pillar: item.pillar,
         direction: item.direction,
         title: item.title,
+        tier: item.generation_tier || 'production',
       }),
       signal: ctrl.signal,
     })
@@ -212,6 +215,7 @@ async function runDirect(item: any, appUrl: string, secret: string): Promise<str
           platform: item.platform,
           pillar: item.pillar,
           direction: item.direction,
+          tier: item.generation_tier || 'production',
           triggered_by: 'webhook',
         }),
       })
