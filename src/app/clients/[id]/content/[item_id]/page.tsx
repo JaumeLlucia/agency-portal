@@ -227,7 +227,12 @@ export default function ContentDetailPage() {
           ? JSON.parse(loadedItem.assembly_manifest || '{}')
           : (loadedItem.assembly_manifest || {})
         if (Array.isArray(manifest.clips))      setClips(manifest.clips)
-        if (Array.isArray(manifest.clip_queue)) setClipQueue(manifest.clip_queue)
+        // Only restore clip_queue if clips haven't completed yet — if clips are
+        // already stored in the manifest, clip_queue should be empty so the
+        // Assemble button is visible without re-polling.
+        if (Array.isArray(manifest.clip_queue) && !Array.isArray(manifest.clips)) {
+          setClipQueue(manifest.clip_queue)
+        }
         if (manifest.quality === 'pro')         setClipQuality('pro')
         if (manifest.music_url)                 setMusicUrl(manifest.music_url)
         if (Array.isArray(manifest.sfx_urls))   setSfxUrls(manifest.sfx_urls)
@@ -764,7 +769,22 @@ export default function ContentDetailPage() {
             ? `Clips failed — ${reasons}`
             : 'All clips failed. Check fal.ai account access for the selected model.')
         } else {
+          setClipQueue([]) // clear so allReady becomes true and Assemble button appears
           setSuccess(`${allClips.length} clips ready ✓`)
+          // Persist completed clip URLs to assembly_manifest so they survive page reload
+          try {
+            await fetch(`/api/content/items/${itemId}`, {
+              method: 'PATCH',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                assembly_manifest: {
+                  clips: allClips,
+                  clip_queue: [],
+                  clips_completed_at: new Date().toISOString(),
+                },
+              }),
+            })
+          } catch { /* non-critical — clips are in state */ }
         }
         return
       }
