@@ -52,10 +52,10 @@
           "conditions": [
             {
               "leftValue": "={{ $json.video_url || '' }}",
-              "rightValue": "",
+              "rightValue": "http",
               "operator": {
                 "type": "string",
-                "operation": "notEquals"
+                "operation": "contains"
               }
             }
           ],
