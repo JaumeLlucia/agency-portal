@@ -14,7 +14,7 @@ export const TIER_CONFIG: Record<
     posts_per_month: number
     max_platforms: number | null  // null = all platforms
     default_platforms: Platform[]
-    // Content formats available on this tier. Reels and video require Growth+.
+    // Content formats available on this tier. Reels require Growth+.
     allowed_content_types: readonly string[]
     price_eur: number
   }
@@ -30,14 +30,14 @@ export const TIER_CONFIG: Record<
     posts_per_month: 25,
     max_platforms: 2,
     default_platforms: ['instagram', 'tiktok'],
-    allowed_content_types: ['post', 'story', 'carousel', 'reel', 'video'],
+    allowed_content_types: ['post', 'story', 'carousel', 'reel'],
     price_eur: 599,
   },
   pro: {
     posts_per_month: 50,
     max_platforms: null,
     default_platforms: ['instagram', 'tiktok', 'linkedin', 'facebook'],
-    allowed_content_types: ['post', 'story', 'carousel', 'reel', 'video', 'article'],
+    allowed_content_types: ['post', 'story', 'carousel', 'reel'],
     price_eur: 999,
   },
 }

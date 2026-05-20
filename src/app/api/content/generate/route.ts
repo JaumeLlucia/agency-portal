@@ -97,7 +97,7 @@ function buildUserPrompt(
     { "slide_number": 5, "headline": "CTA slide", "body": "Call to action", "image_prompt": "slide-specific detail only" }
   ]
 }`)
-  } else if (content_type === 'reel' || content_type === 'video') {
+  } else if (content_type === 'reel') {
     parts.push(`\nReturn JSON format:
 {
   "caption": "post caption",

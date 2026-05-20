@@ -9,7 +9,7 @@
 //
 // Model families and their verified API schemas (May 2026):
 //   Veo 3.1   fal-ai/veo3.1  / fal-ai/veo3.1/fast
-//     input:  { prompt, aspect_ratio, resolution, duration (number), audio_enabled }
+//     input:  { prompt, aspect_ratio, resolution, duration ('4s'|'6s'|'8s'), generate_audio }
 //     output: result.video.url
 //
 //   Seedance 2.0   bytedance/seedance-2.0/text-to-video
@@ -82,11 +82,29 @@ function toVeoDuration(seconds: number): '4s' | '6s' | '8s' {
 // Claude's visual_prompt per shot is already 150-350 chars; enrichment can push
 // total to 2000+ chars which Veo 3.1 rejects.
 const PROMPT_MAX: Record<string, number> = {
-  veo:       750,    // fal-ai/veo3.1 — conservative safe limit
+  veo:       700,    // fal-ai/veo3.1 — conservative safe limit (was 750)
   seedance: 1800,
   kling:    1800,
   ltx:      1000,
   default:  1500,
+}
+
+// Veo 3.1 content safety filter rejects prompts with certain words even in benign
+// food/lifestyle contexts. "explosion" (steam explosion), "visceral", and standalone
+// "extreme" are common false positives. Replace with semantically equivalent safe terms.
+const VEO_TRIGGER_REPLACEMENTS: Array<[RegExp, string]> = [
+  [/\bsteam explosion\b/gi, 'steam burst'],
+  [/\bexplosions?\b/gi,     'burst'],
+  [/\bvisceral\b/gi,        'intense'],
+  [/\bextreme close-up\b/gi,'tight close-up'],
+]
+
+function sanitizeForVeo(prompt: string): string {
+  let safe = prompt
+  for (const [pattern, replacement] of VEO_TRIGGER_REPLACEMENTS) {
+    safe = safe.replace(pattern, replacement)
+  }
+  return safe
 }
 
 function truncateForModel(model: string, prompt: string): string {
@@ -110,14 +128,16 @@ function buildVideoInput(
   const safePrompt = truncateForModel(model, prompt)
 
   // Veo 3.1 — Google's flagship, native audio, 1080p
-  // duration must be '4s', '6s', or '8s' — the API rejects anything else
+  // duration must be '4s', '6s', or '8s' — the API rejects anything else.
+  // Veo uses `generate_audio` (not `audio_enabled`). Apply sanitizer first to
+  // strip content-safety trigger words (explosion, visceral, extreme close-up).
   if (model.startsWith('fal-ai/veo3')) {
     return {
-      prompt:        safePrompt,
-      aspect_ratio:  aspectRatio,
-      resolution:    '1080p',
-      duration:      toVeoDuration(clampedDuration), // '4s' | '6s' | '8s'
-      audio_enabled: true,
+      prompt:         sanitizeForVeo(safePrompt),
+      aspect_ratio:   aspectRatio,
+      resolution:     '1080p',
+      duration:       toVeoDuration(clampedDuration), // '4s' | '6s' | '8s'
+      generate_audio: true,
       ...(extras.imageUrl ? { image_url: extras.imageUrl } : {}),
     }
   }
@@ -167,6 +187,43 @@ function buildVideoInput(
 
   // Generic fallback
   return { prompt: safePrompt, aspect_ratio: aspectRatio, duration: durationSeconds }
+}
+
+// ── Per-shot chain fallback ───────────────────────────────────────────────────
+// Tries each model in the chain until one succeeds. Falls through on 422
+// content-safety rejections (Veo's policy filter) so one bad prompt doesn't
+// block the whole shot — it just gets rendered by the next model in chain.
+async function submitShotWithChain(
+  chain: string[],
+  shotPrompt: string,
+  aspectRatio: string,
+  durationSeconds: number,
+  shotOrder: number,
+): Promise<{ request_id: string; model_used: string }> {
+  let lastErr: unknown
+  for (let i = 0; i < chain.length; i++) {
+    const m = chain[i]
+    const input = buildVideoInput(m, shotPrompt, aspectRatio, durationSeconds)
+    try {
+      const result = await fal.queue.submit(m as any, { input }) as { request_id: string }
+      if (result?.request_id) return { request_id: result.request_id, model_used: m }
+    } catch (err: any) {
+      lastErr = err
+      const msg = String(err?.message || err)
+      const status = err?.status ?? err?.statusCode ?? 0
+      const isContentRejection =
+        status === 422 ||
+        msg.includes('Could not generate') ||
+        msg.includes('invalid_request') ||
+        msg.includes('Error validating')
+      if (isContentRejection && i < chain.length - 1) {
+        console.warn(`Shot ${shotOrder}: ${m} rejected (content safety), trying ${chain[i + 1]}`)
+        continue
+      }
+      throw err
+    }
+  }
+  throw lastErr ?? new Error(`All models rejected shot ${shotOrder}`)
 }
 
 // ────────────────────────────────────────────────────────────────────────────
@@ -230,9 +287,9 @@ export async function POST(req: NextRequest) {
           ? `${shotPrompt.trim()}. ${brandHint}`
           : shotPrompt.trim()
 
-        const input = buildVideoInput(model, fullPrompt, aspectRatio, shot.duration_seconds || 5)
-
-        return fal.queue.submit(model as any, { input }) as Promise<{ request_id: string }>
+        // Use chain fallback: if primary model (e.g. Veo 3.1) rejects with a
+        // content-safety 422, automatically retry with the next model in chain.
+        return submitShotWithChain(chain, fullPrompt, aspectRatio, shot.duration_seconds || 5, shot.order)
       })
     )
 
@@ -245,7 +302,7 @@ export async function POST(req: NextRequest) {
         clip_queue.push({
           request_id:       res.value.request_id,
           order:            shot.order,
-          model,
+          model:            res.value.model_used, // actual model used (may differ from chain[0])
           duration_seconds: shot.duration_seconds,
           tier,
         })

@@ -289,16 +289,27 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, instagram_id: published.id, carousel_slides: mediaIds.length })
     }
 
-    // ── Handle single posts and reels ──────────────────────────────────────
+    // ── Handle single posts, reels, and stories ────────────────────────────
     const containerParams = new URLSearchParams({
       access_token: accessToken,
-      caption: caption.slice(0, 2200),
     })
 
-    if (item.content_type === 'reel' && item.video_url) {
+    if (item.content_type === 'story') {
+      // Instagram Stories: media_type=STORIES, no caption support in Graph API
+      containerParams.set('media_type', 'STORIES')
+      if (item.video_url) {
+        containerParams.set('video_url', item.video_url)
+      } else if (item.image_url) {
+        containerParams.set('image_url', item.image_url)
+      } else {
+        return NextResponse.json({ error: 'No media to publish for story' }, { status: 400 })
+      }
+    } else if (item.content_type === 'reel' && item.video_url) {
+      containerParams.set('caption', caption.slice(0, 2200))
       containerParams.set('media_type', 'REELS')
       containerParams.set('video_url', item.video_url)
     } else if (item.image_url) {
+      containerParams.set('caption', caption.slice(0, 2200))
       containerParams.set('image_url', item.image_url)
     } else {
       return NextResponse.json({ error: 'No media to publish' }, { status: 400 })
