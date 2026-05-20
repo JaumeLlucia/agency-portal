@@ -82,8 +82,19 @@ async function assemble({ item_id, client_id, manifest }) {
     const concatContent = sorted.map((_, i) => `file '${tmp}/clip${i}.mp4'`).join('\n');
     fs.writeFileSync(`${tmp}/concat.txt`, concatContent);
 
-    console.log(`[${item_id}] Concatenating ${sorted.length} clips...`);
-    execSync(`ffmpeg -y -f concat -safe 0 -i "${tmp}/concat.txt" -c copy "${tmp}/video.mp4"`, { timeout: 300000 });
+    // Re-encode during concat — AI clips each carry independent codec headers,
+    // so -c copy causes the decoder to play the first clip's frames for the full
+    // duration then flicker through the rest. Re-encoding with libx264 + yuv420p
+    // also ensures Instagram Reels compatibility and normalises mixed resolutions
+    // (e.g. Kling 720p vs Veo 1080p clips in the same reel).
+    console.log(`[${item_id}] Concatenating and re-encoding ${sorted.length} clips...`);
+    execSync(
+      `ffmpeg -y -f concat -safe 0 -i "${tmp}/concat.txt" ` +
+      `-vf "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=black" ` +
+      `-c:v libx264 -preset fast -crf 23 -pix_fmt yuv420p ` +
+      `-an "${tmp}/video.mp4"`,
+      { timeout: 300000 }
+    );
 
     let finalFile = `${tmp}/video.mp4`;
 
@@ -96,12 +107,13 @@ async function assemble({ item_id, client_id, manifest }) {
         execSync(
           `ffmpeg -y -i "${tmp}/video.mp4" -i "${tmp}/vo.mp3" -i "${tmp}/music.mp3" ` +
           `-filter_complex "[1:a]volume=1.0[vo];[2:a]volume=0.15[bg];[vo][bg]amix=inputs=2:duration=first[aout]" ` +
-          `-map 0:v -map "[aout]" -c:v copy -c:a aac -shortest "${tmp}/final.mp4"`,
+          `-map 0:v -map "[aout]" -c:v copy -c:a aac -ar 44100 -shortest "${tmp}/final.mp4"`,
           { timeout: 300000 }
         );
       } else {
         execSync(
-          `ffmpeg -y -i "${tmp}/video.mp4" -i "${tmp}/vo.mp3" -map 0:v -map 1:a -c:v copy -c:a aac -shortest "${tmp}/final.mp4"`,
+          `ffmpeg -y -i "${tmp}/video.mp4" -i "${tmp}/vo.mp3" ` +
+          `-map 0:v -map 1:a -c:v copy -c:a aac -ar 44100 -shortest "${tmp}/final.mp4"`,
           { timeout: 300000 }
         );
       }
