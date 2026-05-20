@@ -42,30 +42,11 @@
     },
     {
       "parameters": {
-        "conditions": {
-          "options": {
-            "caseSensitive": true,
-            "leftValue": "",
-            "typeValidation": "strict",
-            "version": 2
-          },
-          "conditions": [
-            {
-              "leftValue": "={{ $json.video_url || '' }}",
-              "rightValue": "http",
-              "operator": {
-                "type": "string",
-                "operation": "contains"
-              }
-            }
-          ],
-          "combinator": "and"
-        },
-        "options": {}
+        "jsCode": "// Build the callback payload for /api/webhooks/video-assembly-complete.\n// That endpoint handles both outcomes:\n//   video_url present → status = in_review\n//   error present, no video_url → status = failed\n// No IF node needed — one HTTP call covers both cases.\n\nconst ffmpegResult = $input.first().json;\nconst webhookBody  = $('Webhook — Assembly Job').first().json.body;\n\nconst payload = {\n  item_id:   webhookBody.item_id,\n  client_id: webhookBody.client_id,\n};\n\nif (ffmpegResult.video_url && String(ffmpegResult.video_url).startsWith('http')) {\n  payload.video_url = ffmpegResult.video_url;\n} else {\n  payload.error = ffmpegResult.error || 'FFmpeg service returned no video URL';\n}\n\nreturn [{ json: payload }];"
       },
       "id": "va-n03",
-      "name": "Assembly Succeeded?",
-      "type": "n8n-nodes-base.if",
+      "name": "Prepare Callback Payload",
+      "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [680, 300]
     },
@@ -88,37 +69,7 @@
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify({ item_id: $('Webhook — Assembly Job').item.json.body.item_id, client_id: $('Webhook — Assembly Job').item.json.body.client_id, video_url: $json.video_url }) }}",
-        "options": {
-          "timeout": 30000
-        }
-      },
-      "id": "va-n04",
-      "name": "Notify — Assembly Complete",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [920, 180]
-    },
-    {
-      "parameters": {
-        "method": "POST",
-        "url": "=https://agency-portal-chi.vercel.app/api/webhooks/video-assembly-complete",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            {
-              "name": "x-webhook-secret",
-              "value": "USE_HEADER_AUTH_CREDENTIAL"
-            },
-            {
-              "name": "content-type",
-              "value": "application/json"
-            }
-          ]
-        },
-        "sendBody": true,
-        "contentType": "raw",
-        "body": "={{ JSON.stringify({ item_id: $('Webhook — Assembly Job').item.json.body.item_id, client_id: $('Webhook — Assembly Job').item.json.body.client_id, error: $json.error || 'Assembly service returned failure' }) }}",
+        "body": "={{ JSON.stringify($json) }}",
         "options": {
           "timeout": 30000,
           "response": {
@@ -128,11 +79,11 @@
           }
         }
       },
-      "id": "va-n05",
-      "name": "Notify — Assembly Failed",
+      "id": "va-n04",
+      "name": "Notify — video-assembly-complete",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [920, 420]
+      "position": [920, 300]
     }
   ],
   "connections": {
@@ -151,25 +102,18 @@
       "main": [
         [
           {
-            "node": "Assembly Succeeded?",
+            "node": "Prepare Callback Payload",
             "type": "main",
             "index": 0
           }
         ]
       ]
     },
-    "Assembly Succeeded?": {
+    "Prepare Callback Payload": {
       "main": [
         [
           {
-            "node": "Notify — Assembly Complete",
-            "type": "main",
-            "index": 0
-          }
-        ],
-        [
-          {
-            "node": "Notify — Assembly Failed",
+            "node": "Notify — video-assembly-complete",
             "type": "main",
             "index": 0
           }
