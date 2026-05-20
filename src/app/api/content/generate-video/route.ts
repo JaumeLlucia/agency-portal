@@ -40,6 +40,7 @@ import {
   type RouteTier,
   type VideoPurpose,
 } from '@/lib/model-router'
+import { buildVideoInput } from '@/lib/video-input'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -63,131 +64,8 @@ async function getSupabase() {
   )
 }
 
-// ─── Model-specific input builder ───────────────────────────────────────────
-// Each fal.ai model family uses different parameter names and value types.
-// Using wrong params causes silent failures or 422 errors.
-// Sources: fal.ai model pages verified May 2026.
-
-// Veo 3.1 only accepts specific duration strings: '4s', '6s', '8s'.
-// Map any raw second value to the nearest allowed bucket.
-function toVeoDuration(seconds: number): '4s' | '6s' | '8s' {
-  if (seconds <= 4) return '4s'
-  if (seconds <= 6) return '6s'
-  return '8s'
-}
-
-// Prompt character limits per model family.
-// Veo 3.1 is the most restrictive — the 422 "Error validating the input" error
-// occurs when the prompt (after brand enrichment) exceeds the model's limit.
-// Claude's visual_prompt per shot is already 150-350 chars; enrichment can push
-// total to 2000+ chars which Veo 3.1 rejects.
-const PROMPT_MAX: Record<string, number> = {
-  veo:       700,    // fal-ai/veo3.1 — conservative safe limit (was 750)
-  seedance: 1800,
-  kling:    1800,
-  ltx:      1000,
-  default:  1500,
-}
-
-// Veo 3.1 content safety filter rejects prompts with certain words even in benign
-// food/lifestyle contexts. "explosion" (steam explosion), "visceral", and standalone
-// "extreme" are common false positives. Replace with semantically equivalent safe terms.
-const VEO_TRIGGER_REPLACEMENTS: Array<[RegExp, string]> = [
-  [/\bsteam explosion\b/gi, 'steam burst'],
-  [/\bexplosions?\b/gi,     'burst'],
-  [/\bvisceral\b/gi,        'intense'],
-  [/\bextreme close-up\b/gi,'tight close-up'],
-]
-
-function sanitizeForVeo(prompt: string): string {
-  let safe = prompt
-  for (const [pattern, replacement] of VEO_TRIGGER_REPLACEMENTS) {
-    safe = safe.replace(pattern, replacement)
-  }
-  return safe
-}
-
-function truncateForModel(model: string, prompt: string): string {
-  const limit =
-    model.startsWith('fal-ai/veo3')       ? PROMPT_MAX.veo :
-    model.startsWith('bytedance/seedance') ? PROMPT_MAX.seedance :
-    model.includes('kling-video')          ? PROMPT_MAX.kling :
-    model.includes('ltx-video')            ? PROMPT_MAX.ltx :
-    PROMPT_MAX.default
-  return prompt.slice(0, limit)
-}
-
-function buildVideoInput(
-  model: string,
-  prompt: string,
-  aspectRatio: string,
-  durationSeconds: number,
-  extras: { imageUrl?: string; referenceImageUrl?: string } = {}
-): Record<string, unknown> {
-  const clampedDuration = Math.min(Math.max(durationSeconds, 3), 8)
-  const safePrompt = truncateForModel(model, prompt)
-
-  // Veo 3.1 — Google's flagship, native audio, 1080p
-  // duration must be '4s', '6s', or '8s' — the API rejects anything else.
-  // Veo uses `generate_audio` (not `audio_enabled`). Apply sanitizer first to
-  // strip content-safety trigger words (explosion, visceral, extreme close-up).
-  if (model.startsWith('fal-ai/veo3')) {
-    return {
-      prompt:         sanitizeForVeo(safePrompt),
-      aspect_ratio:   aspectRatio,
-      resolution:     '1080p',
-      duration:       toVeoDuration(clampedDuration), // '4s' | '6s' | '8s'
-      generate_audio: true,
-      ...(extras.imageUrl ? { image_url: extras.imageUrl } : {}),
-    }
-  }
-
-  // Seedance 2.0 — director camera control, 9:16 fully documented
-  if (model.startsWith('bytedance/seedance')) {
-    return {
-      prompt:         safePrompt,
-      aspect_ratio:   aspectRatio,
-      resolution:     '720p',
-      duration:       clampedDuration,
-      generate_audio: true,
-    }
-  }
-
-  // Kling — duration must be a string, supports negative_prompt
-  if (model.includes('kling-video')) {
-    const base: Record<string, unknown> = {
-      prompt:          safePrompt,
-      aspect_ratio:    aspectRatio,
-      duration:        String(Math.min(Math.max(durationSeconds, 3), 10)),
-      negative_prompt: 'blur, distort, low quality, watermark, text overlay, generic stock footage, AI artifact',
-    }
-    if (extras.imageUrl) base.image_url = extras.imageUrl
-    return base
-  }
-
-  // HappyHorse (spokesperson lip-sync)
-  if (model.includes('happy-horse')) {
-    return {
-      prompt:       safePrompt,
-      aspect_ratio: aspectRatio,
-      duration:     String(durationSeconds),
-      ...(extras.referenceImageUrl ? { reference_image_url: extras.referenceImageUrl } : {}),
-    }
-  }
-
-  // LTX Video — pipeline-test tier ($0.02/clip)
-  if (model.includes('ltx-video')) {
-    return {
-      prompt:       safePrompt,
-      aspect_ratio: aspectRatio,
-      duration:     durationSeconds,
-      ...(extras.imageUrl ? { image_url: extras.imageUrl } : {}),
-    }
-  }
-
-  // Generic fallback
-  return { prompt: safePrompt, aspect_ratio: aspectRatio, duration: durationSeconds }
-}
+// buildVideoInput and helpers (toVeoDuration, sanitizeForVeo, truncateForModel)
+// live in @/lib/video-input — imported above.
 
 // ── Per-shot chain fallback ───────────────────────────────────────────────────
 // Tries each model in the chain until one succeeds. Falls through on 422
@@ -279,32 +157,43 @@ export async function POST(req: NextRequest) {
     // 2000+ chars and causes Veo 3.1 422 "Error validating the input" errors.
     const brandHint = brand ? buildVideoShotHint(brand) : ''
 
-    const submissions = await Promise.allSettled(
-      shots.map(shot => {
-        const shotPrompt = shot.visual_prompt || ''
-        // Combine shot direction + short brand hint (separator '. ' avoids run-ons)
-        const fullPrompt = brandHint
-          ? `${shotPrompt.trim()}. ${brandHint}`
-          : shotPrompt.trim()
+    // Build prompts upfront so we can store them in clip_queue for async fallback.
+    // The status route needs the original prompt + remaining chain to re-submit
+    // shots that Veo rejects asynchronously (COMPLETED but result fetch → 422).
+    const shotsWithPrompts = shots.map(shot => ({
+      shot,
+      fullPrompt: brandHint
+        ? `${(shot.visual_prompt || '').trim()}. ${brandHint}`
+        : (shot.visual_prompt || '').trim(),
+    }))
 
+    const submissions = await Promise.allSettled(
+      shotsWithPrompts.map(({ shot, fullPrompt }) =>
         // Use chain fallback: if primary model (e.g. Veo 3.1) rejects with a
-        // content-safety 422, automatically retry with the next model in chain.
-        return submitShotWithChain(chain, fullPrompt, aspectRatio, shot.duration_seconds || 5, shot.order)
-      })
+        // content-safety 422 at submission time, retry with the next model.
+        submitShotWithChain(chain, fullPrompt, aspectRatio, shot.duration_seconds || 5, shot.order)
+      )
     )
 
-    const clip_queue: Array<{ request_id: string; order: number; model: string; duration_seconds: number; tier: string }> = []
+    const clip_queue: Array<{
+      request_id: string; order: number; model: string; duration_seconds: number; tier: string;
+      prompt: string; aspect_ratio: string; fallback_chain: string[]
+    }> = []
     const errors: string[] = []
 
     submissions.forEach((res, idx) => {
-      const shot = shots[idx]
+      const { shot, fullPrompt } = shotsWithPrompts[idx]
       if (res.status === 'fulfilled' && res.value?.request_id) {
+        const usedIdx = chain.indexOf(res.value.model_used)
         clip_queue.push({
           request_id:       res.value.request_id,
           order:            shot.order,
-          model:            res.value.model_used, // actual model used (may differ from chain[0])
+          model:            res.value.model_used,
           duration_seconds: shot.duration_seconds,
           tier,
+          prompt:           fullPrompt,
+          aspect_ratio:     aspectRatio,
+          fallback_chain:   chain.slice(usedIdx + 1), // models not yet tried — used by status route
         })
       } else {
         const msg = res.status === 'rejected'

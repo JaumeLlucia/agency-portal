@@ -15,6 +15,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import { fal } from '@fal-ai/client'
+import { buildVideoInput } from '@/lib/video-input'
 
 // Status checks hit fal.ai once per clip, plus a result() call for any that
 // finished. Parallel execution keeps this well under the budget, but leave
@@ -30,6 +31,10 @@ type ClipJob = {
   order:            number
   model:            string
   duration_seconds: number
+  // Stored at submission time for async fallback when Veo rejects during rendering
+  prompt?:          string
+  aspect_ratio?:    string
+  fallback_chain?:  string[]
 }
 
 async function getSupabase() {
@@ -99,6 +104,39 @@ export async function POST(req: NextRequest) {
             clip: { order: job.order, url, duration_seconds: job.duration_seconds },
           }
         } catch (err: any) {
+          const msg = String(err?.message || err)
+          const status = err?.status ?? err?.statusCode ?? 0
+          // Veo 3.1 reports async content-safety rejections as COMPLETED in the
+          // queue, but fal.queue.result() returns 422 Unprocessable Entity.
+          // When this happens and a fallback model is available, re-submit the
+          // shot to the next model in chain and return it as pending.
+          const isAsyncContentRejection =
+            status === 422 ||
+            msg.toLowerCase().includes('unprocessable entity') ||
+            msg.includes('Could not generate')
+          if (
+            isAsyncContentRejection &&
+            job.fallback_chain && job.fallback_chain.length > 0 &&
+            job.prompt && job.aspect_ratio
+          ) {
+            const nextModel = job.fallback_chain[0]
+            try {
+              const resubmitInput = buildVideoInput(nextModel, job.prompt, job.aspect_ratio, job.duration_seconds)
+              const resubmit = await fal.queue.submit(nextModel as any, { input: resubmitInput }) as { request_id: string }
+              if (resubmit?.request_id) {
+                console.warn(`Shot ${job.order}: ${job.model} async content rejection → resubmitted to ${nextModel}`)
+                return {
+                  kind: 'pending',
+                  job: {
+                    ...job,
+                    request_id:    resubmit.request_id,
+                    model:         nextModel,
+                    fallback_chain: job.fallback_chain.slice(1),
+                  },
+                }
+              }
+            } catch { /* fallback submit also failed — surface original error */ }
+          }
           return { kind: 'failed', job, reason: `[${job.model}] result fetch failed: ${err.message}` }
         }
       })
