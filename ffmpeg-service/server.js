@@ -82,18 +82,29 @@ async function assemble({ item_id, client_id, manifest }) {
     const concatContent = sorted.map((_, i) => `file '${tmp}/clip${i}.mp4'`).join('\n');
     fs.writeFileSync(`${tmp}/concat.txt`, concatContent);
 
-    // Re-encode during concat — AI clips each carry independent codec headers,
-    // so -c copy causes the decoder to play the first clip's frames for the full
-    // duration then flicker through the rest. Re-encoding with libx264 + yuv420p
-    // also ensures Instagram Reels compatibility and normalises mixed resolutions
-    // (e.g. Kling 720p vs Veo 1080p clips in the same reel).
-    console.log(`[${item_id}] Concatenating and re-encoding ${sorted.length} clips...`);
+    // Normalize each clip individually then concat with -c copy.
+    // Re-encoding all clips in one pass times out on a small VPS (7+ clips at
+    // 1080x1920 exceeds 5 min budget). Per-clip normalization keeps each job
+    // small; once all clips share identical codec params, -c copy is safe.
+    console.log(`[${item_id}] Normalizing ${sorted.length} clips individually...`);
+    for (let i = 0; i < sorted.length; i++) {
+      console.log(`[${item_id}] Normalizing clip ${i + 1}/${sorted.length}`);
+      execSync(
+        `ffmpeg -y -i "${tmp}/clip${i}.mp4" ` +
+        `-vf "scale=720:1280:force_original_aspect_ratio=decrease,pad=720:1280:(ow-iw)/2:(oh-ih)/2:color=black" ` +
+        `-c:v libx264 -preset ultrafast -crf 28 -pix_fmt yuv420p -r 24 ` +
+        `-an "${tmp}/norm${i}.mp4"`,
+        { timeout: 120000 }
+      );
+    }
+
+    const normConcatContent = sorted.map((_, i) => `file '${tmp}/norm${i}.mp4'`).join('\n');
+    fs.writeFileSync(`${tmp}/concat.txt`, normConcatContent);
+
+    console.log(`[${item_id}] Concatenating normalized clips...`);
     execSync(
-      `ffmpeg -y -f concat -safe 0 -i "${tmp}/concat.txt" ` +
-      `-vf "scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:color=black" ` +
-      `-c:v libx264 -preset fast -crf 23 -pix_fmt yuv420p ` +
-      `-an "${tmp}/video.mp4"`,
-      { timeout: 300000 }
+      `ffmpeg -y -f concat -safe 0 -i "${tmp}/concat.txt" -c copy "${tmp}/video.mp4"`,
+      { timeout: 60000 }
     );
 
     let finalFile = `${tmp}/video.mp4`;
