@@ -2,8 +2,8 @@
 import { createClient } from '@supabase/supabase-js'
 import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
-import { buildVideoScriptSystemPrompt, type Platform } from '@/lib/brand-prompt'
-import { estimateCost } from '@/lib/brand-prompt'
+import { buildVideoScriptSystemPrompt, type Platform, estimateCost } from '@/lib/brand-prompt'
+import { pickReferencesForReel } from '@/lib/image-picker'
 
 // Claude can take 40-55s for a large brand profile + 4000-token script output.
 // 120s gives comfortable headroom. Vercel Pro allows up to 300s; free/hobby cap is 60s.
@@ -52,7 +52,7 @@ async function handleGenerateScript(req: NextRequest) {
   const client_id = String(body.client_id || '').trim().slice(0, 36)
   const item_id   = String(body.item_id || '').trim().slice(0, 36)
   const direction = String(body.direction || '').trim().slice(0, 1500)
-  const duration  = Math.min(Math.max(parseInt(body.duration) || 30, 15), 60)
+  const duration  = Math.min(Math.max(parseInt(body.duration) || 15, 5), 15)
   const platform  = String(body.platform || 'instagram').trim().slice(0, 20) as Platform
 
   if (!client_id || !item_id) {
@@ -71,7 +71,7 @@ async function handleGenerateScript(req: NextRequest) {
 
   // Always use Claude for video scripts — brand voice quality is critical
   const systemPrompt = buildVideoScriptSystemPrompt(brand, platform, duration, direction || undefined)
-  const userPrompt = `Create a ${duration}-second video script for ${platform}. Return only the JSON object.`
+  const userPrompt = `Create a ${duration}-second reel script for ${platform}. Total shot duration must equal exactly ${duration} seconds. Return only the JSON object.`
 
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY!, maxRetries: 4 })
 
@@ -154,6 +154,37 @@ async function handleGenerateScript(req: NextRequest) {
     ? parsed.cinematic_directives.trim().slice(0, 500)
     : null
 
+  const visualContinuityAnchor = typeof parsed.visual_continuity_anchor === 'string'
+    ? parsed.visual_continuity_anchor.trim().slice(0, 600)
+    : null
+
+  // Per-shot reference image picker — fires in parallel with DB write.
+  // Results are merged into shots[] before persisting so generate-video can
+  // read reference_image_ids directly from metadata.shots[i].
+  let shotsWithRefs = sanitizedShots
+  let coverImageIds: string[] = []
+  try {
+    if (visualContinuityAnchor && sanitizedShots.length > 0) {
+      const reelPick = await pickReferencesForReel(
+        client_id,
+        sanitizedShots.map((s: any) => ({ order: s.order, visual_prompt: s.visual_prompt || '' })),
+        visualContinuityAnchor,
+      )
+      shotsWithRefs = sanitizedShots.map((s: any) => {
+        const ref = reelPick.shot_references.find((r) => r.shot_order === s.order)
+        return {
+          ...s,
+          reference_image_ids:  ref?.image_ids  ?? [],
+          reference_image_urls: ref?.image_urls ?? [],
+          image_picker_reason:  ref?.picker_reason ?? null,
+        }
+      })
+      coverImageIds = reelPick.cover_image_ids
+    }
+  } catch (pickErr: any) {
+    console.warn('[generate-script] Reference picker failed (non-critical):', pickErr.message)
+  }
+
   // Persist caption, hashtags, cover image, and video metadata to content item
   await supabase
     .from('content_items')
@@ -163,10 +194,12 @@ async function handleGenerateScript(req: NextRequest) {
       image_prompt: coverImagePrompt,
       metadata:     JSON.stringify({
         voiceover,
-        shots:              sanitizedShots,
-        voice_performance:  voicePerformance,
-        voiceover_notes:    voiceoverNotes,
-        cinematic_directives: cinematicDirectives,
+        shots:                    shotsWithRefs,
+        voice_performance:        voicePerformance,
+        voiceover_notes:          voiceoverNotes,
+        cinematic_directives:     cinematicDirectives,
+        visual_continuity_anchor: visualContinuityAnchor,
+        cover_image_ids:          coverImageIds,
       }),
       updated_at:   new Date().toISOString(),
     })
@@ -185,13 +218,14 @@ async function handleGenerateScript(req: NextRequest) {
 
   return NextResponse.json({
     voiceover,
-    shots:                sanitizedShots,
-    voice_performance:    voicePerformance,
-    voiceover_notes:      voiceoverNotes,
-    cinematic_directives: cinematicDirectives,
-    caption:              parsed.caption,
-    hashtags:             parsed.hashtags,
-    cover_image_prompt:   coverImagePrompt,
-    cost_eur:             cost,
+    shots:                    shotsWithRefs,
+    voice_performance:        voicePerformance,
+    voiceover_notes:          voiceoverNotes,
+    cinematic_directives:     cinematicDirectives,
+    visual_continuity_anchor: visualContinuityAnchor,
+    caption:                  parsed.caption,
+    hashtags:                 parsed.hashtags,
+    cover_image_prompt:       coverImagePrompt,
+    cost_eur:                 cost,
   })
 }

@@ -26,6 +26,10 @@ export function RemotionRoot() {
         defaultProps={{
           shots: [],
           voiceover_url: null,
+          music_url: null,
+          sfx_entries: [],
+          logo_url: null,
+          brand_primary_color: null,
           total_duration_frames: 900,
         }}
         calculateMetadata={async ({ props }: { props: any }) => {

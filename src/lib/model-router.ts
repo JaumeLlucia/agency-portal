@@ -90,6 +90,9 @@ export const FAL_AUDIO_MODELS = {
 // ROUTING CONTEXT
 // ─────────────────────────────────────────────────────────────────────────────
 
+// How a reference image should be used for a video shot
+export type ReferenceMode = 'first-frame' | 'style-ref' | 'last-frame-chain'
+
 export interface RoutingContext {
   content_type: string         // post | carousel | reel | story | video
   platform: string             // instagram | linkedin | tiktok | facebook
@@ -105,6 +108,9 @@ export interface RoutingContext {
   tier?: RouteTier             // 'production' | 'test' — controls model quality vs cost
   language?: Language          // 'es' | 'en' | 'ca' — audio chain language
   video_purpose?: VideoPurpose // 'broll' | 'spokesperson' | 'product_motion' | 'artistic'
+  // Per-shot reference routing (reel continuity)
+  has_reference?: boolean      // this specific shot has a brand reference image
+  reference_mode?: ReferenceMode // how the reference should be used
 }
 
 export interface ImageRouteResult {
@@ -301,56 +307,94 @@ export function audioModelChain(
 }
 
 /**
- * Video model chain per purpose × tier.
+ * Video model chain per purpose × tier × reference mode.
  *
- * Returns ordered list of fal.ai model IDs to attempt in sequence.
- * Production chain uses the most capable models for each purpose type.
- * Test chain uses the cheapest viable models (~€0.045/s Hailuo vs €0.40/s Veo3).
+ * Per-shot context: each shot in a reel can have its own chain based on whether
+ * it has a brand reference image and how it should be used.
+ *
+ * Key routing decisions:
+ * - 'style-ref'       → Seedance ref-to-video (multi-image aesthetic anchor)
+ * - 'first-frame'     → Veo 3.1 i2v (highest quality i2v)
+ * - 'last-frame-chain'→ Kling 3.0 Pro i2v (best motion fluidity from still)
+ * - No reference      → Veo 3.1 T2V (generate_audio:false, voiceover owns track)
+ * - spokesperson      → Hedra primary (best lip-sync, cheapest at €0.05/s)
+ * - product_motion    → Kling 3.0 Pro i2v → Veo 3.1 i2v
  */
 export function videoModelChain(
-  ctx: Pick<RoutingContext, 'tier' | 'video_purpose' | 'has_brand_images' | 'has_image_source'>
+  ctx: Pick<RoutingContext, 'tier' | 'video_purpose' | 'has_brand_images' | 'has_image_source' | 'has_reference' | 'reference_mode'>
 ): string[] {
-  const { tier = 'production', video_purpose = 'broll', has_brand_images = false, has_image_source = false } = ctx
+  const {
+    tier = 'production',
+    video_purpose = 'broll',
+    has_image_source = false,
+    has_reference = false,
+    reference_mode,
+  } = ctx
 
-  // ── Test tier: Kling v2.1 Master first (confirmed end-to-end working),
-  // then Veo 3.1 Fast as an upgrade once we confirm fal.ai access.
-  // LTX as final fallback ($0.02/clip — pipeline-only quality).
+  // ── Test tier ──────────────────────────────────────────────────────────────
   if (tier === 'test') {
-    const testChains: Record<VideoPurpose, string[]> = {
-      broll:          [FAL_VIDEO_MODELS.KLING_T2V_PRO, FAL_VIDEO_MODELS.VEO_3_T2V_FAST, FAL_VIDEO_MODELS.LTX_T2V],
-      spokesperson:   [FAL_VIDEO_MODELS.HAPPYHORSE_T2V, FAL_VIDEO_MODELS.KLING_T2V_PRO],
-      product_motion: has_image_source
-        ? [FAL_VIDEO_MODELS.KLING_I2V_STD, FAL_VIDEO_MODELS.LTX_I2V]
-        : [FAL_VIDEO_MODELS.KLING_T2V_PRO, FAL_VIDEO_MODELS.LTX_T2V],
-      artistic:       [FAL_VIDEO_MODELS.SEEDANCE_T2V_FAST, FAL_VIDEO_MODELS.KLING_T2V_PRO],
+    // Spokesperson: Hedra works the same both tiers (best quality at lowest cost)
+    if (video_purpose === 'spokesperson') {
+      return [FAL_VIDEO_MODELS.HEDRA_CHAR_3, FAL_VIDEO_MODELS.HAPPYHORSE_T2V]
     }
-    return testChains[video_purpose] || testChains.broll
+
+    if (video_purpose === 'product_motion') {
+      return has_image_source
+        ? [FAL_VIDEO_MODELS.KLING_I2V_STD, FAL_VIDEO_MODELS.LTX_I2V]
+        : [FAL_VIDEO_MODELS.VEO_3_T2V_FAST, FAL_VIDEO_MODELS.LTX_T2V]
+    }
+
+    // B-roll + artistic test: prefer Veo 3.1 Fast (fast + cheap), then Kling
+    if (has_reference) {
+      if (reference_mode === 'style-ref') {
+        return [FAL_VIDEO_MODELS.SEEDANCE_T2V_FAST, FAL_VIDEO_MODELS.KLING_I2V_STD, FAL_VIDEO_MODELS.LTX_T2V]
+      }
+      // first-frame or last-frame-chain
+      return [FAL_VIDEO_MODELS.KLING_I2V_STD, FAL_VIDEO_MODELS.VEO_3_T2V_FAST, FAL_VIDEO_MODELS.LTX_T2V]
+    }
+    return [FAL_VIDEO_MODELS.VEO_3_T2V_FAST, FAL_VIDEO_MODELS.KLING_T2V_PRO, FAL_VIDEO_MODELS.LTX_T2V]
   }
 
-  // ── Production tier: Veo 3.1 primary for all B-roll — best cinematic quality,
-  // lowest AI recognition. Seedance 2.0 as fallback (native audio, full 9:16 docs).
-  // Kling v3 Pro as final safety net (proven working).
-  const productionChains: Record<VideoPurpose, string[]> = {
-    broll: [
-      FAL_VIDEO_MODELS.VEO_3_T2V,
-      FAL_VIDEO_MODELS.SEEDANCE_T2V,
-      FAL_VIDEO_MODELS.KLING_T2V_V3,
-    ],
-    spokesperson: [
+  // ── Production tier ────────────────────────────────────────────────────────
+
+  // Spokesperson: Hedra Character-3 primary (best lip-sync, €0.05/s vs HappyHorse €0.16/s)
+  if (video_purpose === 'spokesperson') {
+    return [
+      FAL_VIDEO_MODELS.HEDRA_CHAR_3,
       FAL_VIDEO_MODELS.HAPPYHORSE_T2V,
       FAL_VIDEO_MODELS.KLING_T2V_V3,
-    ],
-    product_motion: has_image_source
-      ? [FAL_VIDEO_MODELS.KLING_I2V_PRO,  FAL_VIDEO_MODELS.VEO_3_I2V]
-      : [FAL_VIDEO_MODELS.VEO_3_T2V,      FAL_VIDEO_MODELS.SEEDANCE_T2V],
-    artistic: [
-      FAL_VIDEO_MODELS.SEEDANCE_T2V,
-      FAL_VIDEO_MODELS.VEO_3_T2V,
-      FAL_VIDEO_MODELS.KLING_T2V_V3,
-    ],
+    ]
   }
 
-  return productionChains[video_purpose] || productionChains.broll
+  // Product motion: animate a product still
+  if (video_purpose === 'product_motion') {
+    return has_image_source
+      ? [FAL_VIDEO_MODELS.KLING_I2V_PRO, FAL_VIDEO_MODELS.VEO_3_I2V, FAL_VIDEO_MODELS.LTX_I2V]
+      : [FAL_VIDEO_MODELS.VEO_3_T2V,     FAL_VIDEO_MODELS.SEEDANCE_T2V]
+  }
+
+  // B-roll + artistic: reference-conditioned first, T2V as last resort
+  if (has_reference) {
+    if (reference_mode === 'style-ref') {
+      // Multi-reference style anchor (Seedance ref-to-video) — most coherent
+      return [FAL_VIDEO_MODELS.SEEDANCE_T2V, FAL_VIDEO_MODELS.KLING_I2V_PRO, FAL_VIDEO_MODELS.VEO_3_T2V]
+    }
+    if (reference_mode === 'first-frame') {
+      // Cover image as starting frame — Veo i2v is highest quality
+      return [FAL_VIDEO_MODELS.VEO_3_I2V, FAL_VIDEO_MODELS.KLING_I2V_PRO, FAL_VIDEO_MODELS.SEEDANCE_T2V]
+    }
+    if (reference_mode === 'last-frame-chain') {
+      // Continue from previous clip's last frame — Kling has best motion fluidity
+      return [FAL_VIDEO_MODELS.KLING_I2V_PRO, FAL_VIDEO_MODELS.VEO_3_I2V, FAL_VIDEO_MODELS.SEEDANCE_T2V]
+    }
+  }
+
+  // No reference: pure T2V — Veo 3.1 is best cinematic quality (1080p, no AI look)
+  return [
+    FAL_VIDEO_MODELS.VEO_3_T2V,
+    FAL_VIDEO_MODELS.SEEDANCE_T2V,
+    FAL_VIDEO_MODELS.KLING_T2V_V3,
+  ]
 }
 
 /**
@@ -413,7 +457,7 @@ export function toLegacyFluxImageSize(platform: string, content_type: string): s
   const key = `${platform}_${content_type}`
   const map: Record<string, string> = {
     instagram_post:     'square_hd',
-    instagram_story:    'portrait_4_3',
+    instagram_story:    'portrait_16_9',
     instagram_reel:     'portrait_16_9',
     instagram_carousel: 'square_hd',
     tiktok_post:        'portrait_16_9',

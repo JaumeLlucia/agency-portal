@@ -116,6 +116,7 @@ export default function ContentDetailPage() {
   const [pollingClips,    setPollingClips]    = useState(false)
   const [clipProgress,    setClipProgress]    = useState(0)
   const [assemblingVideo, setAssemblingVideo] = useState(false)
+  const [regenShotOrder,  setRegenShotOrder]  = useState<number | null>(null)
   const [clipQuality,     setClipQuality]     = useState<'fast' | 'pro'>('fast')
   const [videoPurpose,    setVideoPurpose]    = useState<'broll' | 'spokesperson' | 'product_motion' | 'artistic'>('broll')
 
@@ -859,6 +860,68 @@ export default function ContentDetailPage() {
     setItem((prev: any) => ({ ...prev, status: 'assembling' }))
   }
 
+  // ── Per-clip single-shot regeneration ─────────────────────────────────────
+  async function regenerateSingleShot(shotOrder: number) {
+    if (!item) return
+    setRegenShotOrder(shotOrder)
+    setError('')
+
+    const meta = typeof item.metadata === 'string' ? JSON.parse(item.metadata || '{}') : (item.metadata || {})
+    const shots: any[] = Array.isArray(meta.shots) ? meta.shots : []
+    const shot = shots.find((s: any) => s.order === shotOrder)
+
+    const res = await fetch('/api/content/generate-video/regenerate-shot', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        item_id:      itemId,
+        client_id:    clientId,
+        shot_order:   shotOrder,
+        tier:         generationTier,
+        video_purpose: videoPurpose,
+        // Pass existing visual_prompt so operator can override it from shot editor
+        updated_visual_prompt: shot?.visual_prompt,
+        reference_image_urls:  shot?.reference_image_urls ?? [],
+      }),
+    })
+    const data = await res.json()
+    setRegenShotOrder(null)
+
+    if (!res.ok) {
+      setError(data.error || `Failed to regenerate shot ${shotOrder}`)
+      return
+    }
+
+    setSuccess(`Shot ${shotOrder} requeued with ${data.model_used}. Polling for result…`)
+
+    // Poll this one shot until it's done, then replace it in the clips state
+    let attempts = 0
+    const manifest = typeof item.assembly_manifest === 'string'
+      ? JSON.parse(item.assembly_manifest || '{}') : (item.assembly_manifest || {})
+    const clipQueue = Array.isArray(manifest.clip_queue) ? manifest.clip_queue : []
+    const resubmitted = [{ ...clipQueue.find((c: any) => c.order === shotOrder), request_id: data.request_id, model: data.model_used }]
+
+    while (attempts < 72) {
+      await new Promise(r => setTimeout(r, 5000))
+      attempts++
+      const statusRes = await fetch('/api/content/generate-video/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ client_id: clientId, item_id: itemId, clip_queue: resubmitted }),
+      })
+      if (!statusRes.ok) continue
+      const statusData = await statusRes.json()
+      if (statusData.status === 'complete' || statusData.status === 'complete_with_errors') {
+        const newClip = (statusData.clips || []).find((c: any) => c.order === shotOrder)
+        if (newClip) {
+          setClips(prev => prev.map(c => c.order === shotOrder ? newClip : c))
+          setSuccess(`Shot ${shotOrder} replaced ✓`)
+        }
+        break
+      }
+    }
+  }
+
   async function generateMusic() {
     if (!item) return
     setGeneratingMusic(true)
@@ -1600,13 +1663,34 @@ export default function ContentDetailPage() {
                 {hasClips && (
                   <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginBottom: '12px' }}>
                     {clips.map(clip => (
-                      <video
-                        key={clip.order}
-                        src={clip.url}
-                        controls
-                        muted
-                        style={{ width: '100%', borderRadius: '6px', border: '1px solid #1e1e1e' }}
-                      />
+                      <div key={clip.order} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                        <div style={{ position: 'relative' }}>
+                          <video
+                            src={clip.url}
+                            controls
+                            muted
+                            style={{ width: '100%', borderRadius: '6px', border: '1px solid #1e1e1e', display: 'block' }}
+                          />
+                          <div style={{ position: 'absolute', top: 4, left: 4, background: 'rgba(0,0,0,0.7)', borderRadius: '4px', padding: '2px 6px', fontSize: '10px', color: '#aaa' }}>
+                            {clip.order}
+                          </div>
+                        </div>
+                        <button
+                          onClick={() => regenerateSingleShot(clip.order)}
+                          disabled={regenShotOrder !== null || generatingClips || pollingClips}
+                          style={{
+                            padding: '4px 8px',
+                            background: regenShotOrder === clip.order ? '#1a1a2a' : 'transparent',
+                            border: '1px solid #2a2a3a',
+                            borderRadius: '6px',
+                            color: regenShotOrder === clip.order ? '#6a8aaa' : '#555',
+                            fontSize: '11px',
+                            cursor: (regenShotOrder !== null || generatingClips) ? 'not-allowed' : 'pointer',
+                          }}
+                        >
+                          {regenShotOrder === clip.order ? '↺ regenerating…' : '↺ redo shot'}
+                        </button>
+                      </div>
                     ))}
                   </div>
                 )}

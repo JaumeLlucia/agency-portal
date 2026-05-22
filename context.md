@@ -412,6 +412,13 @@ ALTER TABLE brand_image_assets DISABLE ROW LEVEL SECURITY;
 -- Track image picker decisions
 ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS reference_image_ids uuid[];
 ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS image_picker_reason text;
+
+-- ⭐ Session 15 (2026-05-20) — video assembly pipeline
+ALTER TABLE content_items ADD COLUMN IF NOT EXISTS platform_post_id text;
+
+-- ⭐ Session 16 (2026-05-22) — professional reel pipeline (STILL NEEDS TO BE RUN)
+-- Tracks which assembler was used (remotion vs ffmpeg-draft) for thesis metrics
+ALTER TABLE content_items ADD COLUMN IF NOT EXISTS assembler text DEFAULT 'remotion';
 ```
 
 ---

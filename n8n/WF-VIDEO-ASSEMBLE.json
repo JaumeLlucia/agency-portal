@@ -1,15 +1,13 @@
 {
-  "_setupNote": "SETUP: Run docker-compose up -d --build from the server directory that contains docker-compose.yml and ffmpeg-service/. The ffmpeg-service container handles all FFmpeg work. n8n calls it via http://ffmpeg-service:3000/assemble on the internal Docker network.",
-  "name": "WF-VIDEO-ASSEMBLE — FFmpeg Video Assembly",
+  "_setupNote": "SETUP: docker-compose up -d --build from the server directory. Both ffmpeg-service (port 3000) and remotion-renderer (port 3001) must be running. Routing: manifest.assembler==='remotion' → remotion-renderer; 'ffmpeg-draft' → ffmpeg-service.",
+  "name": "WF-VIDEO-ASSEMBLE — Professional Video Assembly",
   "nodes": [
     {
       "parameters": {
         "httpMethod": "POST",
         "path": "video-assembly",
         "authentication": "none",
-        "options": {
-          "rawBody": false
-        }
+        "options": { "rawBody": false }
       },
       "id": "va-n01",
       "name": "Webhook — Assembly Job",
@@ -20,6 +18,53 @@
     },
     {
       "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ ($json.body?.manifest?.assembler || $json.body?.assembler || 'remotion') }}",
+              "rightValue": "remotion",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "va-n10",
+      "name": "Use Remotion?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://remotion-renderer:3001/render",
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify($json.body) }}",
+        "options": {
+          "timeout": 600000,
+          "response": { "response": { "neverError": true } }
+        }
+      },
+      "id": "va-n11",
+      "name": "Call Remotion Renderer",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [680, 180]
+    },
+    {
+      "parameters": {
         "method": "POST",
         "url": "http://ffmpeg-service:3000/assemble",
         "sendBody": true,
@@ -27,28 +72,40 @@
         "body": "={{ JSON.stringify($json.body) }}",
         "options": {
           "timeout": 600000,
-          "response": {
-            "response": {
-              "neverError": true
-            }
-          }
+          "response": { "response": { "neverError": true } }
         }
       },
       "id": "va-n02",
-      "name": "Call FFmpeg Service",
+      "name": "Call FFmpeg Service (Draft)",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [440, 300]
+      "position": [680, 420]
     },
     {
       "parameters": {
-        "jsCode": "// Build the callback payload for /api/webhooks/video-assembly-complete.\n// That endpoint handles both outcomes:\n//   video_url present → status = in_review\n//   error present, no video_url → status = failed\n// No IF node needed — one HTTP call covers both cases.\n\nconst ffmpegResult = $input.first().json;\nconst webhookBody  = $('Webhook — Assembly Job').first().json.body;\n\nconst payload = {\n  item_id:   webhookBody.item_id,\n  client_id: webhookBody.client_id,\n};\n\nif (ffmpegResult.video_url && String(ffmpegResult.video_url).startsWith('http')) {\n  payload.video_url = ffmpegResult.video_url;\n} else {\n  payload.error = ffmpegResult.error || 'FFmpeg service returned no video URL';\n}\n\nreturn [{ json: payload }];"
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.video_url || '' }}",
+              "rightValue": "http",
+              "operator": { "type": "string", "operation": "contains" }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
       },
       "id": "va-n03",
-      "name": "Prepare Callback Payload",
-      "type": "n8n-nodes-base.code",
+      "name": "Assembly Succeeded?",
+      "type": "n8n-nodes-base.if",
       "typeVersion": 2,
-      "position": [680, 300]
+      "position": [920, 300]
     },
     {
       "parameters": {
@@ -57,67 +114,73 @@
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            {
-              "name": "x-webhook-secret",
-              "value": "USE_HEADER_AUTH_CREDENTIAL"
-            },
-            {
-              "name": "content-type",
-              "value": "application/json"
-            }
+            { "name": "x-webhook-secret", "value": "USE_HEADER_AUTH_CREDENTIAL" },
+            { "name": "content-type", "value": "application/json" }
           ]
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify($json) }}",
-        "options": {
-          "timeout": 30000,
-          "response": {
-            "response": {
-              "neverError": true
-            }
-          }
-        }
+        "body": "={{ JSON.stringify({ item_id: $('Webhook — Assembly Job').item.json.body.item_id, client_id: $('Webhook — Assembly Job').item.json.body.client_id, video_url: $json.video_url }) }}",
+        "options": { "timeout": 30000 }
       },
       "id": "va-n04",
-      "name": "Notify — video-assembly-complete",
+      "name": "Notify — Assembly Complete",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
-      "position": [920, 300]
+      "position": [1160, 180]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://agency-portal-chi.vercel.app/api/webhooks/video-assembly-complete",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "USE_HEADER_AUTH_CREDENTIAL" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "={{ JSON.stringify({ item_id: $('Webhook — Assembly Job').item.json.body.item_id, client_id: $('Webhook — Assembly Job').item.json.body.client_id, error: $json.error || 'Assembly service returned failure' }) }}",
+        "options": {
+          "timeout": 30000,
+          "response": { "response": { "neverError": true } }
+        }
+      },
+      "id": "va-n05",
+      "name": "Notify — Assembly Failed",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1160, 420]
     }
   ],
   "connections": {
     "Webhook — Assembly Job": {
       "main": [
-        [
-          {
-            "node": "Call FFmpeg Service",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        [{ "node": "Use Remotion?", "type": "main", "index": 0 }]
       ]
     },
-    "Call FFmpeg Service": {
+    "Use Remotion?": {
       "main": [
-        [
-          {
-            "node": "Prepare Callback Payload",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        [{ "node": "Call Remotion Renderer", "type": "main", "index": 0 }],
+        [{ "node": "Call FFmpeg Service (Draft)", "type": "main", "index": 0 }]
       ]
     },
-    "Prepare Callback Payload": {
+    "Call Remotion Renderer": {
       "main": [
-        [
-          {
-            "node": "Notify — video-assembly-complete",
-            "type": "main",
-            "index": 0
-          }
-        ]
+        [{ "node": "Assembly Succeeded?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Call FFmpeg Service (Draft)": {
+      "main": [
+        [{ "node": "Assembly Succeeded?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Assembly Succeeded?": {
+      "main": [
+        [{ "node": "Notify — Assembly Complete", "type": "main", "index": 0 }],
+        [{ "node": "Notify — Assembly Failed", "type": "main", "index": 0 }]
       ]
     }
   },
@@ -129,7 +192,5 @@
     "executionTimeout": 720
   },
   "id": "wf-video-assemble",
-  "meta": {
-    "instanceId": "agency-portal"
-  }
+  "meta": { "instanceId": "agency-portal" }
 }

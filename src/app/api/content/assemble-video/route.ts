@@ -99,18 +99,54 @@ export async function POST(req: NextRequest) {
                     Array.isArray(item.hashtags)   ? item.hashtags  : []
   const platform  = body.platform || item.platform || 'instagram'
 
-  // Build the assembly manifest passed to n8n / FFmpeg
+  // Assembler: 'remotion' (default — professional) or 'ffmpeg-draft' (fast fallback)
+  const assembler = body.assembler === 'ffmpeg-draft' ? 'ffmpeg-draft' : 'remotion'
+
+  // Fetch brand profile for Remotion visual enrichment
+  const { data: brand } = await supabase
+    .from('brand_profiles')
+    .select('primary_color, visual_style')
+    .eq('client_id', client_id)
+    .single()
+
+  // Fetch logo asset (is_default=true, tags includes 'logo' or just is_default)
+  const { data: logoAssets } = await supabase
+    .from('brand_image_assets')
+    .select('url')
+    .eq('client_id', client_id)
+    .eq('is_default', true)
+    .limit(1)
+
+  const logoUrl: string = (logoAssets && logoAssets.length > 0) ? logoAssets[0].url : ''
+  const brandPrimaryColor: string = (brand as any)?.primary_color || ''
+
+  // Build text_overlays array for Remotion subtitle rendering
+  const textOverlays = shots
+    .filter((s: any) => s.text_overlay)
+    .map((s: any) => ({ order: s.order, text: s.text_overlay }))
+
+  // visual_continuity_anchor for context (stored in manifest for debugging)
+  const visualContinuityAnchor: string = meta.visual_continuity_anchor || existingManifest.visual_continuity_anchor || ''
+
+  // Build the assembly manifest passed to n8n / Remotion / FFmpeg
   const manifest = {
     item_id,
     client_id,
-    clips:         clips.sort((a: any, b: any) => (a.order || 0) - (b.order || 0)),
+    clips:                   clips.sort((a: any, b: any) => (a.order || 0) - (b.order || 0)),
     voiceover_url,
     music_url,
     sfx_urls,
     shots,
+    text_overlays:           textOverlays,
+    logo_url:                logoUrl,
+    brand_primary_color:     brandPrimaryColor,
+    transition_type:         'crossfade',
+    audio_ducking:           true,
+    assembler,
+    visual_continuity_anchor: visualContinuityAnchor,
     platform,
-    aspect_ratio:  '9:16',
-    fps:           30,
+    aspect_ratio:            '9:16',
+    fps:                     30,
   }
 
   // Persist manifest + update caption/hashtags + mark as assembling
@@ -120,6 +156,7 @@ export async function POST(req: NextRequest) {
       caption:          caption || item.caption,
       hashtags:         hashtags.length > 0 ? hashtags : item.hashtags,
       assembly_manifest: manifest,
+      assembler,
       status:           'assembling',
       updated_at:       new Date().toISOString(),
     })
@@ -134,7 +171,7 @@ export async function POST(req: NextRequest) {
     client_id,
     item_id,
     job_type:     'video_assembly',
-    model:        'ffmpeg',
+    model:        assembler === 'remotion' ? 'remotion' : 'ffmpeg',
     status:       'queued',
     triggered_by: body.triggered_by || 'operator',
     created_at:   new Date().toISOString(),

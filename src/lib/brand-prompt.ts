@@ -251,6 +251,18 @@ ${platformRules}
 CONTENT TYPE: ${content_type.toUpperCase()}
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ${contentTypeGuidance}
+${content_type === 'story' ? `
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+STORY COMPOSITION RULES
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+• FORMAT: Vertical 9:16 — the image fills the entire phone screen. Never square, never landscape.
+• SAFE ZONES: Keep all critical subject matter in the middle 60% of the frame vertically. The top 20% is covered by the username/time-stamp bar; the bottom 25% is covered by the CTA sticker, reply bar, and navigation swipes. A face, product, or text overlay in the danger zones will be obscured.
+• SUBJECT PLACEMENT: Center or lower-center. The visual hierarchy must read correctly on a vertically held phone, not a desktop.
+• ONE MESSAGE: Stories are consumed in 1-2 seconds. The image prompt must communicate ONE thing powerfully, not three things weakly.
+• CAPTION: 1-2 lines maximum. Conversational, direct. No opening pleasantries. The image does the heavy lifting.
+• HASHTAGS: 1-3 at most — or none. Story hashtags are hidden by default; they're a discoverability tool, not a decoration.
+• CTA: One clear, frictionless action. "Tap the link" / "Reply with a question" / "Swipe up" / "Save this". One CTA only.
+• NO FEED RECYCLING: Do not write a story that looks like a repurposed feed post. Stories feel spontaneous, behind-the-scenes, or time-limited.` : ''}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 VISUAL BRAND IDENTITY (use this when writing image_prompt)
@@ -547,6 +559,63 @@ export function buildCarouselSlidePrompt(
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// REEL SHOT VIDEO PROMPT BUILDER
+// For each individual video shot: anchors it to the shared visual world
+// (visual_continuity_anchor) so all clips look like frames from the same shoot.
+// Called by generate-video/route.ts before each fal.ai submission.
+// Mirrors buildCarouselSlidePrompt — same principle for video.
+// ─────────────────────────────────────────────────────────────────────────────
+
+export function buildReelShotPrompt(
+  shotPrompt: string,
+  continuityAnchor: string,
+  brand: Record<string, any>,
+  shotNumber: number,
+  totalShots: number,
+  prevShotEndingBeat?: string,
+  modelFamily?: 'veo' | 'kling' | 'seedance' | 'other',
+): string {
+  const lines: string[] = []
+
+  if (continuityAnchor?.trim()) {
+    lines.push(`VISUAL WORLD (shared across all ${totalShots} shots — never contradict this):\n${continuityAnchor.trim()}`)
+  }
+
+  lines.push(`THIS SHOT (${shotNumber} of ${totalShots}):\n${shotPrompt.trim()}`)
+
+  if (prevShotEndingBeat?.trim()) {
+    lines.push(`CONTINUITY CUE: The previous shot ended with — ${prevShotEndingBeat.trim()}. This shot should feel like a direct continuation of that moment, not a jump cut to a different world.`)
+  }
+
+  // Per-model cinematic enhancers (≤80 chars each to stay inside Veo's safe limit)
+  const enhancers: string[] = []
+  if (modelFamily === 'veo') {
+    enhancers.push('cinematic, anamorphic lens, shallow depth of field, natural light, 35mm')
+  } else if (modelFamily === 'kling') {
+    enhancers.push('smooth camera motion, professional broadcast quality, fluid movement')
+  } else if (modelFamily === 'seedance') {
+    enhancers.push("director's shot, multi-angle reference, natural movement, editorial quality")
+  }
+  if (enhancers.length > 0) {
+    lines.push(`CINEMATIC QUALITY: ${enhancers.join('. ')}`)
+  }
+
+  // Brand visual signature (kept concise to not bloat prompts)
+  const colorNote = hexToPhotographicToning(brand.primary_color)
+  const brandParts: string[] = []
+  if (colorNote) brandParts.push(`Color: ${colorNote}`)
+  const lightingNote = inferLightingFromStyle(brand.visual_style)
+  if (lightingNote) brandParts.push(`Lighting: ${lightingNote}`)
+  if (brandParts.length > 0) {
+    lines.push(`BRAND SIGNATURE: ${brandParts.join('. ')}`)
+  }
+
+  lines.push('no watermarks, no text overlays, no stock footage aesthetic')
+
+  return lines.join('\n\n')
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // VIDEO SCRIPT SYSTEM PROMPT BUILDER
 // Full brand-aware system prompt for short-form video script generation.
 // Includes brand DNA, visual mood board, shot guidance, and JSON schema.
@@ -585,16 +654,30 @@ ${platformRules}
 VISUAL BRAND DIRECTION — APPLY TO EVERY SHOT
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 ${visualMoodBoard}
-Apply this visual identity consistently across ALL shot visual_prompts — same lighting character, same color palette, same cinematic feel throughout the video.
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-VIDEO SPECS: ${duration} seconds · vertical 9:16 · voiceover-driven
+CONTINUITY ENFORCEMENT — CRITICAL
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-Structure:
+Before writing any shots, define a "visual_continuity_anchor" — a 2-3 sentence description of the SINGLE WORLD that all clips will be filmed in. Think of it as the look of one continuous shoot:
+• ONE location (or one very tight location family — e.g. "a traditional Neapolitan kitchen and its adjacent wood-fired oven alcove")
+• ONE time of day and light quality (e.g. "golden late-afternoon sidelight through a single south-facing window")
+• ONE color story (e.g. "warm terracotta, cream, and ash tones — no cool colors")
+• ONE lens character (e.g. "50mm f/1.8, shallow depth of field, slight warm grain")
+
+Every shot's visual_prompt MUST be a frame inside this world. A viewer should not be able to tell where one clip ends and the next begins — it should feel like a single shoot cut together.
+
+Write the anchor first. Then write shot visual_prompts that are specific scenes inside it — never contradict it.
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+VIDEO SPECS: ${duration} seconds max · vertical 9:16 · voiceover-driven
+HARD RULE: Total duration of all shots must add up to EXACTLY ${duration} seconds. Do not exceed it.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+Structure for a ${duration}-second reel:
 • HOOK (0–3s): The most compelling line in the whole script. Bold claim, unexpected question, or visceral image that makes stopping mandatory.
-• SETUP (3–8s): Context that makes the hook make sense. No filler.
-• VALUE (8–${ctaStart}s): The payoff — teach, demonstrate, or reveal. Earned through the hook.
-• CTA (${ctaStart}s–end): One clear action. Low friction. Brand-appropriate.
+• SETUP (3–6s): Context that makes the hook make sense. No filler — this brand has no time to waste.
+• VALUE (6–${ctaStart}s): The payoff — teach, demonstrate, or reveal. Earned through the hook. Every second counts.
+• CTA (${ctaStart}s–end): One clear action. Low friction. Brand-appropriate. Do not add a shot after CTA.
+Each shot should be 2–4 seconds. Use the minimum number of shots needed — do not pad.
 
 THREE FIELDS — THREE DISTINCT JOBS (never mix them):
 • visual_prompt  → Instructions for the camera/AI video generator. Scene, lighting, texture, camera move. NOT for reading aloud.
@@ -657,11 +740,12 @@ Also write a one-sentence voiceover_notes that captures the delivery intent in p
 CRITICAL OUTPUT RULE: Respond with ONLY a valid JSON object. No prose before or after.
 
 {
+  "visual_continuity_anchor": "2-3 sentences describing the single visual world all shots share — one location, one time of day + light, one color story, one lens character. This is the shared DNA every shot's visual_prompt must inherit.",
   "shots": [
     {
       "order": 1,
       "duration_seconds": 3,
-      "visual_prompt": "Complete 8-element visual brief for the video clip generator — camera, lighting, color, texture, composition, movement. Never contains dialogue.",
+      "visual_prompt": "Complete 8-element visual brief for the video clip generator — camera, lighting, color, texture, composition, movement. Every shot must be a scene INSIDE the visual_continuity_anchor world. Never contradicts it. Never contains dialogue.",
       "spoken_line": "Words spoken aloud with optional [tags] and **emphasis**, or null. NO colons, semicolons, or parentheticals.",
       "text_overlay": "Short on-screen text (≤6 words), or null"
     }
@@ -671,7 +755,7 @@ CRITICAL OUTPUT RULE: Respond with ONLY a valid JSON object. No prose before or 
   "cinematic_directives": "Optional string. Camera transitions, editing rhythm, overall visual flow direction. For the operator and video editor only — never sent to TTS or video models.",
   "caption": "social media caption for this video",
   "hashtags": ["hashtag1", "hashtag2", "hashtag3"],
-  "cover_image_prompt": "The single most striking frame from the entire video used as the social media thumbnail. Same 8-element visual brief — brand colors, lighting, composition. Must work as a standalone static image."
+  "cover_image_prompt": "The single most striking frame from the entire video used as the social media thumbnail. Must be a frame INSIDE the visual_continuity_anchor world — same 8-element brief, same color story, same light. Must work as a standalone static image."
 }`
 }
 
@@ -1041,8 +1125,8 @@ function getPlatformRules(platform: Platform): string {
 function getContentTypeGuidance(content_type: ContentType): string {
   const guidance: Record<string, string> = {
     post: `Single image post. Hook → value/story → CTA. Write image_prompt as a complete photographer's brief — subject, setting, lighting, color, mood, technical style. Never generic.`,
-    story: `Story format. Visual carries the message. image_prompt: full-screen vertical, clear space top and bottom for text overlays.`,
-    reel: `Short-form video. Hook in first 2-3 seconds — bold claim or outcome. Voiceover natural when spoken aloud.`,
+    story: `Full-screen vertical Story (9:16 format). The visual carries the entire message — caption is secondary. image_prompt: vertical 9:16 composition, subject centered in the middle 60% of the frame, clear safe zones at top 20% and bottom 25% (those areas are covered by UI chrome and text overlays). The image must communicate the key message instantly — Stories are consumed in under 2 seconds and disappear after 24 hours. Write a short, punchy caption (1-2 lines max) and a single direct CTA. No hashtag walls.`,
+    reel: `Short-form video, 15 seconds maximum. Hook in first 2-3 seconds — bold claim or outcome. Voiceover natural when spoken aloud. Every second is earned.`,
     carousel: `Multi-slide. Slide 1 = scroll-stopping promise. Slides 2-4 = progressive value. Final slide = CTA. Each image_prompt must feel like a cohesive visual series.`,
     article: `LinkedIn long-form. Most interesting insight first. Scannable short paragraphs.`,
     newsletter: `Email. Subject line first priority. One main idea. Single CTA.`,

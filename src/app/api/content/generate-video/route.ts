@@ -32,15 +32,16 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import { fal } from '@fal-ai/client'
-import { buildBrandedVideoPrompt, buildVideoShotHint, getBrandImageUrls } from '@/lib/brand-prompt'
+import { buildBrandedVideoPrompt, buildVideoShotHint, getBrandImageUrls, buildReelShotPrompt } from '@/lib/brand-prompt'
 import {
   videoModelChain,
   FAL_VIDEO_MODELS,
   estimateVideoCost,
   type RouteTier,
   type VideoPurpose,
+  type ReferenceMode,
 } from '@/lib/model-router'
-import { buildVideoInput } from '@/lib/video-input'
+import { buildVideoInput, type VideoInputExtras } from '@/lib/video-input'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -116,8 +117,23 @@ export async function POST(req: NextRequest) {
   }
 
   const shots = Array.isArray(body.shots)
-    ? body.shots as Array<{ order: number; visual_prompt: string; duration_seconds: number }>
+    ? body.shots as Array<{
+        order: number
+        visual_prompt: string
+        duration_seconds: number
+        reference_image_ids?: string[]
+        reference_image_urls?: string[]
+        last_frame_url?: string  // set by process-video-clips after previous shot renders
+      }>
     : null
+
+  const visualContinuityAnchor = typeof body.visual_continuity_anchor === 'string'
+    ? body.visual_continuity_anchor.trim()
+    : ''
+
+  const coverImageUrl = typeof body.cover_image_url === 'string'
+    ? body.cover_image_url.trim()
+    : ''
 
   // video_purpose selects the model family
   const rawPurpose = body.video_purpose || body.video_style || 'broll'
@@ -151,49 +167,139 @@ export async function POST(req: NextRequest) {
 
   // ── Multi-shot path: shots[] from the review page ──────────────────────
   if (shots && shots.length > 0) {
-    // Claude's visual_prompt already has the full brand-aware shot direction
-    // (generated with the brand system prompt). We add ONLY a short color/style
-    // hint — NOT the full buildBrandedVideoPrompt which inflates prompts to
-    // 2000+ chars and causes Veo 3.1 422 "Error validating the input" errors.
-    const brandHint = brand ? buildVideoShotHint(brand) : ''
+    // Build per-shot context for model routing and prompt enrichment.
+    // Each shot gets its own chain based on whether it has reference images and
+    // what kind (style-ref from picker, first-frame from cover, last-frame from prev clip).
+    const shotsWithContext = shots.map((shot, idx) => {
+      const refUrls: string[] = shot.reference_image_urls ?? []
+      const hasRef = refUrls.length > 0 || !!shot.last_frame_url || (idx === 0 && !!coverImageUrl)
 
-    // Build prompts upfront so we can store them in clip_queue for async fallback.
-    // The status route needs the original prompt + remaining chain to re-submit
-    // shots that Veo rejects asynchronously (COMPLETED but result fetch → 422).
-    const shotsWithPrompts = shots.map(shot => ({
-      shot,
-      fullPrompt: brandHint
-        ? `${(shot.visual_prompt || '').trim()}. ${brandHint}`
-        : (shot.visual_prompt || '').trim(),
-    }))
+      let referenceMode: ReferenceMode | undefined
+      let imageUrlForShot: string | undefined
+      let referenceImageUrlsForShot: string[] | undefined
+
+      if (shot.last_frame_url) {
+        // Chain: use last frame of previous shot as starting image
+        referenceMode = 'last-frame-chain'
+        imageUrlForShot = shot.last_frame_url
+      } else if (idx === 0 && coverImageUrl) {
+        // First shot: use cover image as starting frame
+        referenceMode = 'first-frame'
+        imageUrlForShot = coverImageUrl
+      } else if (refUrls.length > 1) {
+        // Multiple brand refs → Seedance style-ref (aesthetic anchor)
+        referenceMode = 'style-ref'
+        referenceImageUrlsForShot = refUrls
+      } else if (refUrls.length === 1) {
+        // Single ref → i2v first-frame
+        referenceMode = 'first-frame'
+        imageUrlForShot = refUrls[0]
+      }
+
+      // Determine model family for prompt enhancer
+      const shotChain = videoModelChain({
+        tier,
+        video_purpose,
+        has_brand_images: hasBrandImages,
+        has_image_source: false,
+        has_reference: hasRef,
+        reference_mode: referenceMode,
+      })
+      const primaryModel = shotChain[0]
+      const modelFamily: 'veo' | 'kling' | 'seedance' | 'other' =
+        primaryModel.startsWith('fal-ai/veo3')       ? 'veo' :
+        primaryModel.includes('kling-video')          ? 'kling' :
+        primaryModel.startsWith('bytedance/seedance') ? 'seedance' : 'other'
+
+      // Build enriched prompt using the continuity anchor + brand signature
+      const fullPrompt = visualContinuityAnchor
+        ? buildReelShotPrompt(
+            shot.visual_prompt || '',
+            visualContinuityAnchor,
+            brand ?? {},
+            shot.order,
+            shots.length,
+            undefined,
+            modelFamily,
+          )
+        : (() => {
+            const hint = brand ? buildVideoShotHint(brand) : ''
+            return hint ? `${(shot.visual_prompt || '').trim()}. ${hint}` : (shot.visual_prompt || '').trim()
+          })()
+
+      const isSpokesperson = video_purpose === 'spokesperson'
+
+      return {
+        shot,
+        fullPrompt,
+        chain: shotChain,
+        extras: {
+          imageUrl: imageUrlForShot,
+          referenceImageUrls: referenceImageUrlsForShot,
+          generateAudio: isSpokesperson,
+        } as VideoInputExtras,
+        referenceMode,
+        hasRef,
+      }
+    })
+
+    // Override submitShotWithChain to support per-shot extras
+    async function submitShotWithExtras(
+      shotCtx: typeof shotsWithContext[number],
+    ): Promise<{ request_id: string; model_used: string }> {
+      const { chain: shotChain, fullPrompt, shot, extras } = shotCtx
+      let lastErr: unknown
+      for (let i = 0; i < shotChain.length; i++) {
+        const m = shotChain[i]
+        const input = buildVideoInput(m, fullPrompt, aspectRatio, shot.duration_seconds || 5, extras)
+        try {
+          const result = await fal.queue.submit(m as any, { input }) as { request_id: string }
+          if (result?.request_id) return { request_id: result.request_id, model_used: m }
+        } catch (err: any) {
+          lastErr = err
+          const msg = String(err?.message || err)
+          const status = err?.status ?? err?.statusCode ?? 0
+          const isContentRejection =
+            status === 422 ||
+            msg.includes('Could not generate') ||
+            msg.includes('invalid_request') ||
+            msg.includes('Error validating')
+          if (isContentRejection && i < shotChain.length - 1) {
+            console.warn(`Shot ${shot.order}: ${m} rejected (content safety), trying ${shotChain[i + 1]}`)
+            continue
+          }
+          throw err
+        }
+      }
+      throw lastErr ?? new Error(`All models rejected shot ${shotCtx.shot.order}`)
+    }
 
     const submissions = await Promise.allSettled(
-      shotsWithPrompts.map(({ shot, fullPrompt }) =>
-        // Use chain fallback: if primary model (e.g. Veo 3.1) rejects with a
-        // content-safety 422 at submission time, retry with the next model.
-        submitShotWithChain(chain, fullPrompt, aspectRatio, shot.duration_seconds || 5, shot.order)
-      )
+      shotsWithContext.map(ctx => submitShotWithExtras(ctx))
     )
 
     const clip_queue: Array<{
       request_id: string; order: number; model: string; duration_seconds: number; tier: string;
       prompt: string; aspect_ratio: string; fallback_chain: string[]
+      reference_mode?: string; has_ref: boolean
     }> = []
     const errors: string[] = []
 
     submissions.forEach((res, idx) => {
-      const { shot, fullPrompt } = shotsWithPrompts[idx]
+      const { shot, fullPrompt, chain: shotChain, referenceMode, hasRef } = shotsWithContext[idx]
       if (res.status === 'fulfilled' && res.value?.request_id) {
-        const usedIdx = chain.indexOf(res.value.model_used)
+        const usedIdx = shotChain.indexOf(res.value.model_used)
         clip_queue.push({
           request_id:       res.value.request_id,
           order:            shot.order,
           model:            res.value.model_used,
           duration_seconds: shot.duration_seconds,
           tier,
-          prompt:           fullPrompt,
+          prompt:           fullPrompt.slice(0, 600),
           aspect_ratio:     aspectRatio,
-          fallback_chain:   chain.slice(usedIdx + 1), // models not yet tried — used by status route
+          fallback_chain:   shotChain.slice(usedIdx + 1),
+          reference_mode:   referenceMode,
+          has_ref:          hasRef,
         })
       } else {
         const msg = res.status === 'rejected'
@@ -210,15 +316,20 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    // Primary model for logging: the most-used model across shots
+    const primaryModelForLog = clip_queue.length > 0 ? clip_queue[0].model : model
+    const totalCost = clip_queue.reduce((sum, c) => sum + estimateVideoCost(c.model, c.duration_seconds || 5), 0)
+
     await supabase
       .from('content_items')
       .update({
         generation_tier: tier,
         assembly_manifest: {
           clip_queue,
-          model,
+          model:      primaryModelForLog,
           tier,
           video_purpose,
+          visual_continuity_anchor: visualContinuityAnchor || null,
           submitted_at: new Date().toISOString(),
         },
         updated_at: new Date().toISOString(),
@@ -229,10 +340,10 @@ export async function POST(req: NextRequest) {
       await supabase.from('generation_jobs').insert({
         client_id, item_id,
         job_type:     'video_clips',
-        model,
+        model:        primaryModelForLog,
         provider:     'fal',
         tier,
-        cost_eur:     clip_queue.length * estimateVideoCost(model, 5),
+        cost_eur:     totalCost,
         status:       'processing',
         triggered_by: body.triggered_by || 'operator',
       })
@@ -241,11 +352,11 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       success:    true,
       clip_queue,
-      model,
+      model:      primaryModelForLog,
       tier,
       video_purpose,
       errors:     errors.length > 0 ? errors : undefined,
-      message:    `${clip_queue.length}/${shots.length} clips queued with ${model} (${tier} tier). Poll /api/content/generate-video/status.`,
+      message:    `${clip_queue.length}/${shots.length} clips queued (${tier} tier, per-shot routing). Poll /api/content/generate-video/status.`,
     })
   }
 

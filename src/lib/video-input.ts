@@ -48,15 +48,25 @@ export function truncateForModel(model: string, prompt: string): string {
   return prompt.slice(0, limit)
 }
 
+export interface VideoInputExtras {
+  imageUrl?: string          // single image for i2v (first-frame or last-frame-chain)
+  referenceImageUrls?: string[] // multiple refs for Seedance ref-to-video style anchor
+  referenceImageUrl?: string // HappyHorse legacy field
+  generateAudio?: boolean    // default false for b-roll; true for spokesperson only
+}
+
 export function buildVideoInput(
   model: string,
   prompt: string,
   aspectRatio: string,
   durationSeconds: number,
-  extras: { imageUrl?: string; referenceImageUrl?: string } = {}
+  extras: VideoInputExtras = {}
 ): Record<string, unknown> {
   const clampedDuration = Math.min(Math.max(durationSeconds, 3), 8)
   const safePrompt = truncateForModel(model, prompt)
+  // Only generate AI audio for spokesperson clips (Hedra/HappyHorse drive lip-sync).
+  // B-roll clips must be silent — voiceover owns the audio track in the final mix.
+  const generateAudio = extras.generateAudio ?? false
 
   if (model.startsWith('fal-ai/veo3')) {
     return {
@@ -64,19 +74,26 @@ export function buildVideoInput(
       aspect_ratio:   aspectRatio,
       resolution:     '1080p',
       duration:       toVeoDuration(clampedDuration),
-      generate_audio: true,
+      generate_audio: generateAudio,
       ...(extras.imageUrl ? { image_url: extras.imageUrl } : {}),
     }
   }
 
   if (model.startsWith('bytedance/seedance')) {
-    return {
+    const base: Record<string, unknown> = {
       prompt:         safePrompt,
       aspect_ratio:   aspectRatio,
       resolution:     '720p',
       duration:       clampedDuration,
-      generate_audio: true,
+      generate_audio: generateAudio,
+      negative_prompt: 'low quality, blurry, distorted faces, watermark, text overlay, stock footage look, AI artifact',
     }
+    // Seedance reference-to-video: pass array of reference image URLs as style anchor
+    if (extras.referenceImageUrls && extras.referenceImageUrls.length > 0) {
+      base.reference_images = extras.referenceImageUrls.slice(0, 3)
+    }
+    if (extras.imageUrl) base.image_url = extras.imageUrl
+    return base
   }
 
   if (model.includes('kling-video')) {
@@ -84,10 +101,20 @@ export function buildVideoInput(
       prompt:          safePrompt,
       aspect_ratio:    aspectRatio,
       duration:        String(Math.min(Math.max(durationSeconds, 3), 10)),
-      negative_prompt: 'blur, distort, low quality, watermark, text overlay, generic stock footage, AI artifact',
+      negative_prompt: 'low quality, blurry, distorted faces, watermark, text overlay, stock footage look, AI artifact',
     }
     if (extras.imageUrl) base.image_url = extras.imageUrl
     return base
+  }
+
+  if (model.includes('hedra')) {
+    // Hedra Character-3: spokesperson lip-sync — always generates audio
+    return {
+      prompt:       safePrompt,
+      aspect_ratio: aspectRatio,
+      duration:     String(durationSeconds),
+      ...(extras.imageUrl ? { image_url: extras.imageUrl } : {}),
+    }
   }
 
   if (model.includes('happy-horse')) {
@@ -96,6 +123,7 @@ export function buildVideoInput(
       aspect_ratio: aspectRatio,
       duration:     String(durationSeconds),
       ...(extras.referenceImageUrl ? { reference_image_url: extras.referenceImageUrl } : {}),
+      ...(extras.imageUrl ? { image_url: extras.imageUrl } : {}),
     }
   }
 
