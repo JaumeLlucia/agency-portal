@@ -1,5 +1,5 @@
 # AI Content Agency Portal — Claude Code Context
-**Version:** 2.3 — May 2026 (Session 14 — Multi-Provider Pipeline Redesign)
+**Version:** 2.5 — May 2026 (Session 16 — Professional Reel Pipeline + Video Assembly)
 **Use:** Upload this file at the start of every Claude Code session.
 
 ---
@@ -69,7 +69,8 @@ src/
       generate-video/route.ts                   → ⭐ UPDATED (S14) — video_purpose + tier params, videoModelChain, Veo 3.1 / Hailuo 02
       generate-music/route.ts                   → ⭐ NEW (S14) — ElevenLabs Music (prod) / MiniMax Music (test)
       generate-sfx/route.ts                     → ⭐ NEW (S14) — ElevenLabs Sound Effects, appends to assembly_manifest.sfx_urls[]
-      assemble-video/route.ts                   → stores manifest, fires n8n webhook
+      generate-video/regenerate-shot/route.ts   → ⭐ NEW (S16) — resubmits single shot, replaces only that clip in manifest
+      assemble-video/route.ts                   → ⭐ UPDATED (S15) — DB-driven: fetches manifest from DB via item_id; body overrides accepted for manual trigger
       items/create/route.ts                     → creates placeholder content_item
       items/[item_id]/route.ts                  → ⭐ RECENTLY REBUILT — GET + PATCH (approve triggers learning)
     clients/
@@ -89,6 +90,7 @@ src/
       calendar-ready/route.ts
       content-ready/route.ts
       daily-generate/route.ts
+      video-assembly-complete/route.ts → ⭐ NEW (Session 15) — receives assembled MP4 URL, sets status=in_review
     calendars/
       approve/route.ts                          → ⭐ UPDATED (Session 10) — dispatches to approve-brief / revise-brief / discard
       reject/route.ts                           → discard item
@@ -371,10 +373,10 @@ ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS image_model text;
 ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS image_mode text;      -- text-to-image | reference-composite | reference-edit
 ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS routing_reason text;  -- debug: why this model was chosen
 
--- ⭐ Session 13 (2026-05-14) — voiceover_url column (STILL NEEDS TO BE RUN)
+-- ⭐ Session 13 (2026-05-14) — voiceover_url column (run if not done)
 ALTER TABLE content_items ADD COLUMN IF NOT EXISTS voiceover_url text;
 
--- ⭐ Session 14 (2026-05-19) — multi-provider pipeline (STILL NEEDS TO BE RUN)
+-- ⭐ Session 14 (2026-05-19) — multi-provider pipeline (run if not done)
 ALTER TABLE generation_jobs
   ADD COLUMN IF NOT EXISTS tier text DEFAULT 'production',
   ADD COLUMN IF NOT EXISTS provider text,
@@ -416,7 +418,10 @@ ALTER TABLE generation_jobs ADD COLUMN IF NOT EXISTS image_picker_reason text;
 -- ⭐ Session 15 (2026-05-20) — video assembly pipeline
 ALTER TABLE content_items ADD COLUMN IF NOT EXISTS platform_post_id text;
 
--- ⭐ Session 16 (2026-05-22) — professional reel pipeline (STILL NEEDS TO BE RUN)
+-- ⭐ Session 15 (2026-05-20) — platform_post_id (run if not done)
+ALTER TABLE content_items ADD COLUMN IF NOT EXISTS platform_post_id text;
+
+-- ⭐ Session 16 (2026-05-22) — professional reel pipeline (run if not done)
 -- Tracks which assembler was used (remotion vs ffmpeg-draft) for thesis metrics
 ALTER TABLE content_items ADD COLUMN IF NOT EXISTS assembler text DEFAULT 'remotion';
 ```
@@ -501,7 +506,7 @@ Uses `video_purpose` + `tier` (replaces old `video_style`). `video_style` still 
 |---|---|---|---|---|
 | `broll` | production | Veo 3.1 w/audio `fal-ai/veo-3/text-to-video` (€0.40/s) | Kling Pro t2v | Hailuo 02 Std |
 | `broll` | test | Hailuo 02 Std `fal-ai/minimax/hailuo-02/standard` (€0.045/s) | LTX T2V | — |
-| `spokesperson` | production | Hedra Character-3 `fal-ai/hedra/character-3` | HappyHorse T2V | Veo 3.1 |
+| `spokesperson` | production | Hedra Character-3 `fal-ai/hedra/character-3` (€0.05/s — best lip-sync) | Veo 3.1 | Hailuo 02 |
 | `spokesperson` | test | Hedra Character-3 | Hailuo 02 Std | — |
 | `product_motion` | production | Kling 3.0 Pro i2v `fal-ai/kling-video/v3/pro/image-to-video` (€0.14/s) | Veo 3.1 i2v | LTX i2v |
 | `product_motion` | test | LTX 2 Fast `fal-ai/ltx-2/fast/text-to-video` | LTX i2v | — |
@@ -663,6 +668,7 @@ All 14 workflows are in `n8n/` directory as JSON files. WF-01 through WF-14.
 | WF | File | Status | Notes |
 |---|---|---|---|
 | WF-GEN | `WF-GEN — Brief Approval Generation Runner.json` | ⭐ NEW (Session 10) | Webhook-triggered, replaces WF-03 daily polling |
+| WF-VIDEO | `n8n/WF-VIDEO-ASSEMBLE.json` | ⭐ NEW (S15+S16) | Code node builds FFmpeg command; routes to Remotion or FFmpeg based on manifest.assembler; IF node removed (n8n 2.16.1 bug) — linear flow: Webhook → FFmpeg → Code → callback |
 | WF-01 | `WF-01 — Monthly Calendar Orchestrator.json` | Ready | ⭐ DEPRECATED (Session 10) — disable schedule trigger, keep for operator manual run |
 | WF-02 | `WF-02 — Calendar Approval Handler.json` | Ready | ⭐ DEPRECATED (Session 10) — replaced by /api/content/items/[id]/approve-brief, keep for reference |
 | WF-03 | `WF-03 — Daily Generation Queue.json` | ⭐ DISABLED (Session 10) | Replaced by WF-GEN webhook trigger — do NOT delete, just disable toggle |
@@ -696,12 +702,54 @@ All 14 workflows are in `n8n/` directory as JSON files. WF-01 through WF-14.
 
 **Required pattern:** `fal.queue.submit()` → store job ID → poll `/api/content/generate-video/status` → webhook when done.
 
-**Current state (Session 14):** `generate-video/route.ts` supports three modes:
-1. **New provider chain (default):** `video_purpose` + `tier` → `videoModelChain()` → first model in chain submitted via `fal.queue.submit()`. Covers Veo 3.1 (prod B-roll), Hailuo 02 (test B-roll), Hedra (spokesperson), Kling i2v (product), Seedance (artistic).
-2. **Multi-shot Kling (legacy):** when `video_style: 'kling'` explicitly passed + `shots[]` array — original Kling t2v pipeline.
-3. **Single i2v Kling (legacy):** when `video_style: 'kling'` + no shots — single image-to-video.
+**Current state (Session 16):** Full automated assembly pipeline is built end-to-end:
 
-**Remotion assembly:** NOT deployed. The `assemble-video` endpoint fires a webhook to n8n which is supposed to trigger Remotion on Railway, but Remotion hasn't been deployed yet. Clips can be generated but final MP4 assembly is still blocked.
+### Clip generation (generate-video/route.ts)
+Three modes still supported:
+1. **Provider chain (default):** `video_purpose` + `tier` → `videoModelChain()` → `fal.queue.submit()`. Covers Veo 3.1 (prod B-roll), Hailuo 02 (test B-roll), Hedra Character-3 (spokesperson, primary), Kling 3.0 Pro i2v (product motion), Seedance ref-to-video (artistic/style anchor).
+2. **Multi-shot Kling (legacy):** `video_style: 'kling'` + `shots[]` array.
+3. **Single i2v Kling (legacy):** `video_style: 'kling'` + no shots.
+
+**Session 16 additions to clip generation:**
+- `generate_audio: false` for all B-roll by default — voiceover owns the audio track (Veo was generating competing audio)
+- Hedra Character-3 promoted to primary for spokesperson (best lip-sync, €0.05/s)
+- Per-shot reference picker: `pickReferencesForReel()` in `image-picker.ts` assigns 0-2 brand images per shot via Claude
+- Per-shot model routing: `videoModelChain()` accepts `has_reference` + `reference_mode` per shot. Routes to Seedance ref-to-video (style anchor), Veo 3.1 i2v (first-frame), or Kling 3.0 Pro i2v (last-frame-chain) when references available
+- Visual continuity anchor: reel script now emits `visual_continuity_anchor` (2-3 sentence shared world). All shot `visual_prompt`s are frames inside that world — mirrors carousel `visual_series_anchor`
+- Per-clip regen: `↺` button in review page; `/api/content/generate-video/regenerate-shot` resubmits one shot and replaces only that clip in the manifest
+
+### Assembly pipeline (Sessions 15 + 16)
+```
+Clips finish → process-video-clips marks status=clips_ready + returns clips_ready[]
+→ WF-08 calls assemble-video (status=assembling, manifest persisted)
+→ assemble-video fires N8N_VIDEO_ASSEMBLY_WEBHOOK to Digital Ocean
+→ WF-VIDEO-ASSEMBLE: downloads clips → FFmpeg per-clip normalize → concat → upload to Supabase
+→ WF-VIDEO-ASSEMBLE calls /api/webhooks/video-assembly-complete
+→ video_url set + status=in_review → appears in operator dashboard content queue
+→ Operator watches video, approves → publishNow() → Instagram Graph API
+```
+
+**FFmpeg approach (Session 15+16):** Per-clip normalization then concat with `-c copy`. AI-generated clips (Kling, Veo) have independent codec headers — single-pass re-encode timed out on small VPS. Fix: re-encode each clip to 720x1280 ultrafast (libx264 + yuv420p), then concat with `-c copy` (identical params = safe, fast).
+
+**Remotion assembly (Session 16):** `VideoReel.tsx` extended with:
+- 10-frame crossfade dissolve transitions
+- Brand color toning overlay (CSS mix-blend-mode)
+- Logo bug
+- Audio ducking (music at 0.08 volume when VO present)
+- SFX timing
+- New `remotion-renderer` Docker service (node:20-bookworm-slim + Chromium)
+- WF-VIDEO-ASSEMBLE routes to Remotion or FFmpeg based on `manifest.assembler` field (default: `remotion`). `content_items.assembler` column tracks which was used (for thesis metrics).
+
+**Digital Ocean setup:** `docker-compose.yml` created for DO droplet managing n8n + remotion-renderer together.
+
+**FFmpeg on DO (required for FFmpeg fallback path):**
+```bash
+# Temporary
+docker exec --user root n8n apk add --no-cache ffmpeg bash curl
+# Permanent — in docker-compose.yml command field
+```
+
+**n8n IF node bug (n8n 2.16.1):** IF node v2 consistently misroutes to false branch regardless of condition. Fixed by replacing with Code node + linear flow in WF-VIDEO-ASSEMBLE.
 
 ---
 
@@ -758,7 +806,12 @@ Instagram and LinkedIn publishing are built but blocked on OAuth tokens.
 | n8n: publishing queue (WF-12) | 🔲 Not tested | Blocked on OAuth |
 | n8n: weekly brand learning (WF-13) | 🔲 Ready to activate | Import and enable |
 | Client portal | ✅ Built | Working |
-| Video pipeline (Remotion) | 🔲 Parked | Clips generate fine; Remotion assembly service not deployed |
+| Video assembly (FFmpeg path) | ⭐ BUILT (S15+S16) | WF-VIDEO-ASSEMBLE; per-clip normalize + concat; auto-triggered by WF-08 on clips_ready |
+| Video assembly (Remotion path) | ⭐ BUILT (S16) | VideoReel.tsx: crossfades, brand overlay, audio ducking, logo bug; remotion-renderer Docker service |
+| Per-clip regen | ⭐ NEW (S16) | ↺ button per shot; regenerate-shot endpoint replaces only that clip |
+| Visual continuity anchor (reels) | ⭐ NEW (S16) | visual_continuity_anchor in reel script; all shots are frames inside shared world |
+| Per-shot reference picker | ⭐ NEW (S16) | pickReferencesForReel() in image-picker.ts assigns 0-2 brand images per shot |
+| Story content type | ⭐ IMPROVED (S16) | JSON schema adds text_overlay + cta fields; calendar format rules enforce 9:16 single-moment direction |
 | Stripe subscriptions | 🔲 Not started | |
 | Sentry error tracking | 🔲 Not started | |
 
@@ -793,6 +846,14 @@ Instagram and LinkedIn publishing are built but blocked on OAuth tokens.
 | Voiceover reads colons/semicolons literally ("dos puntos") | cleanVoiceoverForSpeech: `[:;]\s+` → `'. '`; SPOKEN_LINE RULES forbid these chars; sanitizeSpokenLine() server-side post-Claude validator |
 | Voiceover pause beats lost (single-space join) | saveShots() now joins spoken_lines with `\n\n` (was ` `) — v3 treats double newlines as pause beats |
 | Single binary "kling vs professional" video routing | Replaced with videoModelChain(purpose × tier) — Veo 3.1 / Hailuo 02 / Hedra / Seedance / Kling fully described |
+| process-video-clips didn't return clips_ready array | WF-08 IF node always evaluated false; assembly never triggered. Fix: added clips_ready: [{ item_id, client_id }] to response |
+| assemble-video required full manifest from request body | Rewrote to fetch everything from DB using item_id; body overrides still accepted |
+| N8N_VIDEO_ASSEMBLY_WEBHOOK pointed to Railway (gone) | Updated to Digital Ocean: http://144.126.238.132:5678/webhook/video-assembly |
+| FFmpeg single-pass re-encode timed out (7 clips, small VPS) | Per-clip normalize (720x1280 ultrafast libx264) then concat with -c copy |
+| AI clips have independent codec headers (-c copy flickered) | Re-encode each clip with libx264 + yuv420p before concat |
+| n8n 2.16.1 IF node always routes to false branch | Replaced IF node with Code node + linear flow in WF-VIDEO-ASSEMBLE |
+| Veo generated competing audio track on B-roll clips | Added generate_audio: false for all B-roll video_purpose |
+| Reel clips visually incoherent across shots | visual_continuity_anchor: all shot visual_prompts are frames inside a shared 2-3 sentence world |
 
 ---
 
@@ -858,27 +919,36 @@ All future audio/video providers implement `IAsyncProvider` from `src/lib/provid
 
 ---
 
-## 16. PRIORITY BACKLOG (as of Session 14 — 2026-05-19)
+## 16. PRIORITY BACKLOG (as of Session 16 — 2026-05-22)
 
-### Immediate — must do before next test
-1. **Run Session 13 SQL** — `ALTER TABLE content_items ADD COLUMN IF NOT EXISTS voiceover_url text;`
-2. **Run Session 14 SQL** — four columns on generation_jobs, generation_tier on content_items, preferred_music_style on brand_profiles (see Section 5)
-3. **Update n8n WF-GEN** — must forward `tier` field from `content_items.generation_tier` to all downstream API calls (voiceover, video, music)
-4. **Update n8n WF-08** (video polling) — must read `provider` + `model` from `clip_queue[i]` rather than hard-coding Kling model path
+### SQL still to run (idempotent — safe to re-run)
+1. **Session 13**: `ALTER TABLE content_items ADD COLUMN IF NOT EXISTS voiceover_url text;`
+2. **Session 14**: generation_jobs tier/provider/latency_ms/fallback_used + content_items.generation_tier + brand_profiles.preferred_music_style (see Section 5)
+3. **Session 15**: `ALTER TABLE content_items ADD COLUMN IF NOT EXISTS platform_post_id text;`
+4. **Session 16**: `ALTER TABLE content_items ADD COLUMN IF NOT EXISTS assembler text DEFAULT 'remotion';`
 
-### Next
-5. **Test reel end-to-end (test tier first)**: brief → script → toggle to "Testing" → voiceover (expect MiniMax) → clips (expect Hailuo 02) → music → assemble
-6. **Test production tier reel**: same flow with "Production" → voiceover (expect ElevenLabs v3) → clips (expect Veo 3.1) → ElevenLabs Music
-7. **Activate WF-13** (weekly brand learning) — import and enable
-8. **Instagram OAuth** — setup demo account, test WF-12 publish
+### Next — n8n / infrastructure
+5. **Update n8n WF-GEN** — must forward `tier` from `content_items.generation_tier` to all downstream API calls (voiceover, video, music)
+6. **Update n8n WF-08** — read `provider` + `model` from `clip_queue[i]` (not hardcoded Kling path); must pass `has_reference` + `reference_urls` per shot to generate-video
+7. **Import + activate WF-VIDEO-ASSEMBLE** — `n8n/WF-VIDEO-ASSEMBLE.json` on Digital Ocean n8n
+8. **Set N8N_VIDEO_ASSEMBLY_WEBHOOK** in Vercel → `http://144.126.238.132:5678/webhook/video-assembly`
+9. **FFmpeg on DO**: `docker exec --user root n8n apk add --no-cache ffmpeg bash curl` (or permanent via docker-compose.yml command)
+
+### Next — test end-to-end
+10. **Test reel (test tier)**: brief → script → toggle to "Testing" → voiceover (MiniMax) → clips (Hailuo 02) → music → assemble → WF-VIDEO-ASSEMBLE → video_url set
+11. **Test reel (prod tier)**: voiceover (ElevenLabs v3) → clips (Veo 3.1, generate_audio:false) → ElevenLabs Music → Remotion assembly
+12. **Activate WF-13** (weekly brand learning) — import and enable
+
+### Blocked — needs OAuth
+13. **Instagram OAuth** — setup demo Business/Creator account, store token in social_accounts, test WF-12 publish
+14. **LinkedIn OAuth** — same pattern
 
 ### Later
-9. Deploy Remotion on Railway for final video assembly (MP4 stitching)
-10. Enable WHISPER_VERIFY=true once pipeline is confirmed working (WER-based voiceover QC)
-11. Wire HEDRA_API_KEY to test Hedra Direct provider for spokesperson reels
-12. Stripe subscriptions
-13. Sentry error tracking
-14. Re-enable RLS once multi-client auth ready
+15. Enable WHISPER_VERIFY=true (WER-based voiceover QC)
+16. Wire HEDRA_API_KEY for Hedra Direct provider (spokesperson reels)
+17. Stripe subscriptions
+18. Sentry error tracking
+19. Re-enable RLS once multi-client auth ready
 
 ---
 
