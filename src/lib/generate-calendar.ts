@@ -130,6 +130,11 @@ export async function generateCalendarForClient(params: {
     '- rationale: 1 sentence max explaining why this piece fits the month arc',
     '- If a campaign direction was provided, weave it throughout without making every piece explicitly about it',
     `- Spread scheduled_at dates evenly across the remaining days of ${month}`,
+    '- FORMAT RULES (critical):',
+    '  • story: 9:16 vertical, full-screen ephemeral content. Direction must describe a single image or moment that fills the screen — not a feed post adapted to vertical. Treat it as a behind-the-scenes, time-limited, or direct-action moment.',
+    '  • reel: short-form video, MAXIMUM 15 seconds. Direction must specify a hook (first 2s), core message, and CTA that all fit inside 15 seconds. Do not brief reels as if they are 30 or 60 seconds.',
+    '  • carousel: 5-slide educational or narrative arc — hook slide, 3 value slides, CTA slide.',
+    '  • post: single image, feed-optimized, 1:1 or 4:5 composition.',
     '',
     `Return JSON: { themes: ["theme1","theme2"], items: [{ platform: ${platformsUnion}, content_type: ${typesUnion}, pillar: string, title: string, direction: string, scheduled_at: "ISO datetime", rationale: string }] }`,
   ].filter(Boolean).join('\n')

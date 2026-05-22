@@ -97,6 +97,16 @@ function buildUserPrompt(
     { "slide_number": 5, "headline": "CTA slide", "body": "Call to action", "image_prompt": "slide-specific detail only" }
   ]
 }`)
+  } else if (content_type === 'story') {
+    parts.push(`\nReturn JSON format:
+{
+  "caption": "1-2 lines max — direct, conversational, no opening pleasantries",
+  "hashtags": ["tag1"],
+  "image_prompt": "CRITICAL: vertical 9:16 full-screen composition. Subject centered in the middle 60% of the frame — keep top 20% and bottom 25% free of critical content (covered by UI). One clear visual message. Brand colors, lighting, mood. Complete 8-element photographer brief.",
+  "text_overlay": "Short on-screen text (≤6 words) that reinforces the image, or null",
+  "cta": "Single direct action — e.g. 'Tap the link in bio' / 'Reply with a question' / 'Save this'. One CTA only.",
+  "pillar": "content pillar name"
+}`)
   } else if (content_type === 'reel') {
     parts.push(`\nReturn JSON format:
 {
