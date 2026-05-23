@@ -55,13 +55,18 @@ function buildUserPrompt(
   pillar: string,
   direction: string,
   hasReferenceImages = false,
-  brandAssets: BrandAssetInfo[] = []
+  brandAssets: BrandAssetInfo[] = [],
+  revisionNotes = ''
 ): string {
   const parts: string[] = []
 
   parts.push(`Create a ${content_type} for ${platform}.`)
 
   if (pillar) parts.push(`Content pillar: ${pillar}.`)
+
+  if (revisionNotes) {
+    parts.push(`\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nREVISION INSTRUCTIONS — THIS IS A REVISED VERSION\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nThe previous version was rejected. You MUST address ALL of the following feedback in your new output:\n\n${revisionNotes}\n\nDo not produce content that ignores any of these points.`)
+  }
 
   if (brandAssets.length > 0) {
     // All picked reference images are passed to the image generation model as a numbered list.
@@ -304,6 +309,18 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Revision notes: prefer explicit param in body (UI passes them on direct regenerate),
+  // fall back to DB fetch (covers WF-GEN path where notes were saved via "Request revision").
+  let revisionNotes = String(body.revision_notes || '').trim().slice(0, 1000)
+  if (!revisionNotes && existingItemId) {
+    const { data: existingItem } = await supabase
+      .from('content_items')
+      .select('revision_notes')
+      .eq('id', existingItemId)
+      .single()
+    revisionNotes = existingItem?.revision_notes?.trim() || ''
+  }
+
   // Load brand reference images from the tagged library so Claude can see them
   // when writing the image_prompt — this is what makes prompts brand-specific.
   const { data: brandAssetsRaw } = await supabase
@@ -336,7 +353,7 @@ export async function POST(req: NextRequest) {
   const systemPrompt = buildSystemPrompt(brand, platform, content_type)
   // Inject brand hooks block at the top of the user prompt — forces brand execution, not just context
   const brandHooks = buildBrandHooks(brand, platform)
-  const baseUserPrompt = buildUserPrompt(platform, content_type, pillar, direction, referenceImages.length > 0, brandAssets)
+  const baseUserPrompt = buildUserPrompt(platform, content_type, pillar, direction, referenceImages.length > 0, brandAssets, revisionNotes)
   const userPrompt = `${brandHooks}\n\n${baseUserPrompt}`
 
   // Collect image URLs for Claude vision:

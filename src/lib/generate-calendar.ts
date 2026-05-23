@@ -51,7 +51,7 @@ export async function generateCalendarForClient(params: {
   const monthStart = new Date(y, m - 1, 1).toISOString()
   const monthEnd   = new Date(y, m, 0, 23, 59, 59).toISOString()
 
-  const [{ data: client }, { data: brand }, { data: existingCalendar }, { data: publishedThisMonth }] = await Promise.all([
+  const [{ data: client }, { data: brand }, { data: existingCalendar }, { data: publishedThisMonth }, { data: recentRevisions }] = await Promise.all([
     supabase.from('clients').select('id, name, tier, platforms').eq('id', client_id).single(),
     supabase.from('brand_profiles').select('*').eq('client_id', client_id).single(),
     supabase.from('content_calendars')
@@ -67,6 +67,16 @@ export async function generateCalendarForClient(params: {
       .eq('status', 'published')
       .gte('scheduled_at', monthStart)
       .lte('scheduled_at', monthEnd),
+    // Fetch last 45 days of operator revision notes — the learning loop's
+    // qualitative signal for what did NOT work. Fed into the new calendar
+    // so Claude can actively steer away from rejected patterns.
+    supabase.from('content_items')
+      .select('platform, content_type, pillar, revision_notes')
+      .eq('client_id', client_id)
+      .not('revision_notes', 'is', null)
+      .gte('updated_at', new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString())
+      .order('updated_at', { ascending: false })
+      .limit(10),
   ])
 
   if (!client) return { success: false, error: 'Client not found' }
@@ -110,6 +120,20 @@ export async function generateCalendarForClient(params: {
       ].join('\n')
     : ''
 
+  // Build revision history block — what the operator explicitly rejected or revised.
+  // This is the learning loop's qualitative signal fed back into calendar planning.
+  const revisionItems = (recentRevisions || []).filter((i: any) => i.revision_notes?.trim())
+  const revisionBlock = revisionItems.length > 0
+    ? [
+        `━━━ LEARNING LOOP — REVISION HISTORY (past 45 days) ━━━`,
+        `These are content pieces the operator sent back for revision. They reveal what does NOT work for this brand. When planning this month's calendar, actively steer away from the patterns, tones, formats, and angles that were rejected:`,
+        ...revisionItems.map((i: any) =>
+          `• [${i.platform} ${i.content_type}${i.pillar ? ` · ${i.pillar}` : ''}]: ${i.revision_notes}`
+        ),
+        '',
+      ].join('\n')
+    : ''
+
   const userPrompt = [
     `Generate ${postsQuota} content piece${postsQuota !== 1 ? 's' : ''} for ${month} for ${client.name}.${alreadyPublished.length > 0 ? ` (${alreadyPublished.length} piece${alreadyPublished.length > 1 ? 's' : ''} already published this month — generate only the remaining ${postsQuota}.)` : ''}`,
     '',
@@ -118,6 +142,7 @@ export async function generateCalendarForClient(params: {
     '',
     campaignDirection ? `CLIENT CAMPAIGN DIRECTION FOR THIS MONTH:\n${campaignDirection}\n` : '',
     monthlyBrief ? `ADDITIONAL MONTHLY STRATEGY NOTES:\n${monthlyBrief}\n` : '',
+    revisionBlock,
     publishedBlock,
     'INSTRUCTIONS:',
     `- ONLY use these platforms: ${platformsList}`,
@@ -129,6 +154,8 @@ export async function generateCalendarForClient(params: {
     '- Write the direction as a creative brief (tone, visual angle, what to convey) in 40-60 words — be concise',
     '- rationale: 1 sentence max explaining why this piece fits the month arc',
     '- If a campaign direction was provided, weave it throughout without making every piece explicitly about it',
+    '- The BRAND PROFILE section contains a "LEARNED BRAND WRITING RULES" block extracted from approved content history. Apply those rules to every item — they define what actually works for this brand, not just what is declared in the brief.',
+    revisionItems.length > 0 ? '- The REVISION HISTORY block shows what was explicitly rejected. Do not repeat those patterns, angles, or tones anywhere in this calendar.' : '',
     `- Spread scheduled_at dates evenly across the remaining days of ${month}`,
     '- FORMAT RULES (critical):',
     '  • story: 9:16 vertical, full-screen ephemeral content. Direction must describe a single image or moment that fills the screen — not a feed post adapted to vertical. Treat it as a behind-the-scenes, time-limited, or direct-action moment.',

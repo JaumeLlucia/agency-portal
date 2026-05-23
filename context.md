@@ -669,7 +669,7 @@ All 14 workflows are in `n8n/` directory as JSON files. WF-01 through WF-14.
 |---|---|---|---|
 | WF-GEN | `WF-GEN — Brief Approval Generation Runner.json` | ⭐ NEW (Session 10) | Webhook-triggered, replaces WF-03 daily polling |
 | WF-VIDEO | `n8n/WF-VIDEO-ASSEMBLE.json` | ⭐ NEW (S15+S16) | Code node builds FFmpeg command; routes to Remotion or FFmpeg based on manifest.assembler; IF node removed (n8n 2.16.1 bug) — linear flow: Webhook → FFmpeg → Code → callback |
-| WF-01 | `WF-01 — Monthly Calendar Orchestrator.json` | Ready | ⭐ DEPRECATED (Session 10) — disable schedule trigger, keep for operator manual run |
+| WF-01 | `WF-01 — Monthly Calendar Orchestrator.json` | ⭐ FULLY OBSOLETE (Session 17) | Calendar generation now runs via `src/lib/generate-calendar.ts` called from `/api/calendars/generate`. WF-01 is no longer used at all. |
 | WF-02 | `WF-02 — Calendar Approval Handler.json` | Ready | ⭐ DEPRECATED (Session 10) — replaced by /api/content/items/[id]/approve-brief, keep for reference |
 | WF-03 | `WF-03 — Daily Generation Queue.json` | ⭐ DISABLED (Session 10) | Replaced by WF-GEN webhook trigger — do NOT delete, just disable toggle |
 | WF-04 | `WF-04 — Caption Generation Sub-Workflow.json` | Ready | Sub-workflow |
@@ -780,7 +780,7 @@ Instagram and LinkedIn publishing are built but blocked on OAuth tokens.
 | Brief lifecycle (approve/revise/discard) | ⭐ NEW (Session 10) | Operator + client can approve/revise at brief stage (before generation) |
 | Brief revision with auto-regen | ⭐ NEW (Session 10) | Claude rewrites brief from notes + brand DNA, returns to draft |
 | Review & approve | ✅ Working | Approval triggers learning loop |
-| Calendar generation (WF-01) | ✅ Upgraded | Reads campaign brief + monthly notes; title+rationale per item; schedule disabled (operator on-demand) |
+| Calendar generation | ✅ Live | `src/lib/generate-calendar.ts` + `/api/calendars/generate` — reads campaign brief, monthly notes, learned_preferences (via buildBrandDNACard), and revision history (last 45 days). WF-01 fully obsolete. |
 | Event-driven generation (WF-GEN) | ⭐ NEW (Session 10) | Webhook-triggered on brief approval, replaces WF-03 daily polling |
 | Operator dashboard | ⭐ REBUILT (Session 10) | Three queues: briefs awaiting review, content for review, awaiting client final |
 | Calendar UI (operator) | ✅ Upgraded | Monthly brief, title+rationale cards, approve/revise/discard per brief |

@@ -428,6 +428,7 @@ export default function ContentDetailPage() {
           platform: item.platform,
           direction: combinedDirection,
           pillar: item.pillar,
+          ...(withNotes && revisionNotes.trim() ? { revision_notes: revisionNotes.trim() } : {}),
         }),
       })
       const data = await res.json()
@@ -485,6 +486,7 @@ export default function ContentDetailPage() {
           platform: item.platform,
           direction: combinedDirection,
           pillar: item.pillar,
+          ...(withNotes && revisionNotes.trim() ? { revision_notes: revisionNotes.trim() } : {}),
         }),
       })
       const data = await res.json()
@@ -566,6 +568,7 @@ export default function ContentDetailPage() {
         content_type: item.content_type,
         pillar: item.pillar,
         direction: combinedDirection,
+        ...(withNotes && revisionNotes.trim() ? { revision_notes: revisionNotes.trim() } : {}),
       }),
     })
     const data = await res.json()

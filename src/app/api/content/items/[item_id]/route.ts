@@ -120,10 +120,12 @@ export async function PATCH(
   if (body.engagement_rate !== undefined) updates.engagement_rate = parseFloat(body.engagement_rate) || 0
 
   // ── Approval logic ──────────────────────────────────────────────────────────
-  // 'client_review' is set by the operator via the operator dashboard ("Send to client").
-  // 'approved' is set by the client via /api/portal/content/approve.
-  // Both trigger the brand learning increment — operator marks the quality, client marks acceptance.
-  if (body.status === 'client_review' || body.status === 'approved') {
+  // Increment approved_count whenever content crosses any quality gate:
+  //   'client_review' — operator sends to client (confirms quality)
+  //   'approved'      — client or operator explicitly approves
+  //   'published'     — operator publishes directly (most common path in solo-operator workflow)
+  // Guard against double-counting: only increment if the item hasn't already cleared a gate.
+  if (body.status === 'client_review' || body.status === 'approved' || body.status === 'published') {
     // Get the item to know which client it belongs to
     const { data: existing } = await supabase
       .from('content_items')
@@ -131,7 +133,8 @@ export async function PATCH(
       .eq('id', item_id)
       .single()
 
-    if (existing && existing.status !== 'approved') {
+    const alreadyCounted = ['approved', 'client_review', 'published'].includes(existing?.status || '')
+    if (existing && !alreadyCounted) {
       // Increment approved_count on brand_profiles
       const { data: brandProfile } = await supabase
         .from('brand_profiles')

@@ -55,15 +55,40 @@ export async function GET(req: NextRequest) {
 
   const supabase = await getSupabase()
 
-  const { data } = await supabase
-    .from('content_calendars')
-    .select('campaign_direction, monthly_brief')
-    .eq('client_id', client_id)
-    .eq('month', month)
-    .maybeSingle()
+  const [calendarResult, brandResult, revisionsResult] = await Promise.all([
+    supabase
+      .from('content_calendars')
+      .select('campaign_direction, monthly_brief')
+      .eq('client_id', client_id)
+      .eq('month', month)
+      .maybeSingle(),
+
+    supabase
+      .from('brand_profiles')
+      .select('learned_preferences')
+      .eq('client_id', client_id)
+      .maybeSingle(),
+
+    // Last 45 days of revision feedback — captures current + previous month
+    supabase
+      .from('content_items')
+      .select('platform, content_type, revision_notes')
+      .eq('client_id', client_id)
+      .not('revision_notes', 'is', null)
+      .gte('updated_at', new Date(Date.now() - 45 * 24 * 60 * 60 * 1000).toISOString())
+      .order('updated_at', { ascending: false })
+      .limit(10),
+  ])
+
+  const revisionSummary = (revisionsResult.data || [])
+    .filter((i: any) => i.revision_notes?.trim())
+    .map((i: any) => `[${i.platform} ${i.content_type}]: ${i.revision_notes}`)
+    .join('\n') || null
 
   return NextResponse.json({
-    campaign_direction: data?.campaign_direction || null,
-    monthly_brief: data?.monthly_brief || null,
+    campaign_direction: calendarResult.data?.campaign_direction || null,
+    monthly_brief: calendarResult.data?.monthly_brief || null,
+    learned_preferences: brandResult.data?.learned_preferences || null,
+    revision_summary: revisionSummary,
   })
 }

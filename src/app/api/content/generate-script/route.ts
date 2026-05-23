@@ -61,17 +61,23 @@ async function handleGenerateScript(req: NextRequest) {
 
   const supabase = getSupabase()
 
-  const { data: brand } = await supabase
-    .from('brand_profiles')
-    .select('*')
-    .eq('client_id', client_id)
-    .single()
+  const [{ data: brand }, { data: existingItem }] = await Promise.all([
+    supabase.from('brand_profiles').select('*').eq('client_id', client_id).single(),
+    supabase.from('content_items').select('revision_notes').eq('id', item_id).single(),
+  ])
 
   if (!brand) return NextResponse.json({ error: 'Brand profile not found' }, { status: 404 })
 
+  // Prefer explicit body param (UI regenerate path); fall back to DB value (WF-GEN path)
+  const revisionNotes = String(body.revision_notes || '').trim().slice(0, 1000)
+    || (existingItem as any)?.revision_notes?.trim() || ''
+
   // Always use Claude for video scripts — brand voice quality is critical
   const systemPrompt = buildVideoScriptSystemPrompt(brand, platform, duration, direction || undefined)
-  const userPrompt = `Create a ${duration}-second reel script for ${platform}. Total shot duration must equal exactly ${duration} seconds. Return only the JSON object.`
+  const revisionBlock = revisionNotes
+    ? `\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nREVISION INSTRUCTIONS — THIS IS A REVISED VERSION\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nThe previous version of this reel script was rejected. You MUST address ALL of the following feedback in your new output:\n\n${revisionNotes}\n\nDo not produce any content that ignores these points.`
+    : ''
+  const userPrompt = `Create a ${duration}-second reel script for ${platform}. Total shot duration must equal exactly ${duration} seconds. Return only the JSON object.${revisionBlock}`
 
   const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY!, maxRetries: 4 })
 

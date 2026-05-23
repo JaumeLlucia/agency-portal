@@ -86,13 +86,16 @@ export async function POST(req: NextRequest) {
 
   const supabase = await getSupabase()
 
-  const { data: brand } = await supabase
-    .from('brand_profiles')
-    .select('*')
-    .eq('client_id', client_id)
-    .single()
+  const [{ data: brand }, { data: existingItem }] = await Promise.all([
+    supabase.from('brand_profiles').select('*').eq('client_id', client_id).single(),
+    supabase.from('content_items').select('revision_notes').eq('id', item_id).single(),
+  ])
 
   if (!brand) return NextResponse.json({ error: 'Brand profile not found' }, { status: 404 })
+
+  // Prefer explicit body param (UI regenerate path); fall back to DB value (WF-GEN path)
+  const revisionNotes = String(body.revision_notes || '').trim().slice(0, 1000)
+    || (existingItem as any)?.revision_notes?.trim() || ''
 
   // ── Step 1: Generate carousel structure via Claude ────────────────────────
   // Brand images are passed as vision inputs so Claude can see the actual brand
@@ -100,7 +103,10 @@ export async function POST(req: NextRequest) {
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY!, maxRetries: 4 })
 
   const systemPrompt = buildCarouselSystemPrompt(brand, slide_count, direction || undefined, pillar || undefined, platform)
-  const userPrompt = `Create a ${slide_count}-slide carousel for ${platform}. Return only the JSON object.`
+  const revisionBlock = revisionNotes
+    ? `\n\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nREVISION INSTRUCTIONS — THIS IS A REVISED VERSION\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\nThe previous version was rejected. You MUST address ALL of the following feedback in your new output:\n\n${revisionNotes}\n\nDo not produce any content that ignores these points.`
+    : ''
+  const userPrompt = `Create a ${slide_count}-slide carousel for ${platform}. Return only the JSON object.${revisionBlock}`
 
   // ── Reference image selection ─────────────────────────────────────────────
   // Pick images once — used for both Claude's vision context and fal.ai generation.
