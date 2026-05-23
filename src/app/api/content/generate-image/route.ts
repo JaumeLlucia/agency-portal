@@ -65,12 +65,11 @@ function buildFalInput(params: {
       output_format: 'jpeg',
     }
     if (mode !== 'text-to-image' && referenceImageUrls.length > 0) {
-      if (referenceImageUrls.length === 1) {
-        // Single reference: use the single-image parameter
+      // nano-banana-pro/edit requires image_urls (array) even for a single image.
+      // nano-banana-pro (base) accepts image_url (singular) for single images.
+      if (!model.endsWith('/edit') && referenceImageUrls.length === 1) {
         input.image_url = referenceImageUrls[0]
       } else {
-        // Multiple references: native multi-image mode (logo + product + etc.)
-        // The prompt references each image by position so the model understands roles.
         input.image_urls = referenceImageUrls
       }
     }

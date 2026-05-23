@@ -260,7 +260,8 @@ export async function POST(req: NextRequest) {
               resolution: (client_tier === 'pro') ? '4K' : '2K',
               num_images: 1,
               output_format: 'jpeg',
-              ...(brandImageUrls.length === 1
+              // nano-banana-pro/edit requires image_urls (array) even for 1 image
+              ...((!imageModel.endsWith('/edit') && brandImageUrls.length === 1)
                 ? { image_url: brandImageUrls[0] }
                 : { image_urls: brandImageUrls }),
             }
