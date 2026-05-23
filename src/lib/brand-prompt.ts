@@ -262,18 +262,7 @@ STORY COMPOSITION RULES
 • CAPTION: 1-2 lines maximum. Conversational, direct. No opening pleasantries. The image does the heavy lifting.
 • HASHTAGS: 1-3 at most — or none. Story hashtags are hidden by default; they're a discoverability tool, not a decoration.
 • CTA: One clear, frictionless action. "Tap the link" / "Reply with a question" / "Swipe up" / "Save this". One CTA only.
-• NO FEED RECYCLING: Do not write a story that looks like a repurposed feed post. Stories feel spontaneous, behind-the-scenes, or time-limited.
-
-TEXT HOOK RULES — READ CAREFULLY
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-When the direction requests a "text hook", "branding overlay", "title card", or any text on the image:
-• NEVER instruct the image generator to render text. AI image generators cannot produce readable text — attempts produce garbled letters or nothing.
-• Instead, design the image_prompt so the COMPOSITION accommodates text overlay in post-production:
-  - Describe the upper 30-35% of the frame as deliberately clean, dark, or blurred — this is where the text hook will be overlaid.
-  - Example: "...upper third of frame deliberately underexposed and out of focus, creating a dark band where bold white text will be placed in post-production..."
-  - The hero subject (product, food, person) should occupy the lower two-thirds.
-• For branding: express brand identity through COLOR STORY (brand palette dominates), PROPS (branded packaging, plating style, environment), and VISUAL STYLE — never through a logo or wordmark baked into the image.
-• Write the hook text itself in the caption field as a strong opening line — that is the "text hook" the content team will apply as an overlay.` : ''}
+• NO FEED RECYCLING: Do not write a story that looks like a repurposed feed post. Stories feel spontaneous, behind-the-scenes, or time-limited.` : ''}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 VISUAL BRAND IDENTITY (use this when writing image_prompt)
@@ -813,7 +802,13 @@ export function buildBrandedImagePrompt(
     }
   }
 
-  parts.push('authentic brand photography, not stock photo aesthetic, no text overlays, no watermarks')
+  // For stories: the dark top band is intentional composition for post-production text overlay —
+  // do not block "text overlay" language in the prompt since it refers to the composition design.
+  // For other content types: block baked-in text (watermarks, logos rendered as pixels).
+  const textNote = content_type === 'story'
+    ? 'authentic brand photography, not stock photo aesthetic, no watermarks, no burned-in text'
+    : 'authentic brand photography, not stock photo aesthetic, no text overlays, no watermarks'
+  parts.push(textNote)
   return parts.filter(Boolean).join('. ')
 }
 
