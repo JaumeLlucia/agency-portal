@@ -802,13 +802,7 @@ export function buildBrandedImagePrompt(
     }
   }
 
-  // For stories: the dark top band is intentional composition for post-production text overlay —
-  // do not block "text overlay" language in the prompt since it refers to the composition design.
-  // For other content types: block baked-in text (watermarks, logos rendered as pixels).
-  const textNote = content_type === 'story'
-    ? 'authentic brand photography, not stock photo aesthetic, no watermarks, no burned-in text'
-    : 'authentic brand photography, not stock photo aesthetic, no text overlays, no watermarks'
-  parts.push(textNote)
+  parts.push('authentic brand photography, not stock photo aesthetic, no text overlays, no watermarks')
   return parts.filter(Boolean).join('. ')
 }
 

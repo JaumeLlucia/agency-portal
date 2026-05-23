@@ -537,7 +537,7 @@ export default function ContentDetailPage() {
               prompt: data.cover_image_prompt,
               platform: item.platform,
               content_type: item.content_type,
-              client_tier: client?.tier || 'growth',
+              quality: 'schnell',
             }),
           })
           const imgData = await imgRes.json()
@@ -590,9 +590,6 @@ export default function ContentDetailPage() {
     }))
 
     // ── Step 2 — regenerate the actual image with the new prompt ───────────
-    // Forward the same reference_image_ids Claude saw during step 1 so the
-    // image generator uses the same brand assets — and pass client_tier so
-    // resolution matches the client's plan (starter/growth → 2K, pro → 4K).
     if (newImagePrompt) {
       setGeneratingImage(true)
       try {
@@ -605,8 +602,7 @@ export default function ContentDetailPage() {
             prompt: newImagePrompt,
             platform: item.platform,
             content_type: item.content_type,
-            client_tier: client?.tier || 'growth',
-            reference_image_ids: data.reference_image_ids || [],
+            quality: 'schnell',
           }),
         })
         const imgData = await imgRes.json()

@@ -108,8 +108,8 @@ function buildUserPrompt(
 {
   "caption": "1-2 lines max — direct, conversational, no opening pleasantries",
   "hashtags": ["tag1"],
-  "image_prompt": "Vertical 9:16 full-screen composition for Instagram Story. COMPOSITION: upper 30% of frame is deliberately dark/underexposed or blurred — this is where a bold text hook will be overlaid in post-production (do NOT attempt to render text in the image). Hero subject occupies the lower 60%, centered. Bottom 15% clean for CTA sticker. BRANDING: the image_prompt must specify the brand's color story, lighting character, and visual mood as described in the VISUAL BRAND IDENTITY section. If brand reference images are provided, reference them by number to specify how they are used in the composition. Complete 8-element photographer brief: subject, setting, lighting, color story, composition, mood, style, technical reference.",
-  "text_overlay": "The hook text to be overlaid on the dark top band — ≤8 words, punchy, impossible to ignore. This is what gets placed on the image by the design team.",
+  "image_prompt": "CRITICAL: vertical 9:16 full-screen composition. Subject centered in the middle 60% of the frame — keep top 20% and bottom 25% free of critical content (covered by UI). One clear visual message. Brand colors, lighting, mood. Complete 8-element photographer brief.",
+  "text_overlay": "Short on-screen text (≤6 words) that reinforces the image, or null",
   "cta": "Single direct action — e.g. 'Tap the link in bio' / 'Reply with a question' / 'Save this'. One CTA only.",
   "pillar": "content pillar name"
 }`)
