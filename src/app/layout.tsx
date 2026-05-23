@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { ClerkProvider } from "@clerk/nextjs";
 import "./globals.css";
+// Validates required env vars at server startup — fails fast with a clear message.
+import "@/lib/env";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",

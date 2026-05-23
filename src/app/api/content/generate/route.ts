@@ -5,6 +5,7 @@ import Anthropic from '@anthropic-ai/sdk'
 import { buildSystemPrompt, estimateCost, getBrandImageUrls, buildBrandHooks, VALID_PLATFORMS, VALID_CONTENT_TYPES, type Platform, type ContentType } from '@/lib/brand-prompt'
 import { routeTextModel, type RoutingContext } from '@/lib/model-router'
 import { TIER_CONFIG, isValidTier, type Tier } from '@/lib/tier-config'
+import { parseBody, ContentGenerateSchema } from '@/lib/validate'
 
 export const maxDuration = 60
 
@@ -241,29 +242,13 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 })
   }
 
-  const body = await req.json()
-  const client_id = String(body.client_id || '').trim().slice(0, 36)
-  const platform = String(body.platform || '').trim().slice(0, 20) as Platform
-  const content_type = String(body.content_type || 'post').trim().slice(0, 20) as ContentType
-  const pillar = String(body.pillar || '').trim().slice(0, 100)
-  const direction = String(body.direction || '').trim().slice(0, 2000)
-  const is_hero = Boolean(body.is_hero)
+  const { data: body, error: validationError } = await parseBody(req, ContentGenerateSchema)
+  if (validationError) return validationError
+
+  const { client_id, platform, content_type, pillar = '', direction = '', is_hero = false } = body
   // Reference images: URLs of images the operator uploaded for this specific post.
   // Passed directly to Claude as vision inputs alongside the text prompt.
-  const referenceImages: string[] = Array.isArray(body.reference_images)
-    ? body.reference_images.filter((u: any) => typeof u === 'string').slice(0, 3)
-    : []
-
-  if (!client_id || !platform) {
-    return NextResponse.json({ error: 'client_id and platform are required' }, { status: 400 })
-  }
-
-  if (!VALID_PLATFORMS.includes(platform)) {
-    return NextResponse.json({ error: `Invalid platform "${platform}". Must be one of: ${VALID_PLATFORMS.join(', ')}` }, { status: 400 })
-  }
-  if (!VALID_CONTENT_TYPES.includes(content_type)) {
-    return NextResponse.json({ error: `Invalid content_type "${content_type}". Must be one of: ${VALID_CONTENT_TYPES.join(', ')}` }, { status: 400 })
-  }
+  const referenceImages: string[] = body.reference_images ?? []
 
   const supabase = await getSupabase()
 

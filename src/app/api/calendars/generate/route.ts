@@ -14,6 +14,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generateCalendarForClient } from '@/lib/generate-calendar'
+import { parseBody, CalendarGenerateSchema } from '@/lib/validate'
 
 export const maxDuration = 120
 
@@ -43,12 +44,10 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => ({}))
-  const { client_id, month, brief } = body
+  const { data: body, error: validationError } = await parseBody(req, CalendarGenerateSchema)
+  if (validationError) return validationError
 
-  if (!client_id) {
-    return NextResponse.json({ error: 'client_id is required' }, { status: 400 })
-  }
+  const { client_id, month, brief } = body
 
   const result = await generateCalendarForClient({ client_id, month, brief })
 

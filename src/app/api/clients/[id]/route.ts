@@ -1,7 +1,8 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
-import { isValidTier, sanitizePlatforms } from '@/lib/tier-config'
+import { sanitizePlatforms } from '@/lib/tier-config'
+import { parseBody, ClientUpdateSchema } from '@/lib/validate'
 
 async function getSupabase() {
   const cookieStore = await cookies()
@@ -67,23 +68,20 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
+  const { data: body, error: validationError } = await parseBody(req, ClientUpdateSchema)
+  if (validationError) return validationError
+
   const supabase = await getSupabase()
-  const body = await req.json()
+  const updates: Record<string, unknown> = { updated_at: new Date().toISOString() }
 
-  const stringFields = ['name', 'industry', 'tier', 'status', 'email']
-  const updates: Record<string, any> = { updated_at: new Date().toISOString() }
+  if (body.name !== undefined) updates.name = body.name
+  if (body.industry !== undefined) updates.industry = body.industry
+  if (body.tier !== undefined) updates.tier = body.tier
+  if (body.status !== undefined) updates.status = body.status
+  if (body.email !== undefined) updates.email = body.email
 
-  for (const key of stringFields) {
-    if (body[key] !== undefined) {
-      updates[key] = String(body[key]).trim().slice(0, 500)
-    }
-  }
-
-  // platforms requires array handling + tier enforcement
-  if (body.platforms !== undefined && Array.isArray(body.platforms)) {
-    const tier = (updates.tier || body.tier || 'starter') as string
-    const resolvedTier = isValidTier(tier) ? tier : 'starter'
-    updates.platforms = sanitizePlatforms(body.platforms, resolvedTier)
+  if (body.platforms !== undefined) {
+    updates.platforms = sanitizePlatforms(body.platforms, (body.tier || 'starter'))
   }
 
   const { data: client, error } = await supabase

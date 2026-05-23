@@ -1,20 +1,14 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
-import { isValidTier, getDefaultPlatforms } from '@/lib/tier-config'
+import { getDefaultPlatforms } from '@/lib/tier-config'
+import { parseBody, ClientCreateSchema } from '@/lib/validate'
 
 export async function POST(request: NextRequest) {
-  const body = await request.json()
+  const { data: body, error: validationError } = await parseBody(request, ClientCreateSchema)
+  if (validationError) return validationError
 
-  const name = String(body.name || '').trim().slice(0, 200)
-  const industry = String(body.industry || '').trim().slice(0, 100)
-  const tier = String(body.tier || '').trim()
-  const email = String(body.email || '').trim().slice(0, 200)
-
-  if (!name) return NextResponse.json({ error: 'Name is required' }, { status: 400 })
-  if (!isValidTier(tier)) {
-    return NextResponse.json({ error: 'Invalid tier' }, { status: 400 })
-  }
+  const { name, industry, tier, email } = body
 
   const cookieStore = await cookies()
   const supabase = createServerClient(
@@ -43,14 +37,11 @@ export async function POST(request: NextRequest) {
   await supabase.from('brand_profiles').insert({ client_id: client.id })
 
   if (email) {
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-    if (emailRegex.test(email)) {
-      const { data, error: inviteError } = await supabase.auth.admin.inviteUserByEmail(email, {
-        redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'}/auth/callback`,
-      })
-      if (!inviteError && data?.user) {
-        await supabase.from('clients').update({ client_user_id: data.user.id }).eq('id', client.id)
-      }
+    const { data, error: inviteError } = await supabase.auth.admin.inviteUserByEmail(email, {
+      redirectTo: `${process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'}/auth/callback`,
+    })
+    if (!inviteError && data?.user) {
+      await supabase.from('clients').update({ client_user_id: data.user.id }).eq('id', client.id)
     }
   }
 

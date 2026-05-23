@@ -17,6 +17,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import { timingSafeEqual } from 'crypto'
+import { parseBody, VideoAssemblyCompleteSchema } from '@/lib/validate'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -53,15 +54,10 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const body = await req.json().catch(() => ({}))
-  const item_id   = String(body.item_id   || '').trim().slice(0, 36)
-  const client_id = String(body.client_id || '').trim().slice(0, 36)
-  const video_url = String(body.video_url || '').trim().slice(0, 2000)
-  const error_msg = String(body.error     || '').trim().slice(0, 500)
+  const { data: body, error: validationError } = await parseBody(req, VideoAssemblyCompleteSchema)
+  if (validationError) return validationError
 
-  if (!item_id) {
-    return NextResponse.json({ error: 'item_id is required' }, { status: 400 })
-  }
+  const { item_id, client_id, video_url, error: error_msg } = body
 
   const supabase = await getSupabase()
 

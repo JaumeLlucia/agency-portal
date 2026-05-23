@@ -168,14 +168,7 @@ export async function POST(req: NextRequest) {
       // Instagram Graph API expects children as a comma-separated list (official format)
       params.append('children', mediaIds.join(','))
 
-      console.log(`Creating carousel with ${mediaIds.length} slides: ${mediaIds.join(', ')}`)
-      console.log('Carousel request params:', {
-        media_type: 'CAROUSEL',
-        caption_length: caption.slice(0, 2200).length,
-        children_count: mediaIds.length,
-        children: mediaIds,
-        param_string: params.toString().slice(0, 200) + '...'
-      })
+      console.log(`[instagram] creating carousel: ${mediaIds.length} slides`)
 
       const carouselRes = await fetch(
         `https://graph.instagram.com/v21.0/${igUserId}/media`,
