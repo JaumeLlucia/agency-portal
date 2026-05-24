@@ -1,5 +1,5 @@
 # AI Content Agency Portal — Claude Code Context
-**Version:** 2.5 — May 2026 (Session 16 — Professional Reel Pipeline + Video Assembly)
+**Version:** 2.6 — May 2026 (Session 17 — Learning Loop + Revision Notes Connected End-to-End)
 **Use:** Upload this file at the start of every Claude Code session.
 
 ---
@@ -15,7 +15,7 @@ Solo-operated AI content agency. One operator manages 15+ client brands. Each cl
 
 **Production URL:** https://agency-portal-chi.vercel.app
 **Repository:** GitHub — agency-portal (private)
-**Stack:** Next.js 16 (App Router, TypeScript) · Supabase · n8n on Railway · Vercel
+**Stack:** Next.js 16 (App Router, TypeScript) · Supabase · n8n on Digital Ocean (144.126.238.132) · Vercel
 
 ---
 
@@ -143,21 +143,15 @@ supabase/
   schema-additions.sql
   schema-video.sql
 n8n/
-  WF-GEN — Brief Approval Generation Runner.json → ⭐ NEW (Session 10) — webhook-triggered, replaces WF-03
-  WF-01 — Monthly Calendar Orchestrator.json   → ⭐ DEPRECATED (Session 10) — schedule disabled (operator on-demand only)
-  WF-02 — Calendar Approval Handler.json       → ⭐ DEPRECATED (Session 10) — replaced by /api/content/items/[id]/approve-brief
-  WF-03 — Daily Generation Queue.json          → ⭐ DEPRECATED (Session 10) — replaced by WF-GEN webhook trigger
-  WF-04 — Caption Generation Sub-Workflow.json
-  WF-05 — Image Generation Sub-Workflow.json
-  WF-06 — Carousel Generation Sub-Workflow.json
-  WF-07 — Reel_Video Generation Sub-Workflow.json
-  wf-08-video-polling.json
-  wf-09-review-notifier.json
-  wf-10-content-approval.json
-  wf-11-revision-handler.json
-  wf-12-publishing-queue.json
-  wf-13-brand-learning.json
-  wf-14-analytics.json
+  WF-GEN — Brief Approval Generation Runner.json → ⭐ PRIMARY — handles ALL generation (post/story/carousel/reel)
+  WF-VIDEO-ASSEMBLE.json                         → ⭐ ACTIVE — FFmpeg/Remotion assembly on Digital Ocean
+  wf-08-video-polling.json                       → polls clips_ready → triggers assembly via WF-VIDEO-ASSEMBLE
+  wf-09-review-notifier.json                     → sub-workflow: email operator when content ready for review
+  wf-10-content-approval.json                    → webhook: handles content approval from client portal
+  wf-11-revision-handler.json                    → webhook: handles revision requests from client portal
+  wf-12-publishing-queue.json                    → ⏳ BLOCKED on Instagram/LinkedIn OAuth tokens
+  wf-13-brand-learning.json                      → Monday 07:00 — weekly brand learning extraction
+  wf-14-analytics.json                           → ⏳ BLOCKED on Instagram API OAuth
 ```
 
 ---
@@ -651,7 +645,7 @@ Uses `video_purpose` + `tier` (replaces old `video_style`). `video_style` still 
 n8n is self-hosted on Digital Ocean droplet: **144.126.238.132** (port 5678).
 Env vars are injected via Docker `-e` flags and accessed as `$env.*` (Variables feature is paid-only).
 
-All 14 workflows are in `n8n/` directory as JSON files. WF-01 through WF-14.
+Active workflow files are in `n8n/` directory. All obsolete WF-00 through WF-07 sub-workflows have been deleted — they were sub-workflows of WF-03 (the old daily polling approach, now replaced entirely by WF-GEN).
 
 **Required Docker env vars:**
 - `ANTHROPIC_API_KEY`
@@ -663,36 +657,36 @@ All 14 workflows are in `n8n/` directory as JSON files. WF-01 through WF-14.
 
 **Authentication pattern — CRITICAL:**
 - Outgoing HTTP request nodes use `x-webhook-secret: USE_HEADER_AUTH_CREDENTIAL` — this resolves from the n8n Header Auth credential at runtime. Never change this value.
-- Webhook receiver nodes (WF-02, WF-10, WF-11) use `authentication: "none"` — security is enforced on the Next.js side. Do NOT set these to "headerAuth" (silently rejects everything without a linked credential).
+- Webhook receiver nodes (WF-10, WF-11) use `authentication: "none"` — security is enforced on the Next.js side. Do NOT set these to "headerAuth" (silently rejects everything without a linked credential).
 
 | WF | File | Status | Notes |
 |---|---|---|---|
-| WF-GEN | `WF-GEN — Brief Approval Generation Runner.json` | ⭐ NEW (Session 10) | Webhook-triggered, replaces WF-03 daily polling |
-| WF-VIDEO | `n8n/WF-VIDEO-ASSEMBLE.json` | ⭐ NEW (S15+S16) | Code node builds FFmpeg command; routes to Remotion or FFmpeg based on manifest.assembler; IF node removed (n8n 2.16.1 bug) — linear flow: Webhook → FFmpeg → Code → callback |
-| WF-01 | `WF-01 — Monthly Calendar Orchestrator.json` | ⭐ FULLY OBSOLETE (Session 17) | Calendar generation now runs via `src/lib/generate-calendar.ts` called from `/api/calendars/generate`. WF-01 is no longer used at all. |
-| WF-02 | `WF-02 — Calendar Approval Handler.json` | Ready | ⭐ DEPRECATED (Session 10) — replaced by /api/content/items/[id]/approve-brief, keep for reference |
-| WF-03 | `WF-03 — Daily Generation Queue.json` | ⭐ DISABLED (Session 10) | Replaced by WF-GEN webhook trigger — do NOT delete, just disable toggle |
-| WF-04 | `WF-04 — Caption Generation Sub-Workflow.json` | Ready | Sub-workflow |
-| WF-05 | `WF-05 — Image Generation Sub-Workflow.json` | Ready | Sub-workflow |
-| WF-06 | `WF-06 — Carousel Generation Sub-Workflow.json` | Ready | Sub-workflow |
-| WF-07 | `WF-07 — Reel_Video Generation Sub-Workflow.json` | Ready | Sub-workflow |
-| WF-08 | `wf-08-video-polling.json` | Ready | Needs Remotion deployed |
-| WF-09 | `wf-09-review-notifier.json` | Ready | Sub-workflow |
-| WF-10 | `wf-10-content-approval.json` | Ready | |
-| WF-11 | `wf-11-revision-handler.json` | Ready | Needs `/api/webhooks/save-version` |
-| WF-12 | `wf-12-publishing-queue.json` | Ready | Needs OAuth tokens |
-| WF-13 | `wf-13-brand-learning.json` | Ready | Activate now |
-| WF-14 | `wf-14-analytics.json` | Ready | Needs Instagram OAuth |
+| WF-GEN | `WF-GEN — Brief Approval Generation Runner.json` | ✅ PRIMARY | Webhook-triggered on brief approval. Switch → post_story (generate+image) / carousel / reel (generate-script). DB-fetches revision_notes and feeds them to each endpoint. |
+| WF-VIDEO | `WF-VIDEO-ASSEMBLE.json` | ✅ ACTIVE | FFmpeg/Remotion assembly on DO. Code node builds FFmpeg command; linear flow: Webhook → FFmpeg → Code → callback (IF node removed, n8n 2.16.1 bug). |
+| WF-08 | `wf-08-video-polling.json` | ✅ READY | Polls every 2 min for clips_ready items → triggers WF-VIDEO-ASSEMBLE |
+| WF-09 | `wf-09-review-notifier.json` | ✅ READY | Sub-workflow: emails operator when content reaches in_review |
+| WF-10 | `wf-10-content-approval.json` | ✅ READY | Webhook: content-approval path; routes approve/revise/discard |
+| WF-11 | `wf-11-revision-handler.json` | ✅ READY | Webhook: content-revision path; saves revision, re-queues generation |
+| WF-12 | `wf-12-publishing-queue.json` | ⏳ BLOCKED | Every 15 min — blocked on Instagram/LinkedIn OAuth tokens |
+| WF-13 | `wf-13-brand-learning.json` | ✅ ACTIVATE | Monday 07:00 — weekly brand learning extraction, safe to enable |
+| WF-14 | `wf-14-analytics.json` | ⏳ BLOCKED | Daily 10:00 — blocked on Instagram API OAuth |
 
-**Activation order:**
-1. WF-09, WF-04, WF-05, WF-06, WF-07 (sub-workflows, no trigger)
-2. WF-13 (Monday 07:00 — safe to enable first)
-3. WF-03 (daily 08:00)
-4. WF-01 (1st of month)
-5. WF-02, WF-10, WF-11 (webhooks — activate when portal calls them)
-6. WF-08 (every 2 min — only when video pipeline active)
-7. WF-12 (every 15 min — only when publishing OAuth live)
-8. WF-14 (daily 10:00 — only when publishing live)
+**Calendar generation — NO n8n involvement:**
+Calendar is generated entirely by `src/lib/generate-calendar.ts` called from `POST /api/calendars/generate`. The operator clicks "Generate Calendar" in the UI. No n8n workflow is involved. The calendar prompt includes: brand DNA (via buildBrandDNACard), campaign_direction, monthly_brief, approved examples, and a LEARNING LOOP block from the last 45 days of revision history.
+
+**WF-GEN node structure (for debugging):**
+```
+Webhook Trigger (POST /run-generation)
+  → Switch Content Type
+      post_story → Generate Caption (/api/content/generate)
+                 → Generate Image (/api/content/generate-image)
+                 → Mark In Review (PATCH status=in_review)
+      carousel   → Generate Carousel (/api/content/generate-carousel)
+                 → Mark In Review (PATCH status=in_review)
+      reel       → Generate Reel Script (/api/content/generate-script)
+                 → Mark as Script Review (PATCH status=script_review)
+  [all error outputs] → Mark Failed (PATCH status=failed, revision_notes=error message)
+```
 
 ---
 
@@ -780,7 +774,10 @@ Instagram and LinkedIn publishing are built but blocked on OAuth tokens.
 | Brief lifecycle (approve/revise/discard) | ⭐ NEW (Session 10) | Operator + client can approve/revise at brief stage (before generation) |
 | Brief revision with auto-regen | ⭐ NEW (Session 10) | Claude rewrites brief from notes + brand DNA, returns to draft |
 | Review & approve | ✅ Working | Approval triggers learning loop |
-| Calendar generation | ✅ Live | `src/lib/generate-calendar.ts` + `/api/calendars/generate` — reads campaign brief, monthly notes, learned_preferences (via buildBrandDNACard), and revision history (last 45 days). WF-01 fully obsolete. |
+| Calendar generation | ✅ Live | `src/lib/generate-calendar.ts` + `/api/calendars/generate`. No n8n involvement. Prompt includes brand DNA, campaign brief, approved examples, and LEARNING LOOP block (last 45 days revision history). |
+| Revision notes in AI prompt | ✅ FIXED (S17) | All three endpoints (generate, generate-carousel, generate-script) now prefer explicit `revision_notes` body param, fall back to DB. UI passes it explicitly. AI receives hard-formatted REVISION INSTRUCTIONS block. |
+| Learning loop → calendar | ✅ CONNECTED (S17) | generate-calendar.ts fetches last 45 days of revision_notes and injects LEARNING LOOP block into calendar prompt. Makes feedback loop thesis-visible. |
+| approved_count increment on published | ✅ FIXED (S17) | Solo-operator flow goes in_review → published (bypasses approved). PATCH handler now increments approved_count on published status too. |
 | Event-driven generation (WF-GEN) | ⭐ NEW (Session 10) | Webhook-triggered on brief approval, replaces WF-03 daily polling |
 | Operator dashboard | ⭐ REBUILT (Session 10) | Three queues: briefs awaiting review, content for review, awaiting client final |
 | Calendar UI (operator) | ✅ Upgraded | Monthly brief, title+rationale cards, approve/revise/discard per brief |
@@ -854,6 +851,9 @@ Instagram and LinkedIn publishing are built but blocked on OAuth tokens.
 | n8n 2.16.1 IF node always routes to false branch | Replaced IF node with Code node + linear flow in WF-VIDEO-ASSEMBLE |
 | Veo generated competing audio track on B-roll clips | Added generate_audio: false for all B-roll video_purpose |
 | Reel clips visually incoherent across shots | visual_continuity_anchor: all shot visual_prompts are frames inside a shared 2-3 sentence world |
+| revision_notes existed in DB but never reached AI prompt | All three generation endpoints now fetch revision_notes and inject as REVISION INSTRUCTIONS block (MUST address ALL). UI also passes it explicitly so UI-triggered regen works. |
+| approved_count stuck at 0 (Goikogrill 11 items = 0 approvals) | Solo-operator flow goes in_review → published, bypassing the approved/client_review check. Fixed PATCH handler + SQL backfill (approved_count = 11). |
+| Learning loop never fired on calendar | Calendar prompt had no learning loop block. generate-calendar.ts now fetches last 45 days revision_notes and injects LEARNING LOOP section. Calendar Claude is now told to apply LEARNED BRAND WRITING RULES and avoid revision patterns. |
 
 ---
 
@@ -919,7 +919,7 @@ All future audio/video providers implement `IAsyncProvider` from `src/lib/provid
 
 ---
 
-## 16. PRIORITY BACKLOG (as of Session 16 — 2026-05-22)
+## 16. PRIORITY BACKLOG (as of Session 17 — 2026-05-24)
 
 ### SQL still to run (idempotent — safe to re-run)
 1. **Session 13**: `ALTER TABLE content_items ADD COLUMN IF NOT EXISTS voiceover_url text;`
@@ -928,16 +928,16 @@ All future audio/video providers implement `IAsyncProvider` from `src/lib/provid
 4. **Session 16**: `ALTER TABLE content_items ADD COLUMN IF NOT EXISTS assembler text DEFAULT 'remotion';`
 
 ### Next — n8n / infrastructure
-5. **Update n8n WF-GEN** — must forward `tier` from `content_items.generation_tier` to all downstream API calls (voiceover, video, music)
-6. **Update n8n WF-08** — read `provider` + `model` from `clip_queue[i]` (not hardcoded Kling path); must pass `has_reference` + `reference_urls` per shot to generate-video
-7. **Import + activate WF-VIDEO-ASSEMBLE** — `n8n/WF-VIDEO-ASSEMBLE.json` on Digital Ocean n8n
-8. **Set N8N_VIDEO_ASSEMBLY_WEBHOOK** in Vercel → `http://144.126.238.132:5678/webhook/video-assembly`
-9. **FFmpeg on DO**: `docker exec --user root n8n apk add --no-cache ffmpeg bash curl` (or permanent via docker-compose.yml command)
+5. **Activate WF-13** (weekly brand learning, Monday 07:00) — import and enable in n8n
+6. **Update n8n WF-GEN** — forward `tier` from `content_items.generation_tier` to all downstream API calls (generate-script already receives it; voiceover/video/music need it too)
+7. **Update n8n WF-08** — read `provider` + `model` from `clip_queue[i]`; pass `has_reference` + `reference_urls` per shot to generate-video
+8. **Import + activate WF-VIDEO-ASSEMBLE** on Digital Ocean n8n (if not done)
+9. **Set N8N_VIDEO_ASSEMBLY_WEBHOOK** in Vercel → `http://144.126.238.132:5678/webhook/video-assembly`
 
 ### Next — test end-to-end
-10. **Test reel (test tier)**: brief → script → toggle to "Testing" → voiceover (MiniMax) → clips (Hailuo 02) → music → assemble → WF-VIDEO-ASSEMBLE → video_url set
-11. **Test reel (prod tier)**: voiceover (ElevenLabs v3) → clips (Veo 3.1, generate_audio:false) → ElevenLabs Music → Remotion assembly
-12. **Activate WF-13** (weekly brand learning) — import and enable
+10. **Test revision notes flow**: add revision_notes to a content_item → click "Regenerate with feedback" → verify REVISION INSTRUCTIONS block appears in Claude output
+11. **Test reel (test tier)**: brief → script → toggle to "Testing" → voiceover (MiniMax) → clips (Hailuo 02) → music → assemble → WF-VIDEO-ASSEMBLE → video_url set
+12. **Test calendar learning loop**: publish 5 items → trigger extract-learnings → generate calendar → verify revision history block appears in Claude prompt
 
 ### Blocked — needs OAuth
 13. **Instagram OAuth** — setup demo Business/Creator account, store token in social_accounts, test WF-12 publish
