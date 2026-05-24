@@ -256,13 +256,21 @@ ${content_type === 'story' ? `
 STORY COMPOSITION RULES
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 • FORMAT: Vertical 9:16 — the image fills the entire phone screen. Never square, never landscape.
-• SAFE ZONES: Keep all critical subject matter in the middle 60% of the frame vertically. The top 20% is covered by the username/time-stamp bar; the bottom 25% is covered by the CTA sticker, reply bar, and navigation swipes. A face, product, or text overlay in the danger zones will be obscured.
+• SAFE ZONES (subject placement only): Position the hero subject in the central 60% of the frame. The top 20% and bottom 25% will have UI chrome overlaid by Instagram — so do NOT place critical subject matter there.
 • SUBJECT PLACEMENT: Center or lower-center. The visual hierarchy must read correctly on a vertically held phone, not a desktop.
 • ONE MESSAGE: Stories are consumed in 1-2 seconds. The image prompt must communicate ONE thing powerfully, not three things weakly.
 • CAPTION: 1-2 lines maximum. Conversational, direct. No opening pleasantries. The image does the heavy lifting.
 • HASHTAGS: 1-3 at most — or none. Story hashtags are hidden by default; they're a discoverability tool, not a decoration.
 • CTA: One clear, frictionless action. "Tap the link" / "Reply with a question" / "Swipe up" / "Save this". One CTA only.
-• NO FEED RECYCLING: Do not write a story that looks like a repurposed feed post. Stories feel spontaneous, behind-the-scenes, or time-limited.` : ''}
+• NO FEED RECYCLING: Do not write a story that looks like a repurposed feed post. Stories feel spontaneous, behind-the-scenes, or time-limited.
+
+CRITICAL — HOW TO WRITE image_prompt FOR STORIES:
+The image_prompt is sent directly to an AI IMAGE GENERATOR, not to a graphic designer. It must describe a PHOTOGRAPH, not a layout. NEVER write zone-dividing language like "upper 30% reserved for text", "deliberate black band at top", "bottom zone for CTA", or any frame-partitioning instruction. The image generator will create literal black bars instead of a natural scene.
+
+Instead: describe a full, integrated photographic composition where the subject fills the 9:16 frame naturally. Environmental context (dark background, atmospheric depth, negative space from bokeh, sky, surface) provides natural breathing room at the top and bottom — this is compositional, not architectural. The result must look like a real photograph, not a divided template.
+
+WRONG image_prompt: "LAYOUT: upper 30% deep black negative space for text overlay. Hero subject fills central 55%. Bottom 15% dark zone for CTA."
+RIGHT image_prompt: "Extreme close-up of [subject] against a matte black background, subject centered vertically with dramatic side lighting, dark tones above and below receding naturally into shadow, vertical 9:16, cinematic food photography."` : ''}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 VISUAL BRAND IDENTITY (use this when writing image_prompt)
@@ -1039,7 +1047,7 @@ function getPlatformFraming(platform: string, content_type: string): string {
   const key = `${platform}_${content_type}`
   const map: Record<string, string> = {
     'instagram_post': 'square 1:1 composition, Instagram feed optimized, subject with breathing room',
-    'instagram_story': 'vertical 9:16, subject centered, clear safe zones at top and bottom for text — no key elements in top 20% or bottom 25%',
+    'instagram_story': 'vertical 9:16 full-frame, hero subject centered in the middle of the frame, dark or atmospheric environment above and below the subject — natural photographic composition, not a layout with text zones',
     'instagram_reel': 'vertical 9:16, dynamic energetic composition, implied motion',
     'instagram_carousel': 'square 1:1, cohesive visual series — consistent lighting and color grade across all slides',
     'linkedin_post': 'landscape 16:9 or 4:3, professional environment',
@@ -1130,7 +1138,7 @@ function getPlatformRules(platform: Platform): string {
 function getContentTypeGuidance(content_type: ContentType): string {
   const guidance: Record<string, string> = {
     post: `Single image post. Hook → value/story → CTA. Write image_prompt as a complete photographer's brief — subject, setting, lighting, color, mood, technical style. Never generic.`,
-    story: `Full-screen vertical Story (9:16 format). The visual carries the entire message — caption is secondary. image_prompt: vertical 9:16 composition, subject centered in the middle 60% of the frame, clear safe zones at top 20% and bottom 25% (those areas are covered by UI chrome and text overlays). The image must communicate the key message instantly — Stories are consumed in under 2 seconds and disappear after 24 hours. Write a short, punchy caption (1-2 lines max) and a single direct CTA. No hashtag walls.`,
+    story: `Full-screen vertical Story (9:16 format). The visual carries the entire message — caption is secondary. image_prompt: describe a complete photographic scene in 9:16 vertical orientation with the hero subject filling the central portion of the frame naturally. Write as a photographer's brief — subject, setting, lighting, color, mood. Do NOT partition the frame into zones or describe text-reserved areas; the image generator creates photographs, not layouts. The image must hit instantly — Stories are consumed in under 2 seconds. Write a short, punchy caption (1-2 lines max) and a single direct CTA. No hashtag walls.`,
     reel: `Short-form video, 15 seconds maximum. Hook in first 2-3 seconds — bold claim or outcome. Voiceover natural when spoken aloud. Every second is earned.`,
     carousel: `Multi-slide. Slide 1 = scroll-stopping promise. Slides 2-4 = progressive value. Final slide = CTA. Each image_prompt must feel like a cohesive visual series.`,
     article: `LinkedIn long-form. Most interesting insight first. Scannable short paragraphs.`,
