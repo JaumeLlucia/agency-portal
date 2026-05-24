@@ -367,7 +367,7 @@ export async function POST(req: NextRequest) {
     ? 'deepseek'
     : 'claude'
   const claudeModel = textModelChoice !== 'deepseek-chat' ? textModelChoice : 'claude-sonnet-4-6'
-  const maxTokens = content_type === 'carousel' ? 3000 : 1500
+  const maxTokens = content_type === 'carousel' ? 4000 : 2500
 
   let rawText: string
   let inputTokens: number
@@ -405,7 +405,7 @@ export async function POST(req: NextRequest) {
     pillar: String(parsed.pillar || pillar || '').trim().slice(0, 100),
     caption: String(parsed.caption || '').trim().slice(0, 2200),
     hashtags: Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
-    image_prompt: String(parsed.image_prompt || parsed.slides?.[0]?.image_prompt || '').trim().slice(0, 1000),
+    image_prompt: String(parsed.image_prompt || parsed.slides?.[0]?.image_prompt || '').trim().slice(0, 4000),
     ai_model: modelName,
     updated_at: new Date().toISOString(),
     ...(parsed.slides || parsed.script ? {
@@ -501,7 +501,7 @@ export async function POST(req: NextRequest) {
     item_id: dbError ? null : finalItemId,
     caption: String(parsed.caption || '').trim().slice(0, 2200),
     hashtags: Array.isArray(parsed.hashtags) ? parsed.hashtags.slice(0, 30) : [],
-    image_prompt: imagePrompt.slice(0, 1000),
+    image_prompt: imagePrompt.slice(0, 4000),
     pillar: String(parsed.pillar || pillar || '').trim().slice(0, 100),
     model_used: modelName,
     estimated_cost_eur: cost,

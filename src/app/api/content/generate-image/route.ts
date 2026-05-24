@@ -130,7 +130,7 @@ export async function POST(req: NextRequest) {
 
   const item_id       = String(body.item_id || '').trim().slice(0, 36) || null
   const client_id     = String(body.client_id || '').trim().slice(0, 36)
-  const prompt        = String(body.prompt || '').trim().slice(0, 1500)
+  const prompt        = String(body.prompt || '').trim().slice(0, 4000)
   const platform      = String(body.platform || '').trim().slice(0, 20)
   const content_type  = String(body.content_type || 'post').trim().slice(0, 20)
   const quality       = body.quality === 'pro' ? 'pro' : 'schnell'

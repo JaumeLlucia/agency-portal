@@ -107,7 +107,7 @@ export const ContentGenerateImageSchema = z.object({
   item_id: uuid,
   platform: z.string().max(50).optional(),
   content_type: z.string().max(50).optional(),
-  image_prompt: z.string().max(2000).trim().optional(),
+  image_prompt: z.string().max(4000).trim().optional(),
   slide_index: z.number().int().min(0).max(20).optional(),
 })
 
@@ -138,7 +138,7 @@ export const ContentGenerateImageSchema2 = z.object({
   item_id: uuid,
   platform: z.string().max(50).optional(),
   content_type: z.string().max(50).optional(),
-  image_prompt: z.string().max(2000).trim().optional(),
+  image_prompt: z.string().max(4000).trim().optional(),
   slide_index: z.number().int().min(0).max(20).optional(),
   tier: z.string().max(50).optional(),
   reference_image_ids: z.array(uuid).max(5).optional(),
