@@ -99,6 +99,7 @@ export const ContentGenerateSchema = z.object({
   is_hero: z.boolean().optional().default(false),
   reference_images: z.array(z.string().url().max(500)).max(3).optional().default([]),
   auto_image: z.boolean().optional().default(false),
+  revision_notes: z.string().max(1000).trim().optional(),
 })
 
 export const ContentGenerateImageSchema = z.object({
