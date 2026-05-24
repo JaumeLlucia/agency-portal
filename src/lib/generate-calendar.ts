@@ -27,6 +27,71 @@ function extractJSON(text: string): any {
   throw new Error(`No valid JSON in Claude response (${clean.length} chars). Check Vercel logs for snippet.`)
 }
 
+/**
+ * Strategic pre-thinking layer for calendar generation.
+ * Sonnet designs the narrative arc, content mix, and thematic threads BEFORE
+ * Haiku formats the final calendar JSON. The strategy output is injected into
+ * Haiku's prompt as a concrete execution directive — this is what separates a
+ * strategically coherent calendar from a list of disconnected post ideas.
+ * Falls back gracefully (empty string) if the call fails.
+ */
+async function buildCalendarStrategy(params: {
+  brandSummary: string
+  campaignDirection: string
+  monthlyBrief: string
+  revisionBlock: string
+  postsQuota: number
+  month: string
+  clientName: string
+  allowedPlatforms: string[]
+  allowedTypes: string[]
+}): Promise<string> {
+  const {
+    brandSummary, campaignDirection, monthlyBrief, revisionBlock,
+    postsQuota, month, clientName, allowedPlatforms, allowedTypes,
+  } = params
+
+  const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY! })
+
+  const userPrompt = [
+    `Design the strategic content plan for ${clientName}'s ${month} calendar. They need ${postsQuota} piece${postsQuota !== 1 ? 's' : ''} across ${allowedPlatforms.join(', ')} using formats: ${allowedTypes.join(', ')}.`,
+    '',
+    'BRAND PROFILE:',
+    brandSummary,
+    '',
+    campaignDirection ? `CLIENT CAMPAIGN DIRECTION:\n${campaignDirection}\n` : '',
+    monthlyBrief ? `ADDITIONAL STRATEGY NOTES:\n${monthlyBrief}\n` : '',
+    revisionBlock || '',
+    `Think through and answer in plain prose — no JSON, no bullet lists, no section headers. Write as a creative director briefing their team:
+
+1. NARRATIVE ARC: What single overarching story should this brand tell in ${month}? What emotional journey does the audience go on across the month?
+
+2. THEMATIC THREADS: What are the 3-4 recurring themes that should weave through the calendar? How do they serve the brand's pillars and any campaign direction?
+
+3. CONTENT MIX: Given the formats available (${allowedTypes.join(', ')}), what distribution makes sense and why? What does each format achieve for this brand specifically?
+
+4. WHAT TO AVOID: Based on the revision history and brand constraints, what patterns, angles, or tones must be actively steered clear of? What should we do instead?
+
+5. ANCHOR PIECES: Describe 2-3 high-impact pieces that should anchor this calendar — what they are about and why they matter for this brand this month.
+
+Be specific and brand-grounded. Every recommendation must be actionable for this brand, this month — no generic strategy advice.`,
+  ].filter(Boolean).join('\n')
+
+  try {
+    const msg = await anthropic.messages.create({
+      model: 'claude-sonnet-4-6',
+      max_tokens: 1200,
+      system: 'You are a senior marketing strategist at a boutique content agency. Your job is to think deeply about content strategy BEFORE the calendar is written — designing the narrative arc and content mix that will guide execution. Write in plain prose as a creative director briefing their team. No JSON, no bullet points.',
+      messages: [{ role: 'user', content: userPrompt }],
+    })
+    const textBlock = msg.content.find((c) => c.type === 'text') as { type: 'text'; text: string } | undefined
+    return textBlock?.text?.trim() || ''
+  } catch (err: any) {
+    console.warn('[generate-calendar] strategy pre-pass failed, continuing without it:', err.message)
+    return ''
+  }
+}
+
 export type GenerateCalendarResult =
   | { success: true; calendar_id: string; month: string; items_created: number; themes: string[] }
   | { success: false; error: string }
@@ -134,6 +199,21 @@ export async function generateCalendarForClient(params: {
       ].join('\n')
     : ''
 
+  // Strategic pre-thinking: Sonnet designs the narrative arc and content mix
+  // before Haiku formats the final calendar JSON. The strategy becomes a concrete
+  // execution directive inside the Haiku prompt.
+  const calendarStrategy = await buildCalendarStrategy({
+    brandSummary,
+    campaignDirection,
+    monthlyBrief,
+    revisionBlock,
+    postsQuota,
+    month,
+    clientName: client.name,
+    allowedPlatforms,
+    allowedTypes,
+  })
+
   const userPrompt = [
     `Generate ${postsQuota} content piece${postsQuota !== 1 ? 's' : ''} for ${month} for ${client.name}.${alreadyPublished.length > 0 ? ` (${alreadyPublished.length} piece${alreadyPublished.length > 1 ? 's' : ''} already published this month — generate only the remaining ${postsQuota}.)` : ''}`,
     '',
@@ -143,6 +223,7 @@ export async function generateCalendarForClient(params: {
     campaignDirection ? `CLIENT CAMPAIGN DIRECTION FOR THIS MONTH:\n${campaignDirection}\n` : '',
     monthlyBrief ? `ADDITIONAL MONTHLY STRATEGY NOTES:\n${monthlyBrief}\n` : '',
     revisionBlock,
+    calendarStrategy ? `━━━ MARKETING STRATEGY — EXECUTE THIS IN THE CALENDAR ━━━\nA senior strategist has designed the following plan. Every calendar item must serve this strategy. Do not deviate from the narrative arc, thematic threads, or anchor pieces described here:\n\n${calendarStrategy}\n` : '',
     publishedBlock,
     'INSTRUCTIONS:',
     `- ONLY use these platforms: ${platformsList}`,

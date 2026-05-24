@@ -2,7 +2,7 @@ import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
-import { buildSystemPrompt, estimateCost, getBrandImageUrls, buildBrandHooks, VALID_PLATFORMS, VALID_CONTENT_TYPES, type Platform, type ContentType } from '@/lib/brand-prompt'
+import { buildSystemPrompt, buildBrandDNACard, estimateCost, getBrandImageUrls, buildBrandHooks, VALID_PLATFORMS, VALID_CONTENT_TYPES, type Platform, type ContentType } from '@/lib/brand-prompt'
 import { routeTextModel, type RoutingContext } from '@/lib/model-router'
 import { TIER_CONFIG, isValidTier, type Tier } from '@/lib/tier-config'
 import { parseBody, ContentGenerateSchema } from '@/lib/validate'
@@ -241,6 +241,60 @@ async function callDeepseek(systemPrompt: string, userPrompt: string) {
   }
 }
 
+/**
+ * Brief enrichment pre-pass — expands the 60-word calendar brief into a
+ * fully-resolved creative direction before it reaches the main generation model.
+ * Uses Haiku (~1s) so total latency stays within Vercel's 60s limit.
+ * Falls back to the original direction on any failure — the main generation call
+ * still proceeds normally, just without the enrichment layer.
+ */
+async function enrichBrief(params: {
+  direction: string
+  platform: Platform
+  content_type: ContentType
+  pillar: string
+  brandDNACard: string
+  revisionNotes: string
+}): Promise<string> {
+  if (!params.direction.trim()) return params.direction
+
+  const { direction, platform, content_type, pillar, brandDNACard, revisionNotes } = params
+  const client = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY!, maxRetries: 2 })
+
+  const revisionContext = revisionNotes
+    ? `\nPREVIOUS VERSION WAS REJECTED. The new version must address this feedback:\n${revisionNotes}\n`
+    : ''
+
+  const user = `BRAND BRIEF:\n${brandDNACard}\n\nORIGINAL BRIEF (${platform} · ${content_type}${pillar ? ` · ${pillar}` : ''}):\n${direction}\n${revisionContext}
+Expand this into a complete creative direction for the copywriter and image director. Write flowing professional prose — no JSON, no bullet points, no section headers. Cover all five of these areas:
+
+CONCEPT: What this piece is really about — the underlying insight or tension that makes it interesting beyond just the surface topic.
+
+HOOK OPTIONS: Write 3 distinct opening lines numbered 1, 2, 3. Each must be specific, brand-native, immediately stop the scroll, and feel like it could only come from this brand.
+
+VISUAL CONCEPT: The exact scene, moment, or composition that makes this post work visually. Describe what is in frame, the light quality, the atmosphere, and why it serves this specific content.
+
+KEY MESSAGE: The single idea the audience walks away with.
+
+IMAGE DIRECTION: What the image must show for the caption to land — and vice versa. Be concrete about the visual-textual relationship.
+
+Ground everything in this brand's specific world. No generic advice.`
+
+  try {
+    const msg = await client.messages.create({
+      model: 'claude-haiku-4-5-20251001',
+      max_tokens: 700,
+      system: 'You are a creative director at a boutique content agency. Expand the given brief into a rich creative direction that a copywriter and image director can execute immediately, without asking follow-up questions.',
+      messages: [{ role: 'user', content: user }],
+    })
+    const text = msg.content[0].type === 'text' ? msg.content[0].text : ''
+    return text.trim() || direction
+  } catch (err: any) {
+    console.warn('[generate] brief enrichment failed, using original direction:', err.message)
+    return direction
+  }
+}
+
 export async function POST(req: NextRequest) {
   const ip = req.headers.get('x-forwarded-for') ?? 'unknown'
   if (!checkRateLimit(ip)) {
@@ -321,6 +375,22 @@ export async function POST(req: NextRequest) {
     revisionNotes = existingItem?.revision_notes?.trim() || ''
   }
 
+  // Brief enrichment: expand the 60-word calendar brief into a fully-resolved
+  // creative direction before passing it to the main generation model. Haiku is
+  // fast enough (~1s) to keep total latency within the 60s Vercel limit.
+  // enrichedDirection is used ONLY for prompt building — the original direction
+  // is kept for DB writes so the calendar brief stays intact.
+  const enrichedDirection = direction
+    ? await enrichBrief({
+        direction,
+        platform,
+        content_type,
+        pillar,
+        brandDNACard: buildBrandDNACard(brand),
+        revisionNotes,
+      })
+    : direction
+
   // Load brand reference images from the tagged library so Claude can see them
   // when writing the image_prompt — this is what makes prompts brand-specific.
   const { data: brandAssetsRaw } = await supabase
@@ -353,7 +423,7 @@ export async function POST(req: NextRequest) {
   const systemPrompt = buildSystemPrompt(brand, platform, content_type)
   // Inject brand hooks block at the top of the user prompt — forces brand execution, not just context
   const brandHooks = buildBrandHooks(brand, platform)
-  const baseUserPrompt = buildUserPrompt(platform, content_type, pillar, direction, referenceImages.length > 0, brandAssets, revisionNotes)
+  const baseUserPrompt = buildUserPrompt(platform, content_type, pillar, enrichedDirection, referenceImages.length > 0, brandAssets, revisionNotes)
   const userPrompt = `${brandHooks}\n\n${baseUserPrompt}`
 
   // Collect image URLs for Claude vision:
