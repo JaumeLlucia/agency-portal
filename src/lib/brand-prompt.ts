@@ -253,24 +253,17 @@ CONTENT TYPE: ${content_type.toUpperCase()}
 ${contentTypeGuidance}
 ${content_type === 'story' ? `
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-STORY COMPOSITION RULES
+STORY FORMAT
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-• FORMAT: Vertical 9:16 — the image fills the entire phone screen. Never square, never landscape.
-• SAFE ZONES (subject placement only): Position the hero subject in the central 60% of the frame. The top 20% and bottom 25% will have UI chrome overlaid by Instagram — so do NOT place critical subject matter there.
-• SUBJECT PLACEMENT: Center or lower-center. The visual hierarchy must read correctly on a vertically held phone, not a desktop.
-• ONE MESSAGE: Stories are consumed in 1-2 seconds. The image prompt must communicate ONE thing powerfully, not three things weakly.
-• CAPTION: 1-2 lines maximum. Conversational, direct. No opening pleasantries. The image does the heavy lifting.
-• HASHTAGS: 1-3 at most — or none. Story hashtags are hidden by default; they're a discoverability tool, not a decoration.
-• CTA: One clear, frictionless action. "Tap the link" / "Reply with a question" / "Swipe up" / "Save this". One CTA only.
-• NO FEED RECYCLING: Do not write a story that looks like a repurposed feed post. Stories feel spontaneous, behind-the-scenes, or time-limited.
+• Vertical 9:16, full-screen. Never square or landscape.
+• Stories are consumed in 1–2 seconds — the image must land ONE clear idea.
+• Caption is secondary: 1–2 lines max, no opening pleasantries.
+• Hashtags 0–3, CTA single and frictionless.
+• Don't recycle a feed post — stories should feel spontaneous, in-the-moment, or time-limited.
 
-CRITICAL — HOW TO WRITE image_prompt FOR STORIES:
-The image_prompt is sent directly to an AI IMAGE GENERATOR, not to a graphic designer. It must describe a PHOTOGRAPH, not a layout. NEVER write zone-dividing language like "upper 30% reserved for text", "deliberate black band at top", "bottom zone for CTA", or any frame-partitioning instruction. The image generator will create literal black bars instead of a natural scene.
+The image_prompt is a full photographer's brief — describe whatever the campaign needs. If the idea works best as a pure photograph, write a photograph. If it calls for a bold text hook on the image, a logo placed somewhere specific, a typographic poster look, a collage of product shots, or any other treatment, describe that. Decide the composition that best serves THIS specific brief — there is no single correct layout for stories.
 
-Instead: describe a full, integrated photographic composition where the subject fills the 9:16 frame naturally. Environmental context (dark background, atmospheric depth, negative space from bokeh, sky, surface) provides natural breathing room at the top and bottom — this is compositional, not architectural. The result must look like a real photograph, not a divided template.
-
-WRONG image_prompt: "LAYOUT: upper 30% deep black negative space for text overlay. Hero subject fills central 55%. Bottom 15% dark zone for CTA."
-RIGHT image_prompt: "Extreme close-up of [subject] against a matte black background, subject centered vertically with dramatic side lighting, dark tones above and below receding naturally into shadow, vertical 9:16, cinematic food photography."` : ''}
+The only thing to avoid is unsolicited frame-partitioning language (e.g. "reserve top 30% for text" with no text content described). If you want text in the image, describe the text itself — what it says, the typographic style, where it sits, how it interacts with the scene — not just an empty zone for it.` : ''}
 
 ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 VISUAL BRAND IDENTITY (use this when writing image_prompt)
@@ -618,7 +611,7 @@ export function buildReelShotPrompt(
     lines.push(`BRAND SIGNATURE: ${brandParts.join('. ')}`)
   }
 
-  lines.push('no watermarks, no text overlays, no stock footage aesthetic')
+  lines.push('no watermarks, no stock footage aesthetic')
 
   return lines.join('\n\n')
 }
@@ -810,12 +803,10 @@ export function buildBrandedImagePrompt(
     }
   }
 
-  // For stories: the dark top band is intentional composition for post-production text overlay —
-  // blocking "text overlays" in the negative prompt would fight against the design.
-  const textNote = content_type === 'story'
-    ? 'authentic brand photography, not stock photo aesthetic, no watermarks, no burned-in text'
-    : 'authentic brand photography, not stock photo aesthetic, no text overlays, no watermarks'
-  parts.push(textNote)
+  // Quality floor only — never restrict what the prompt is allowed to contain.
+  // Whether the image holds text, logos, multiple props, or pure photography is a
+  // per-campaign decision made by Claude in the image_prompt above.
+  parts.push('authentic brand photography, not stock photo aesthetic, no watermarks')
   return parts.filter(Boolean).join('. ')
 }
 
@@ -850,7 +841,7 @@ export function buildBrandedVideoPrompt(
     parts.push(`Motion conventions: ${industryRef}`)
   }
 
-  parts.push('authentic brand aesthetic, smooth natural motion, professional cinematography, no text overlays')
+  parts.push('authentic brand aesthetic, smooth natural motion, professional cinematography')
   return parts.filter(Boolean).join('. ')
 }
 
@@ -874,7 +865,7 @@ export function buildVideoShotHint(brand: Record<string, any>): string {
     if (style) parts.push(style)
   }
 
-  parts.push('smooth natural motion, no text overlays, no watermarks')
+  parts.push('smooth natural motion, no watermarks')
 
   return parts.filter(Boolean).join('. ')
 }
@@ -1046,9 +1037,9 @@ function inferIndustryPhotographyConventions(
 function getPlatformFraming(platform: string, content_type: string): string {
   const key = `${platform}_${content_type}`
   const map: Record<string, string> = {
-    'instagram_post': 'square 1:1 composition, Instagram feed optimized, subject with breathing room',
-    'instagram_story': 'vertical 9:16 full-frame, hero subject centered in the middle of the frame, dark or atmospheric environment above and below the subject — natural photographic composition, not a layout with text zones',
-    'instagram_reel': 'vertical 9:16, dynamic energetic composition, implied motion',
+    'instagram_post': 'square 1:1 composition, Instagram feed optimized',
+    'instagram_story': 'vertical 9:16 full-frame, composed for a phone screen',
+    'instagram_reel': 'vertical 9:16, composed for short-form video',
     'instagram_carousel': 'square 1:1, cohesive visual series — consistent lighting and color grade across all slides',
     'linkedin_post': 'landscape 16:9 or 4:3, professional environment',
     'tiktok_video': 'vertical 9:16, high energy, engaging',
@@ -1137,8 +1128,8 @@ function getPlatformRules(platform: Platform): string {
 
 function getContentTypeGuidance(content_type: ContentType): string {
   const guidance: Record<string, string> = {
-    post: `Single image post. Hook → value/story → CTA. Write image_prompt as a complete photographer's brief — subject, setting, lighting, color, mood, technical style. Never generic.`,
-    story: `Full-screen vertical Story (9:16 format). The visual carries the entire message — caption is secondary. image_prompt: describe a complete photographic scene in 9:16 vertical orientation with the hero subject filling the central portion of the frame naturally. Write as a photographer's brief — subject, setting, lighting, color, mood. Do NOT partition the frame into zones or describe text-reserved areas; the image generator creates photographs, not layouts. The image must hit instantly — Stories are consumed in under 2 seconds. Write a short, punchy caption (1-2 lines max) and a single direct CTA. No hashtag walls.`,
+    post: `Single image post. Hook → value/story → CTA. Write image_prompt as a complete creative brief for the image generator — describe whatever the campaign calls for: photograph, typographic treatment, product composite, illustration, mixed elements. Always cover subject, setting, lighting, color, mood, technical style. Never generic.`,
+    story: `Full-screen vertical Story (9:16). The visual carries the message — caption is secondary. image_prompt is a free creative brief: describe whatever this specific campaign needs — a clean photograph, a text-led hook on the image, a logo placement, a layered composite of reference assets, or any combination. Cover subject, setting, lighting, color, mood, and technical style; if text or branded elements belong in the image, describe them concretely (what it says, how it looks, where it sits). The image must hit in under 2 seconds. Caption stays short (1–2 lines), one direct CTA, no hashtag walls.`,
     reel: `Short-form video, 15 seconds maximum. Hook in first 2-3 seconds — bold claim or outcome. Voiceover natural when spoken aloud. Every second is earned.`,
     carousel: `Multi-slide. Slide 1 = scroll-stopping promise. Slides 2-4 = progressive value. Final slide = CTA. Each image_prompt must feel like a cohesive visual series.`,
     article: `LinkedIn long-form. Most interesting insight first. Scannable short paragraphs.`,
