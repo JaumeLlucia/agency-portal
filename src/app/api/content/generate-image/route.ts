@@ -65,12 +65,13 @@ function buildFalInput(params: {
       output_format: 'jpeg',
     }
     if (mode !== 'text-to-image' && referenceImageUrls.length > 0) {
-      if (referenceImageUrls.length === 1) {
-        // Single reference: use the single-image parameter
+      // nano-banana-pro/edit requires image_urls (array) even for a single image —
+      // this forces multi-image compositing mode (fresh generation that blends brand
+      // elements in), NOT single-image-edit mode (which derives output from one ref).
+      // nano-banana-pro (base) accepts image_url (singular) for a single reference.
+      if (!model.endsWith('/edit') && referenceImageUrls.length === 1) {
         input.image_url = referenceImageUrls[0]
       } else {
-        // Multiple references: native multi-image mode (logo + product + etc.)
-        // The prompt references each image by position so the model understands roles.
         input.image_urls = referenceImageUrls
       }
     }
@@ -139,7 +140,11 @@ export async function POST(req: NextRequest) {
   const slide_number   = parseInt(body.slide_number) || 1
   const slide_index    = body.slide_index !== undefined ? parseInt(body.slide_index) : null
   // Optional routing hints from operator or n8n
-  const needs_text_overlay = Boolean(body.needs_text)
+  const needs_text_explicit = Boolean(body.needs_text)
+  // Auto-detect text-in-image intent from the prompt (e.g. from revision notes that say
+  // "add bold text" or "show the tagline as text") so Ideogram V3 is selected automatically.
+  const textKeywords = /\b(text overlay|typography|tagline as text|readable text|text on image|bold text|show text|add text|include text|overlay text|legible text|text in image)\b/i
+  const needs_text_overlay = needs_text_explicit || textKeywords.test(prompt)
   const is_photorealistic  = Boolean(body.is_photorealistic)
   // New: smart reference image injection
   // - If caller provides reference_image_ids → hydrate them

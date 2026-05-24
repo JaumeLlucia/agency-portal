@@ -537,7 +537,7 @@ export default function ContentDetailPage() {
               prompt: data.cover_image_prompt,
               platform: item.platform,
               content_type: item.content_type,
-              quality: 'schnell',
+              client_tier: client?.tier || 'growth',
             }),
           })
           const imgData = await imgRes.json()
@@ -602,7 +602,8 @@ export default function ContentDetailPage() {
             prompt: newImagePrompt,
             platform: item.platform,
             content_type: item.content_type,
-            quality: 'schnell',
+            client_tier: client?.tier || 'growth',
+            reference_image_ids: data.reference_image_ids || [],
           }),
         })
         const imgData = await imgRes.json()

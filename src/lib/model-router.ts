@@ -171,11 +171,14 @@ export function routeTextModel(ctx: RoutingContext, deepseekKeyAvailable: boolea
 // ─────────────────────────────────────────────────────────────────────────────
 // IMAGE MODEL ROUTING
 // Decision tree (in order of precedence):
-//   1. 2+ reference/brand images → Kontext (composite)
-//   2. 1 brand image + edit mode → Nano Banana Edit (logo/product placement)
-//   3. Text must be readable in image → Ideogram V3
-//   4. Ultra-photorealism required → FLUX.2 Pro
-//   5. Default → Nano Banana Pro (4K, fast, best overall)
+//   1. Any brand/reference images → Nano Banana Edit (multi-image compositing)
+//      image_urls[] array is always used so the model generates a FRESH scene
+//      that blends brand elements in — never single-image-edit mode.
+//   2. Text must be readable in image → Ideogram V3
+//   3. Ultra-photorealism required → FLUX.2 Pro
+//   4. Default → Nano Banana Pro (4K, fast, best overall)
+// NOTE: Kontext (single-reference-edit) is NOT used for brand compositing.
+//       It remains available via model_override only.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export function routeImageModel(ctx: RoutingContext): ImageRouteResult {
@@ -189,22 +192,15 @@ export function routeImageModel(ctx: RoutingContext): ImageRouteResult {
     is_photorealistic = false,
   } = ctx
 
-  // Multiple reference images → Kontext compositing (supports brand image as style anchor)
-  if (has_brand_images && brand_image_count >= 2 && (client_tier === 'growth' || client_tier === 'pro')) {
-    return {
-      model: FAL_IMAGE_MODELS.KONTEXT,
-      mode: 'reference-composite',
-      referenceStrength: 0.75,
-      accepts_image_url: true,
-    }
-  }
-
-  // Single brand image → Nano Banana Edit (seamless element placement)
-  if (has_brand_images && brand_image_count === 1 && (client_tier === 'growth' || client_tier === 'pro')) {
+  // Any brand images → Nano Banana Edit (multi-image compositing via image_urls array).
+  // The /edit model in multi-image mode generates a brand-new scene that blends
+  // reference elements (logo, product, interior) per the prompt's instructions.
+  // It never treats any single reference as the base image to edit.
+  if (has_brand_images) {
     return {
       model: FAL_IMAGE_MODELS.EDIT,
-      mode: 'reference-edit',
-      referenceStrength: 0.7,
+      mode: 'reference-composite',
+      referenceStrength: 0.75,
       accepts_image_url: true,
     }
   }

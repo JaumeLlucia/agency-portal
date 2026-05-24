@@ -252,26 +252,19 @@ export async function POST(req: NextRequest) {
 
           let slideInput: Record<string, any>
           if (isNanaBanana && brandImageUrls.length > 0) {
-            // Multi-image edit: pass all reference images (logo + product + etc.)
-            // The prompt references them by position for the model to use appropriately.
+            // Multi-image compositing: pass all reference images (logo + product + etc.).
+            // /edit model always receives image_urls (array) even for 1 image — this forces
+            // compositing mode (fresh scene with brand elements blended in) rather than
+            // single-image-edit mode (which derives the output from the reference image).
             slideInput = {
               prompt: imagePrompt,
               aspect_ratio: slideAspect,
               resolution: (client_tier === 'pro') ? '4K' : '2K',
               num_images: 1,
               output_format: 'jpeg',
-              ...(brandImageUrls.length === 1
+              ...((!imageModel.endsWith('/edit') && brandImageUrls.length === 1)
                 ? { image_url: brandImageUrls[0] }
                 : { image_urls: brandImageUrls }),
-            }
-          } else if (isKontext && brandImageUrls.length > 0) {
-            slideInput = {
-              prompt: imagePrompt,
-              image_url: brandImageUrls[0],
-              aspect_ratio: slideAspect,
-              guidance_scale: 3.5,
-              num_images: 1,
-              output_format: 'jpeg',
             }
           } else {
             slideInput = {

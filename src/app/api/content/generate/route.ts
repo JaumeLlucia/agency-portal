@@ -78,7 +78,7 @@ function buildUserPrompt(
       return `  Image ${i + 1}: [${tag}]${desc}`
     }).join('\n')
 
-    parts.push(`\nBRAND REFERENCE IMAGES — All of these are sent to the image generation model in this exact order:\n${numberedLines}\n\nFor image_prompt: reference each image by its number to specify its role. Examples:\n• Logo: "Place image 1 (the logo) at the bottom-right corner at 1/8 of the frame height"\n• Product: "Use image 2 (the product) as the main subject of the scene"\n• Background/scene: "Style the background to match the atmosphere of image 3"\nThe model will use your instructions to compose all images into one final result. Be specific about placement and role for each numbered image.`)
+    parts.push(`\nBRAND REFERENCE IMAGES — All of these are sent to the image generation model in this exact order:\n${numberedLines}\n\nCOMPOSITING MODE: The model generates a BRAND NEW scene by blending these references according to your image_prompt instructions. Do NOT describe editing or modifying any single image. For each reference, specify its ROLE in the fresh composition:\n• Logo: "Incorporate image 1 (the brand logo) at the bottom-left corner at approximately 10% of frame height"\n• Product/subject: "Use image 2 (the product) as the central visual element in a fresh, professionally styled scene"\n• Background/atmosphere: "Draw ambient atmosphere, color palette, and spatial character from image 3 for the setting"\nBe specific about placement, scale, and role for each numbered image. The final output must be an autonomous, professional image — not a modification of any reference.`)
   } else if (hasReferenceImages) {
     parts.push(`\nIMPORTANT: Reference images are attached above. These are the actual visual subject for this post. Analyze them carefully — describe what you see in them when writing the image_prompt, and base the caption on what is actually shown. The image_prompt should guide generating a similar image with the same mood, composition, and visual character.`)
   }
@@ -108,8 +108,8 @@ function buildUserPrompt(
 {
   "caption": "1-2 lines max — direct, conversational, no opening pleasantries",
   "hashtags": ["tag1"],
-  "image_prompt": "CRITICAL: vertical 9:16 full-screen composition. Subject centered in the middle 60% of the frame — keep top 20% and bottom 25% free of critical content (covered by UI). One clear visual message. Brand colors, lighting, mood. Complete 8-element photographer brief.",
-  "text_overlay": "Short on-screen text (≤6 words) that reinforces the image, or null",
+  "image_prompt": "Vertical 9:16 full-screen composition for Instagram Story. COMPOSITION: upper 30% of frame is deliberately dark/underexposed or blurred — this is where a bold text hook will be overlaid in post-production (do NOT attempt to render text in the image). Hero subject occupies the lower 60%, centered. Bottom 15% clean for CTA sticker. BRANDING: specify the brand's color story, lighting character, and visual mood. If brand reference images are provided, reference them by number to specify how they are used in the composition. Complete 8-element photographer brief: subject, setting, lighting, color story, composition, mood, style, technical reference.",
+  "text_overlay": "The hook text to be overlaid on the dark top band — ≤8 words, punchy, impossible to ignore. This is what gets placed on the image by the design team.",
   "cta": "Single direct action — e.g. 'Tap the link in bio' / 'Reply with a question' / 'Save this'. One CTA only.",
   "pillar": "content pillar name"
 }`)
