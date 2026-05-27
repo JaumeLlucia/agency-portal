@@ -68,6 +68,34 @@ async function getSupabase() {
 // buildVideoInput and helpers (toVeoDuration, sanitizeForVeo, truncateForModel)
 // live in @/lib/video-input — imported above.
 
+// ── Rate-limit-aware fal queue submit ────────────────────────────────────────
+// Retries up to 3 times with exponential backoff on 429 "Too many requests".
+// All other errors are rethrown immediately.
+async function submitWithRetry(
+  model: string,
+  input: Record<string, any>,
+): Promise<{ request_id: string }> {
+  const MAX = 3
+  for (let attempt = 0; attempt < MAX; attempt++) {
+    try {
+      const result = await fal.queue.submit(model as any, { input }) as { request_id: string }
+      return result
+    } catch (err: any) {
+      const msg   = String(err?.message || err).toLowerCase()
+      const status = err?.status ?? err?.statusCode ?? 0
+      const isRateLimit = status === 429 || msg.includes('too many requests') || msg.includes('rate limit')
+      if (isRateLimit && attempt < MAX - 1) {
+        const wait = 1500 * (attempt + 1)   // 1.5s, 3s
+        console.warn(`[generate-video] 429 on ${model} (attempt ${attempt + 1}), retrying in ${wait}ms`)
+        await new Promise(r => setTimeout(r, wait))
+        continue
+      }
+      throw err
+    }
+  }
+  throw new Error('submitWithRetry: exhausted (should not reach here)')
+}
+
 // ── Per-shot chain fallback ───────────────────────────────────────────────────
 // Tries each model in the chain until one succeeds. Falls through on 422
 // content-safety rejections (Veo's policy filter) so one bad prompt doesn't
@@ -84,7 +112,7 @@ async function submitShotWithChain(
     const m = chain[i]
     const input = buildVideoInput(m, shotPrompt, aspectRatio, durationSeconds)
     try {
-      const result = await fal.queue.submit(m as any, { input }) as { request_id: string }
+      const result = await submitWithRetry(m, input)
       if (result?.request_id) return { request_id: result.request_id, model_used: m }
     } catch (err: any) {
       lastErr = err
@@ -253,7 +281,7 @@ export async function POST(req: NextRequest) {
         const m = shotChain[i]
         const input = buildVideoInput(m, fullPrompt, aspectRatio, shot.duration_seconds || 5, extras)
         try {
-          const result = await fal.queue.submit(m as any, { input }) as { request_id: string }
+          const result = await submitWithRetry(m, input)
           if (result?.request_id) return { request_id: result.request_id, model_used: m }
         } catch (err: any) {
           lastErr = err
@@ -386,7 +414,7 @@ export async function POST(req: NextRequest) {
 
   let request_id: string
   try {
-    const result = await fal.queue.submit(model as any, { input }) as { request_id: string }
+    const result = await submitWithRetry(model, input)
     request_id = result.request_id
   } catch (err: any) {
     return NextResponse.json({ error: `Video queue failed: ${err.message}` }, { status: 500 })
