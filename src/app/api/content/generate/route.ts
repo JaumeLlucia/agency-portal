@@ -133,9 +133,11 @@ function buildUserPrompt(
   "caption": "full caption text",
   "hashtags": ["tag1", "tag2", "tag3"],
   "image_prompt": "detailed, brand-specific visual description for image generation — reference brand colors, style, aesthetic explicitly",
-  "text_overlay": "If a revision note or brief asks for a specific text hook, label, or phrase to appear ON TOP of the image as a design element (e.g. 'Desliza para añadir más', 'Swipe up', 'NEW', a tagline), include the exact text string here. Return null if no text overlay is requested.",
+  "text_overlay": null,
   "pillar": "content pillar name"
-}`)
+}
+
+text_overlay: Leave as null unless the brief or revision note explicitly asks for a specific phrase, label, or hook to appear ON the image as a graphic/typographic element (e.g. 'Desliza para añadir...', 'NEW', a tagline). If so, set it to that exact text string.`)
   }
 
   return parts.join(' ')
