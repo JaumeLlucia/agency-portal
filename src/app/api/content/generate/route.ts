@@ -133,6 +133,7 @@ function buildUserPrompt(
   "caption": "full caption text",
   "hashtags": ["tag1", "tag2", "tag3"],
   "image_prompt": "detailed, brand-specific visual description for image generation — reference brand colors, style, aesthetic explicitly",
+  "text_overlay": "If a revision note or brief asks for a specific text hook, label, or phrase to appear ON TOP of the image as a design element (e.g. 'Desliza para añadir más', 'Swipe up', 'NEW', a tagline), include the exact text string here. Return null if no text overlay is requested.",
   "pillar": "content pillar name"
 }`)
   }
@@ -471,6 +472,7 @@ export async function POST(req: NextRequest) {
   const modelName = useModel === 'deepseek' ? 'deepseek-chat' : claudeModel
 
   // Shared content fields
+  const textOverlay = parsed.text_overlay ? String(parsed.text_overlay).trim().slice(0, 500) : null
   const contentFields: Record<string, any> = {
     pillar: String(parsed.pillar || pillar || '').trim().slice(0, 100),
     caption: String(parsed.caption || '').trim().slice(0, 2200),
@@ -478,11 +480,12 @@ export async function POST(req: NextRequest) {
     image_prompt: String(parsed.image_prompt || parsed.slides?.[0]?.image_prompt || '').trim().slice(0, 4000),
     ai_model: modelName,
     updated_at: new Date().toISOString(),
-    ...(parsed.slides || parsed.script ? {
+    ...(parsed.slides || parsed.script || textOverlay ? {
       metadata: JSON.stringify({
         visual_series_anchor: parsed.visual_series_anchor || null,
         slides: parsed.slides || null,
         script: parsed.script || null,
+        text_overlay: textOverlay,
       })
     } : {}),
   }
@@ -578,6 +581,7 @@ export async function POST(req: NextRequest) {
     visual_series_anchor: parsed.visual_series_anchor || null,
     slides: parsed.slides || null,
     script: parsed.script || null,
+    text_overlay: textOverlay,
     // Brand reference image IDs to pass directly to generate-image.
     // Avoids running the picker a second time and keeps caption + image in sync.
     reference_image_ids: brandAssets.map((a) => a.id),

@@ -192,6 +192,15 @@ export function routeImageModel(ctx: RoutingContext): ImageRouteResult {
     is_photorealistic = false,
   } = ctx
 
+  // Text must be readable inside the image → Ideogram V3.
+  // This takes priority over brand image compositing because Ideogram renders
+  // specific text strings reliably and doesn't support image_url inputs anyway —
+  // brand references would be lost regardless. The prompt should describe brand
+  // elements textually when text rendering is required.
+  if (needs_text_overlay) {
+    return { model: FAL_IMAGE_MODELS.TEXT_IN_IMAGE, mode: 'text-to-image', accepts_image_url: false }
+  }
+
   // Any brand images → Nano Banana Edit (multi-image compositing via image_urls array).
   // The /edit model in multi-image mode generates a brand-new scene that blends
   // reference elements (logo, product, interior) per the prompt's instructions.
@@ -203,11 +212,6 @@ export function routeImageModel(ctx: RoutingContext): ImageRouteResult {
       referenceStrength: 0.75,
       accepts_image_url: true,
     }
-  }
-
-  // Text must be readable inside the image → Ideogram V3
-  if (needs_text_overlay) {
-    return { model: FAL_IMAGE_MODELS.TEXT_IN_IMAGE, mode: 'text-to-image', accepts_image_url: false }
   }
 
   // Ultra-photorealism (product, food, lifestyle photography)

@@ -141,10 +141,15 @@ export async function POST(req: NextRequest) {
   const slide_index    = body.slide_index !== undefined ? parseInt(body.slide_index) : null
   // Optional routing hints from operator or n8n
   const needs_text_explicit = Boolean(body.needs_text)
-  // Auto-detect text-in-image intent from the prompt (e.g. from revision notes that say
-  // "add bold text" or "show the tagline as text") so Ideogram V3 is selected automatically.
-  const textKeywords = /\b(text overlay|typography|tagline as text|readable text|text on image|bold text|show text|add text|include text|overlay text|legible text|text in image)\b/i
-  const needs_text_overlay = needs_text_explicit || textKeywords.test(prompt)
+  // Original revision notes — passed directly so we can detect text requests even
+  // when Claude rephrases them differently in the image_prompt.
+  const revision_notes_raw = String(body.revision_notes || '').trim()
+  // Auto-detect text-in-image intent from the prompt or revision notes.
+  // "text hook" is common in revision notes like "Add text hook to the image '...'"
+  const textKeywords = /\b(text overlay|text hook|hook text|typography|tagline as text|readable text|text on image|bold text|show text|add text|include text|overlay text|legible text|text in image|with text|hook on image)\b/i
+  const needs_text_overlay = needs_text_explicit
+    || textKeywords.test(prompt)
+    || textKeywords.test(revision_notes_raw)
   const is_photorealistic  = Boolean(body.is_photorealistic)
   // New: smart reference image injection
   // - If caller provides reference_image_ids → hydrate them
@@ -223,10 +228,17 @@ export async function POST(req: NextRequest) {
   }
   const routeResult = routeImageModel(routingCtx)
 
-  // model_override from n8n or UI takes precedence
-  // When reference images exist, prefer nano-banana-pro/edit for multi-image support
-  const selectedModel = model_override || (hasBrandImages ? FAL_IMAGE_MODELS.EDIT : routeResult.model)
-  const selectedMode  = hasBrandImages ? (brandImageCount >= 2 ? 'reference-composite' : 'reference-edit') : routeResult.mode
+  // model_override from n8n or UI takes precedence.
+  // needs_text_overlay also overrides brand image compositing — Ideogram V3 must be
+  // used for readable text and it doesn't support image_url inputs anyway, so brand
+  // references can't be composited at the same time. routeResult already reflects
+  // this (Ideogram is returned when needs_text_overlay=true), but we guard here too
+  // so any future change to routeImageModel doesn't silently break text routing.
+  const selectedModel = model_override
+    || (hasBrandImages && !needs_text_overlay ? FAL_IMAGE_MODELS.EDIT : routeResult.model)
+  const selectedMode = (hasBrandImages && !needs_text_overlay)
+    ? (brandImageCount >= 2 ? 'reference-composite' : 'reference-edit')
+    : routeResult.mode
 
   // Build fully brand-aware image prompt
   const enrichedPrompt = brand

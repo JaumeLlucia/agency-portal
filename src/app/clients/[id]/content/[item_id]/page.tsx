@@ -604,6 +604,9 @@ export default function ContentDetailPage() {
             content_type: item.content_type,
             client_tier: client?.tier || 'growth',
             reference_image_ids: data.reference_image_ids || [],
+            // Pass revision notes so generate-image can detect text overlay intent
+            // even when Claude rephrases it differently in the image_prompt
+            ...(withNotes && revisionNotes.trim() ? { revision_notes: revisionNotes.trim() } : {}),
           }),
         })
         const imgData = await imgRes.json()

@@ -1,5 +1,5 @@
 {
-  "_documentation": "WF-GEN v6 — Reel branch calls generate-script then immediately sets status=script_review. Voiceover (ElevenLabs) and clip generation (Kling) are both triggered manually from the review page after the operator reviews and edits scenes. Mark Failed is wired to error outputs ONLY (not main). Credentials (httpHeaderAuth) must be added manually in n8n after import.",
+  "_documentation": "WF-GEN v7 — revision_notes forwarded to all generation endpoints (generate, generate-image, generate-carousel, generate-script). Reel branch calls generate-script then immediately sets status=script_review. Voiceover (ElevenLabs) and clip generation (Kling) are both triggered manually from the review page after the operator reviews and edits scenes. Mark Failed is wired to error outputs ONLY (not main). Credentials (httpHeaderAuth) must be added manually in n8n after import.",
   "name": "WF-GEN — Brief Approval Generation Runner",
   "nodes": [
     {
@@ -73,7 +73,7 @@
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, platform: $('Webhook Trigger').item.json.body.platform, content_type: $('Webhook Trigger').item.json.body.content_type, pillar: $('Webhook Trigger').item.json.body.pillar || '', direction: $('Webhook Trigger').item.json.body.direction || '', triggered_by: 'webhook', auto_image: false }) }}",
+        "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, platform: $('Webhook Trigger').item.json.body.platform, content_type: $('Webhook Trigger').item.json.body.content_type, pillar: $('Webhook Trigger').item.json.body.pillar || '', direction: $('Webhook Trigger').item.json.body.direction || '', revision_notes: $('Webhook Trigger').item.json.body.revision_notes || '', triggered_by: 'webhook', auto_image: false }) }}",
         "options": { "timeout": 120000 }
       },
       "id": "wfgen-generate-caption",
@@ -92,7 +92,7 @@
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, prompt: $('Generate Caption').item.json.image_prompt, platform: $('Webhook Trigger').item.json.body.platform, content_type: $('Webhook Trigger').item.json.body.content_type, triggered_by: 'webhook', reference_image_ids: $('Generate Caption').item.json.reference_image_ids || [] }) }}",
+        "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, prompt: $('Generate Caption').item.json.image_prompt, platform: $('Webhook Trigger').item.json.body.platform, content_type: $('Webhook Trigger').item.json.body.content_type, triggered_by: 'webhook', reference_image_ids: $('Generate Caption').item.json.reference_image_ids || [], revision_notes: $('Webhook Trigger').item.json.body.revision_notes || '' }) }}",
         "options": { "timeout": 120000 }
       },
       "id": "wfgen-generate-image",
@@ -111,7 +111,7 @@
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, platform: $('Webhook Trigger').item.json.body.platform, pillar: $('Webhook Trigger').item.json.body.pillar || '', direction: $('Webhook Trigger').item.json.body.direction || '', triggered_by: 'webhook' }) }}",
+        "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, platform: $('Webhook Trigger').item.json.body.platform, pillar: $('Webhook Trigger').item.json.body.pillar || '', direction: $('Webhook Trigger').item.json.body.direction || '', revision_notes: $('Webhook Trigger').item.json.body.revision_notes || '', triggered_by: 'webhook' }) }}",
         "options": { "timeout": 250000 }
       },
       "id": "wfgen-generate-carousel",
@@ -133,7 +133,7 @@
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, platform: $('Webhook Trigger').item.json.body.platform, pillar: $('Webhook Trigger').item.json.body.pillar || '', direction: $('Webhook Trigger').item.json.body.direction || '', tier: $('Webhook Trigger').item.json.body.tier || 'production', triggered_by: 'webhook' }) }}",
+        "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, platform: $('Webhook Trigger').item.json.body.platform, pillar: $('Webhook Trigger').item.json.body.pillar || '', direction: $('Webhook Trigger').item.json.body.direction || '', revision_notes: $('Webhook Trigger').item.json.body.revision_notes || '', tier: $('Webhook Trigger').item.json.body.tier || 'production', triggered_by: 'webhook' }) }}",
         "options": { "timeout": 150000 }
       },
       "id": "wfgen-generate-reel-script",
@@ -234,6 +234,6 @@
   },
   "active": false,
   "settings": { "executionOrder": "v1" },
-  "versionId": "5",
+  "versionId": "7",
   "meta": { "templateCredsSetupCompleted": true }
 }
