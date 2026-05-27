@@ -426,7 +426,12 @@ export default function ContentDetailPage() {
           client_id: clientId,
           item_id: itemId,
           platform: item.platform,
-          direction: combinedDirection,
+          // Send the original brief separately from revision notes — the endpoint
+          // builds a dedicated REVISION INSTRUCTIONS block from revision_notes and
+          // injects it into the user prompt. Combining them here causes Claude to
+          // see the feedback twice (in the creative brief AND the revision block),
+          // which leads it to add preamble/comments that break JSON parsing.
+          direction: item.direction,
           pillar: item.pillar,
           ...(withNotes && revisionNotes.trim() ? { revision_notes: revisionNotes.trim() } : {}),
         }),

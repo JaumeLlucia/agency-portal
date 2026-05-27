@@ -156,7 +156,9 @@ export async function POST(req: NextRequest) {
   try {
     aiResponse = await anthropic.messages.create({
       model: 'claude-opus-4-7',
-      max_tokens: 3000,
+      // 5 slides × ~120-word image_prompt + visual_series_anchor + caption/hashtags + JSON overhead
+      // can reach ~2500 tokens. 5000 leaves comfortable headroom to prevent mid-JSON truncation.
+      max_tokens: 5000,
       system: systemPrompt,
       messages: [{ role: 'user', content: userContent }],
     })
@@ -172,6 +174,7 @@ export async function POST(req: NextRequest) {
   try {
     parsed = extractJSON(rawText)
   } catch {
+    console.error('[generate-carousel] JSON parse failed. stop_reason:', aiResponse.stop_reason, 'raw (first 500):', rawText.slice(0, 500))
     return NextResponse.json({ error: 'Failed to parse carousel structure from AI' }, { status: 500 })
   }
 
