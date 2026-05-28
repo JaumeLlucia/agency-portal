@@ -8,7 +8,7 @@
 // so the same unavailable provider doesn't waste budget on retries.
 //
 
-import { audioModelChain, videoModelChain, type Language, type RouteTier, type VideoPurpose } from '@/lib/model-router'
+import { audioModelChain, type Language, type RouteTier } from '@/lib/model-router'
 import type { IAsyncProvider, AudioInput, VideoInput, ProviderName } from './types'
 
 const CIRCUIT_TIMEOUT_MS = 60_000
@@ -57,22 +57,4 @@ export function getAudioProviderChain(
   return chain.filter(entry => !isCircuitOpen(`${entry.provider}:${entry.model}`))
 }
 
-// ─── VIDEO CHAIN ────────────────────────────────────────────────────────────
 
-export function getVideoProviderChain(opts: {
-  tier: RouteTier
-  video_purpose: VideoPurpose
-  has_brand_images?: boolean
-  has_image_source?: boolean
-}): Array<{ provider: ProviderName; model: string }> {
-  const chain = videoModelChain({
-    tier: opts.tier,
-    video_purpose: opts.video_purpose,
-    has_brand_images: opts.has_brand_images ?? false,
-    has_image_source: opts.has_image_source ?? false,
-  })
-  // All video models in this system live on fal.ai unless explicitly from another provider
-  return chain
-    .filter(model => !isCircuitOpen(`fal:${model}`))
-    .map(model => ({ provider: 'fal' as ProviderName, model }))
-}

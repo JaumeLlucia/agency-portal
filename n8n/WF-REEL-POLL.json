@@ -1,0 +1,49 @@
+{
+  "_documentation": "WF-REEL-POLL v1 — Single HTTP call to /api/content/generate-reel/check-queue every 60s. That endpoint finds all generating reels, polls fal.ai for each, and triggers reel-complete inline for any completed jobs. Credentials (httpHeaderAuth with x-webhook-secret) must be added manually in n8n after import.",
+  "name": "WF-REEL-POLL — Reel Generation Poller",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [{ "field": "seconds", "secondsInterval": 60 }]
+        }
+      },
+      "id": "poll-schedule",
+      "name": "Every 60 Seconds",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.1,
+      "position": [400, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://agency-portal-chi.vercel.app/api/content/generate-reel/check-queue",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "USE_HEADER_AUTH_CREDENTIAL" },
+            { "name": "content-type", "value": "application/json" }
+          ]
+        },
+        "sendBody": true,
+        "contentType": "raw",
+        "body": "{}",
+        "options": { "timeout": 55000 }
+      },
+      "id": "poll-check-queue",
+      "name": "Check Reel Queue",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [620, 300]
+    }
+  ],
+  "connections": {
+    "Every 60 Seconds": {
+      "main": [[{ "node": "Check Reel Queue", "type": "main", "index": 0 }]]
+    }
+  },
+  "active": false,
+  "settings": { "executionOrder": "v1" },
+  "versionId": "1",
+  "meta": { "templateCredsSetupCompleted": false }
+}

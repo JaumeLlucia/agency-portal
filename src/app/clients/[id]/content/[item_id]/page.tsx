@@ -6,16 +6,13 @@ import { useParams } from 'next/navigation'
 const STATUS_LABELS: Record<string, string> = {
   draft: 'Draft',
   scheduled: 'Scheduled',
-  pending_generation: 'Generating…',
-  script_review: 'Script ready',
-  pending_clips: 'Clips queued',
-  clips_ready: 'Clips ready — assembling…',
+  pending_generation: 'Pending…',
+  generating: 'Generating…',
   in_review: 'Needs review',
   client_review: 'Sent to client',
   approved: 'Approved',
   published: 'Published',
   revision_requested: 'Revision requested',
-  assembling: 'Assembling video…',
   failed: 'Failed',
 }
 
@@ -23,15 +20,12 @@ const STATUS_COLORS: Record<string, string> = {
   draft: '#555',
   scheduled: '#8AA8D4',
   pending_generation: '#6B8A7A',
-  script_review: '#C4956A',
-  pending_clips: '#8AA8D4',
-  clips_ready: '#8AA8D4',
+  generating: '#6B8A7A',
   in_review: '#C4956A',
   client_review: '#8AA8D4',
   approved: '#8DB4A0',
   published: '#8DB4A0',
   revision_requested: '#e87461',
-  assembling: '#8AA8D4',
   failed: '#e87461',
 }
 
@@ -88,63 +82,42 @@ export default function ContentDetailPage() {
   const [selectedVoice, setSelectedVoice] = useState('JBFqnCBsd6RMkjVDRZzb')
   const [selectedTone, setSelectedTone] = useState<ToneId>('energetic')
   const [generatingVoiceover, setGeneratingVoiceover] = useState(false)
-  const [generatingScript, setGeneratingScript] = useState(false)
   const [voiceoverUrl, setVoiceoverUrl] = useState<string | null>(null)
   const [uploadingAudio, setUploadingAudio] = useState(false)
   const audioInputRef = useRef<HTMLInputElement>(null)
 
-  // Editable shot list — operator can edit spoken_line/visual_prompt/text_overlay before voiceover
-  const [editableShots, setEditableShots] = useState<any[]>([])
-  const [savingShots,   setSavingShots]   = useState(false)
-
-  // Generation tier — controls model quality vs cost
-  // 'production' = professional models (€6–10/reel), 'test' = cheap models (€0.50/reel)
-  type GenerationTier = 'production' | 'test'
-  const [generationTier, setGenerationTier] = useState<GenerationTier>('test')
-
-  // Music + SFX state
-  const [musicUrl,          setMusicUrl]          = useState<string | null>(null)
-  const [generatingMusic,   setGeneratingMusic]   = useState(false)
-  const [sfxUrls,           setSfxUrls]           = useState<string[]>([])
-  const [generatingSfx,     setGeneratingSfx]     = useState(false)
-  const [sfxDescription,    setSfxDescription]    = useState('')
-
-  // Video clip pipeline state — for reels/videos that already have a script
-  const [clipQueue,       setClipQueue]       = useState<any[]>([])
-  const [clips,           setClips]           = useState<any[]>([])
-  const [generatingClips, setGeneratingClips] = useState(false)
-  const [pollingClips,    setPollingClips]    = useState(false)
-  const [clipProgress,    setClipProgress]    = useState(0)
-  const [assemblingVideo, setAssemblingVideo] = useState(false)
-  const [regenShotOrder,  setRegenShotOrder]  = useState<number | null>(null)
-  const [clipQuality,     setClipQuality]     = useState<'fast' | 'pro'>('fast')
-  const [videoPurpose,    setVideoPurpose]    = useState<'broll' | 'spokesperson' | 'product_motion' | 'artistic'>('broll')
+  // Reel-specific state (Seedance 2.0 pipeline)
+  const [regeneratingReel, setRegeneratingReel] = useState(false)
+  const [showMasterPrompt, setShowMasterPrompt] = useState(false)
+  const [showVoiceoverPanel, setShowVoiceoverPanel] = useState(false)
+  const [addingVoiceover, setAddingVoiceover] = useState(false)
 
 
-  // Poll the DB while video assembly is running (status = assembling or clips_ready).
-  // When video-assembly-complete flips status to in_review and sets video_url,
-  // this effect picks it up so the operator sees the finished video without reloading.
+  // Poll the DB while a reel is generating (status = generating).
+  // reel-complete webhook flips status to in_review and sets video_url — this
+  // effect picks it up so the operator sees the finished reel without reloading.
   useEffect(() => {
     if (!item) return
-    const assemblyInProgress = item.status === 'assembling' || item.status === 'clips_ready'
-    if (!assemblyInProgress) return
+    const isGenerating = item.status === 'generating' && (item.content_type === 'reel' || item.content_type === 'video')
+    if (!isGenerating) return
 
     let attempts = 0
     const interval = setInterval(async () => {
       attempts++
-      if (attempts > 60) { clearInterval(interval); return } // 5-minute cap (60 × 5s)
+      if (attempts > 60) { clearInterval(interval); return } // 5-minute cap
       try {
         const res  = await fetch(`/api/content/items/${itemId}`)
         const data = await res.json()
         if (!data.item) return
-        if (data.item.status === 'in_review' || data.item.status === 'approved' || data.item.video_url) {
+        if (data.item.status !== 'generating') {
           setItem(data.item)
-          if (data.item.video_url) clearInterval(interval)
+          if (data.item.video_url) setVoiceoverUrl(data.item.voiceover_url || null)
+          clearInterval(interval)
         }
       } catch { /* non-critical */ }
     }, 5000)
     return () => clearInterval(interval)
-  }, [item?.status, itemId])
+  }, [item?.status, item?.content_type, itemId])
 
   // Poll the DB for carousel slide images after background generation starts.
   // The after() task in generate-carousel writes image_url values asynchronously —
@@ -221,51 +194,15 @@ export default function ContentDetailPage() {
           ? JSON.parse(loadedItem.metadata || '{}')
           : (loadedItem.metadata || {})
 
-        // Derive voiceover from spoken_line fields — the only clean source for TTS.
-        // meta.script.body is a production script (camera directions + timestamps),
-        // not spoken lines, so we never use it here. meta.voiceover is set by
-        // generate-script for old-format items that were re-scripted.
-        //
-        // Join with \n\n so eleven_v3 renders a real pause between shots — and
-        // so trailing punctuation / inline [audio tags] / **emphasis** survive
-        // the join intact. Single-space join used to flatten everything.
-        const derivedFromShots = Array.isArray(meta.shots)
+        // Seed voiceover text — reel_director output takes priority, fall back to legacy shots
+        const reelDirectorVoiceover = meta.reel_director?.voiceover_script || ''
+        const legacyShotsVoiceover = Array.isArray(meta.shots)
           ? meta.shots
               .filter((s: any) => s.spoken_line && String(s.spoken_line).trim())
               .map((s: any) => String(s.spoken_line).trim())
               .join('\n\n')
           : ''
-        setVoiceoverText(derivedFromShots || meta.voiceover || '')
-
-        // Seed selectedTone from voice_performance Claude picked during script
-        // generation — falls back to 'energetic' if missing or invalid.
-        const perf = meta.voice_performance
-        if (perf && TONES.some(t => t.id === perf)) {
-          setSelectedTone(perf as ToneId)
-        }
-
-        // Seed generation tier from DB (defaults to 'test' for safety)
-        if (loadedItem.generation_tier === 'production') setGenerationTier('production')
-        else setGenerationTier('test')
-
-        // Seed editable shots from DB
-        if (Array.isArray(meta.shots)) setEditableShots(meta.shots)
-
-        // Hydrate clip pipeline state from assembly_manifest if this item
-        // has already had clips submitted or completed.
-        const manifest = typeof loadedItem.assembly_manifest === 'string'
-          ? JSON.parse(loadedItem.assembly_manifest || '{}')
-          : (loadedItem.assembly_manifest || {})
-        if (Array.isArray(manifest.clips))      setClips(manifest.clips)
-        // Only restore clip_queue if clips haven't completed yet — if clips are
-        // already stored in the manifest, clip_queue should be empty so the
-        // Assemble button is visible without re-polling.
-        if (Array.isArray(manifest.clip_queue) && !Array.isArray(manifest.clips)) {
-          setClipQueue(manifest.clip_queue)
-        }
-        if (manifest.quality === 'pro')         setClipQuality('pro')
-        if (manifest.music_url)                 setMusicUrl(manifest.music_url)
-        if (Array.isArray(manifest.sfx_urls))   setSfxUrls(manifest.sfx_urls)
+        setVoiceoverText(reelDirectorVoiceover || legacyShotsVoiceover || meta.voiceover || '')
       } catch (e: any) {
         setLoadError(e.message || 'Failed to load')
       } finally {
@@ -475,89 +412,38 @@ export default function ContentDetailPage() {
       return
     }
 
-    // ── Reel / Video: use generate-script which returns shots + spoken_lines ─
-    // The generic /generate endpoint returns an old script.body format that
-    // Claude inevitably pollutes with stage directions when sent to TTS.
-    // generate-script enforces the spoken_line-per-shot schema and derives
-    // a clean voiceover from those fields.
+    // ── Reel / Video: Reel Director (Opus 4.7) + Seedance 2.0 ─────────────────
     const isReel = item.content_type === 'reel' || item.content_type === 'video'
     if (isReel) {
-      const res = await fetch('/api/content/generate-script', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          client_id: clientId,
-          item_id: itemId,
-          platform: item.platform,
-          direction: combinedDirection,
-          pillar: item.pillar,
-          ...(withNotes && revisionNotes.trim() ? { revision_notes: revisionNotes.trim() } : {}),
-        }),
-      })
-      const data = await res.json()
-      if (!res.ok) {
-        setError(data.error || 'Script regeneration failed')
-        setSaving(false)
-        return
-      }
-
-      setCaption(data.caption || '')
-      setHashtagList(Array.isArray(data.hashtags) ? data.hashtags : [])
-      // Derive voiceover directly from the fresh spoken_lines, joined with \n\n
-      // so eleven_v3 renders real pauses between shots and audio-tag markup is
-      // preserved.
-      const freshVoiceover = (data.shots || [])
-        .filter((s: any) => s.spoken_line?.trim())
-        .map((s: any) => String(s.spoken_line).trim())
-        .join('\n\n')
-      setVoiceoverText(freshVoiceover || data.voiceover || '')
-      setVoiceoverUrl(null) // old audio is stale
-      if (Array.isArray(data.shots)) setEditableShots(data.shots)
-      // Sync tone selector to whatever performance Claude picked for this reel
-      if (data.voice_performance && TONES.some(t => t.id === data.voice_performance)) {
-        setSelectedTone(data.voice_performance as ToneId)
-      }
-      setItem((prev: any) => ({
-        ...prev,
-        status: 'script_review',
-        direction: combinedDirection,
-        metadata: {
-          voiceover:         freshVoiceover || data.voiceover,
-          shots:             data.shots || [],
-          voice_performance: data.voice_performance,
-          voiceover_notes:   data.voiceover_notes,
-        },
-      }))
-
-      // Generate cover thumbnail from cover_image_prompt
-      if (data.cover_image_prompt) {
-        setGeneratingImage(true)
-        try {
-          const imgRes = await fetch('/api/content/generate-image', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              client_id: clientId,
-              item_id: itemId,
-              prompt: data.cover_image_prompt,
-              platform: item.platform,
-              content_type: item.content_type,
-              client_tier: client?.tier || 'growth',
-            }),
-          })
-          const imgData = await imgRes.json()
-          if (imgRes.ok && imgData.image_url) {
-            setItem((prev: any) => ({ ...prev, image_url: imgData.image_url }))
-          }
-        } catch { /* non-critical */ }
-        setGeneratingImage(false)
-      }
-
-      if (withNotes) {
-        setRevisionNotes('')
-        setSuccess('Script regenerated — review voiceover text and generate audio ✓')
+      setRegeneratingReel(true)
+      try {
+        const res = await fetch('/api/content/generate-reel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            client_id: clientId,
+            item_id: itemId,
+            ...(withNotes && revisionNotes.trim() ? { revision_notes: revisionNotes.trim() } : {}),
+          }),
+        })
+        const data = await res.json()
+        if (!res.ok) {
+          setError(data.error || 'Reel regeneration failed')
+          setRegeneratingReel(false)
+          setSaving(false)
+          return
+        }
+        setCaption(data.caption || '')
+        setHashtagList(Array.isArray(data.hashtags) ? data.hashtags : [])
+        setVoiceoverUrl(null) // old audio is stale — new reel has baked audio
+        setItem((prev: any) => ({ ...prev, status: 'generating' }))
+        if (withNotes) { setRevisionNotes(''); setSuccess('Reel queued — Seedance generating (2–5 min) ✓') }
+        else setSuccess('Reel re-queued with Seedance ✓')
         setTimeout(() => setSuccess(''), 5000)
+      } catch (err: any) {
+        setError(err.message || 'Reel regeneration failed')
       }
+      setRegeneratingReel(false)
       setSaving(false)
       return
     }
@@ -647,7 +533,6 @@ export default function ContentDetailPage() {
           voiceover: voiceoverText,
           voice_id: selectedVoice,
           tone: selectedTone,
-          tier: generationTier,
         }),
       })
       const data = await res.json()
@@ -668,38 +553,6 @@ export default function ContentDetailPage() {
     } finally {
       setGeneratingVoiceover(false)
     }
-  }
-
-  async function saveShots() {
-    setSavingShots(true)
-    setError('')
-    // Re-derive voiceover text from the (now-edited) spoken lines.
-    // Join with \n\n so ElevenLabs v3 renders a real pause between shots.
-    const freshVoiceover = editableShots
-      .filter((s: any) => s.spoken_line && String(s.spoken_line).trim())
-      .map((s: any) => String(s.spoken_line).trim())
-      .join('\n\n')
-    const newMeta = {
-      ...(typeof item.metadata === 'string'
-        ? (() => { try { return JSON.parse(item.metadata) } catch { return {} } })()
-        : (item.metadata || {})),
-      shots: editableShots,
-      voiceover: freshVoiceover,
-    }
-    const res = await fetch(`/api/content/items/${itemId}`, {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ metadata: newMeta }),
-    })
-    if (res.ok) {
-      setVoiceoverText(freshVoiceover)
-      setItem((prev: any) => ({ ...prev, metadata: newMeta }))
-      setSuccess('Scenes saved ✓')
-      setTimeout(() => setSuccess(''), 2500)
-    } else {
-      setError('Save failed')
-    }
-    setSavingShots(false)
   }
 
   async function handleAudioUpload(file: File) {
@@ -729,268 +582,38 @@ export default function ContentDetailPage() {
     }
   }
 
-  // ── Video clip generation — triggers Kling and polls for completion ───────
-  async function generateClipsForItem() {
-    if (!item) return
-    const meta = typeof item.metadata === 'string' ? JSON.parse(item.metadata || '{}') : (item.metadata || {})
-    const shots = Array.isArray(meta.shots) ? meta.shots : []
-    if (shots.length === 0) {
-      setError('No shot list found. Generate a video script first using the video wizard.')
+  async function addReelVoiceover() {
+    if (!voiceoverText.trim()) {
+      setError('Enter voiceover script first')
       return
     }
-
+    setAddingVoiceover(true)
     setError('')
-    setGeneratingClips(true)
-    setClipProgress(0)
-
-    // Persist the selected tier to DB before generation so n8n + status route can read it
-    await patch({ generation_tier: generationTier })
-
-    const res = await fetch('/api/content/generate-video', {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({
-        client_id:     clientId,
-        item_id:       itemId,
-        shots,
-        quality:       clipQuality,
-        tier:          generationTier,
-        video_purpose: videoPurpose,
-      }),
-    })
-    const data = await res.json()
-    setGeneratingClips(false)
-
-    if (!res.ok || !data.clip_queue) {
-      setError(data.error || 'Failed to queue clips')
-      return
-    }
-
-    setClipQueue(data.clip_queue)
-    setPollingClips(true)
-
-    // Poll status route until every clip is done or we hit the attempt cap.
-    // 72 × 5s = 6 minutes — enough headroom for parallel Kling renders.
-    let remaining = [...data.clip_queue]
-    let allClips: any[] = []
-    let attempts = 0
-
-    while (remaining.length > 0 && attempts < 72) {
-      await new Promise(r => setTimeout(r, 5000))
-
-      const statusRes = await fetch('/api/content/generate-video/status', {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ client_id: clientId, item_id: itemId, clip_queue: remaining }),
-      })
-      const statusData = await statusRes.json()
-
-      if (!statusRes.ok) {
-        setError(statusData.error || 'Clip status check failed')
-        setPollingClips(false)
-        return
-      }
-
-      allClips = [...allClips, ...(statusData.clips || [])]
-        .filter((c, i, arr) => arr.findIndex(x => x.order === c.order) === i)
-        .sort((a, b) => a.order - b.order)
-      setClips(allClips)
-      setClipProgress(statusData.progress_pct || 0)
-      remaining = statusData.pending_queue || []
-
-      if (statusData.status === 'complete' || statusData.status === 'complete_with_errors') {
-        setPollingClips(false)
-        if (allClips.length === 0) {
-          // Surface fal.ai failure reasons so we can diagnose model access issues
-          const reasons = (statusData.failed_clips || [])
-            .map((f: any) => f.reason)
-            .filter(Boolean)
-            .slice(0, 3)
-            .join(' | ')
-          setError(reasons
-            ? `Clips failed — ${reasons}`
-            : 'All clips failed. Check fal.ai account access for the selected model.')
-        } else {
-          setClipQueue([]) // clear so allReady becomes true and Assemble button appears
-          setSuccess(`${allClips.length} clips ready ✓`)
-          // Persist completed clip URLs to assembly_manifest so they survive page reload
-          try {
-            await fetch(`/api/content/items/${itemId}`, {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                assembly_manifest: {
-                  clips: allClips,
-                  clip_queue: [],
-                  clips_completed_at: new Date().toISOString(),
-                },
-              }),
-            })
-          } catch { /* non-critical — clips are in state */ }
-        }
-        return
-      }
-      attempts++
-    }
-
-    setPollingClips(false)
-    if (allClips.length === 0) setError('Clip generation timed out. Try again.')
-  }
-
-  // ── Video assembly — fires the n8n Remotion render on Railway ─────────────
-  async function assembleFinalVideo() {
-    if (!item || clips.length === 0) return
-    const meta = typeof item.metadata === 'string' ? JSON.parse(item.metadata || '{}') : (item.metadata || {})
-    const shots = Array.isArray(meta.shots) ? meta.shots : []
-
-    setError('')
-    setAssemblingVideo(true)
-
-    const res = await fetch('/api/content/assemble-video', {
-      method:  'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body:    JSON.stringify({
-        client_id:     clientId,
-        item_id:       itemId,
-        clips,
-        voiceover_url: voiceoverUrl,
-        shots,
-        caption:       caption.trim(),
-        hashtags:      hashtagList,
-        platform:      item.platform,
-      }),
-    })
-    const data = await res.json()
-    setAssemblingVideo(false)
-
-    if (!res.ok) {
-      setError(data.error || 'Assembly failed to queue')
-      return
-    }
-
-    setSuccess('Assembly job queued. Final MP4 will be ready in a few minutes.')
-    setItem((prev: any) => ({ ...prev, status: 'assembling' }))
-  }
-
-  // ── Per-clip single-shot regeneration ─────────────────────────────────────
-  async function regenerateSingleShot(shotOrder: number) {
-    if (!item) return
-    setRegenShotOrder(shotOrder)
-    setError('')
-
-    const meta = typeof item.metadata === 'string' ? JSON.parse(item.metadata || '{}') : (item.metadata || {})
-    const shots: any[] = Array.isArray(meta.shots) ? meta.shots : []
-    const shot = shots.find((s: any) => s.order === shotOrder)
-
-    const res = await fetch('/api/content/generate-video/regenerate-shot', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        item_id:      itemId,
-        client_id:    clientId,
-        shot_order:   shotOrder,
-        tier:         generationTier,
-        video_purpose: videoPurpose,
-        // Pass existing visual_prompt so operator can override it from shot editor
-        updated_visual_prompt: shot?.visual_prompt,
-        reference_image_urls:  shot?.reference_image_urls ?? [],
-      }),
-    })
-    const data = await res.json()
-    setRegenShotOrder(null)
-
-    if (!res.ok) {
-      setError(data.error || `Failed to regenerate shot ${shotOrder}`)
-      return
-    }
-
-    setSuccess(`Shot ${shotOrder} requeued with ${data.model_used}. Polling for result…`)
-
-    // Poll this one shot until it's done, then replace it in the clips state
-    let attempts = 0
-    const manifest = typeof item.assembly_manifest === 'string'
-      ? JSON.parse(item.assembly_manifest || '{}') : (item.assembly_manifest || {})
-    const clipQueue = Array.isArray(manifest.clip_queue) ? manifest.clip_queue : []
-    const resubmitted = [{ ...clipQueue.find((c: any) => c.order === shotOrder), request_id: data.request_id, model: data.model_used }]
-
-    while (attempts < 72) {
-      await new Promise(r => setTimeout(r, 5000))
-      attempts++
-      const statusRes = await fetch('/api/content/generate-video/status', {
+    try {
+      const res = await fetch('/api/content/generate-reel/add-voiceover', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ client_id: clientId, item_id: itemId, clip_queue: resubmitted }),
+        headers: { 'Content-Type': 'application/json', 'x-webhook-secret': '' },
+        body: JSON.stringify({
+          item_id: itemId,
+          voiceover_script: voiceoverText.trim(),
+          tone: selectedTone,
+          voice_id: selectedVoice,
+        }),
       })
-      if (!statusRes.ok) continue
-      const statusData = await statusRes.json()
-      if (statusData.status === 'complete' || statusData.status === 'complete_with_errors') {
-        const newClip = (statusData.clips || []).find((c: any) => c.order === shotOrder)
-        if (newClip) {
-          setClips(prev => prev.map(c => c.order === shotOrder ? newClip : c))
-          setSuccess(`Shot ${shotOrder} replaced ✓`)
-        }
-        break
+      const data = await res.json()
+      if (res.ok && data.video_url) {
+        setItem((prev: any) => ({ ...prev, video_url: data.video_url }))
+        setVoiceoverUrl(data.voiceover_url || null)
+        setShowVoiceoverPanel(false)
+        setSuccess('Voiceover mixed into reel ✓')
+        setTimeout(() => setSuccess(''), 4000)
+      } else {
+        setError(data.error || 'Voiceover mix failed')
       }
+    } catch (err: any) {
+      setError(err.message || 'Voiceover mix failed')
     }
-  }
-
-  async function generateMusic() {
-    if (!item) return
-    setGeneratingMusic(true)
-    setError('')
-    const res = await fetch('/api/content/generate-music', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        client_id: clientId,
-        item_id: itemId,
-        mood: item.direction?.slice(0, 120) || 'warm upbeat marketing background music',
-        duration_seconds: (() => {
-          const meta = typeof item.metadata === 'string' ? JSON.parse(item.metadata || '{}') : (item.metadata || {})
-          const shots: any[] = Array.isArray(meta.shots) ? meta.shots : []
-          return shots.reduce((sum: number, s: any) => sum + (s.duration_seconds || 5), 0) || 25
-        })(),
-        tier: generationTier,
-      }),
-    })
-    const data = await res.json()
-    setGeneratingMusic(false)
-    if (res.ok && data.music_url) {
-      setMusicUrl(data.music_url)
-      setSuccess(`Music generated with ${data.provider_used} ✓`)
-      setTimeout(() => setSuccess(''), 3000)
-    } else {
-      setError(data.error || 'Music generation failed')
-    }
-  }
-
-  async function generateSfx() {
-    if (!sfxDescription.trim()) {
-      setError('Describe the sound effect first')
-      return
-    }
-    setGeneratingSfx(true)
-    setError('')
-    const res = await fetch('/api/content/generate-sfx', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        client_id: clientId,
-        item_id: itemId,
-        description: sfxDescription.trim(),
-        duration_seconds: 3,
-      }),
-    })
-    const data = await res.json()
-    setGeneratingSfx(false)
-    if (res.ok && data.sfx_url) {
-      setSfxUrls(data.sfx_urls || [data.sfx_url])
-      setSfxDescription('')
-      setSuccess('SFX generated ✓')
-      setTimeout(() => setSuccess(''), 3000)
-    } else {
-      setError(data.error || 'SFX generation failed')
-    }
+    setAddingVoiceover(false)
   }
 
   function addHashtag(raw: string) {
@@ -1120,14 +743,14 @@ export default function ContentDetailPage() {
         </div>
       )}
 
-      {(item.status === 'assembling' || item.status === 'clips_ready') && (
+      {item.status === 'generating' && isReel && (
         <div style={{ maxWidth: '1100px', margin: '20px auto 0', padding: '0 24px' }}>
-          <div style={{ background: '#0a0a1a', border: '1px solid #8AA8D444', borderRadius: '8px', padding: '16px', fontSize: '14px', color: '#8AA8D4', display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div style={{ background: '#0a0a1a', border: '1px solid #6B8A7A44', borderRadius: '8px', padding: '16px', fontSize: '14px', color: '#6B8A7A', display: 'flex', alignItems: 'center', gap: '12px' }}>
             <span style={{ fontSize: '18px' }}>⚙</span>
             <div>
-              <div style={{ fontWeight: '500', marginBottom: '4px' }}>Assembling final video…</div>
-              <p style={{ margin: 0, fontSize: '12px', color: '#666', lineHeight: '1.5' }}>
-                FFmpeg is downloading clips, mixing audio, and uploading the MP4. This takes 2–5 minutes.
+              <div style={{ fontWeight: '500', marginBottom: '4px' }}>Seedance generating your reel…</div>
+              <p style={{ margin: 0, fontSize: '12px', color: '#555', lineHeight: '1.5' }}>
+                Seedance 2.0 is rendering a 15-second reel with music baked in. Usually takes 2–5 minutes.
                 This page refreshes automatically when the video is ready.
               </p>
             </div>
@@ -1154,14 +777,35 @@ export default function ContentDetailPage() {
         {/* Left — Preview */}
         <div>
           <div style={{ position: 'relative' as const }}>
-            {item.image_url ? (
+            {/* Reel: video player (with cover thumbnail fallback) */}
+            {isReel && item.video_url ? (
+              <video
+                src={item.video_url}
+                controls
+                poster={item.image_url || undefined}
+                style={{ width: '100%', borderRadius: '12px', border: '1px solid #1e1e1e', display: 'block', background: '#141414' }}
+              />
+            ) : isReel && item.status === 'generating' ? (
+              <div style={{ width: '100%', aspectRatio: '9/16', background: '#141414', border: '1px dashed #2a2a2a', borderRadius: '12px', display: 'flex', flexDirection: 'column' as const, alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '20px', color: '#333' }}>⚙</span>
+                <span style={{ fontSize: '12px', color: '#333' }}>Seedance rendering…</span>
+              </div>
+            ) : isReel ? (
+              <div style={{ width: '100%', aspectRatio: '9/16', background: '#141414', border: '1px dashed #2a2a2a', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                {item.image_url ? (
+                  <img src={item.image_url} alt="cover" style={{ width: '100%', height: '100%', objectFit: 'cover' as const, borderRadius: '12px' }} />
+                ) : (
+                  <span style={{ fontSize: '13px', color: '#333' }}>No reel generated yet</span>
+                )}
+              </div>
+            ) : item.image_url ? (
               <img src={item.image_url} alt="" style={{ width: '100%', borderRadius: '12px', border: '1px solid #1e1e1e', display: 'block', opacity: generatingImage ? 0.4 : 1, transition: 'opacity 0.3s' }} />
             ) : (
               <div style={{ width: '100%', aspectRatio: '1', background: '#141414', border: '1px dashed #2a2a2a', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 <span style={{ fontSize: '13px', color: '#333' }}>No image generated</span>
               </div>
             )}
-            {generatingImage && (
+            {generatingImage && !isReel && (
               <div style={{
                 position: 'absolute' as const, inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
                 borderRadius: '12px', background: '#0f0f0f88',
@@ -1171,7 +815,7 @@ export default function ContentDetailPage() {
             )}
           </div>
 
-          {item.image_prompt && (
+          {!isReel && item.image_prompt && (
             <div style={{ marginTop: '12px', padding: '12px', background: '#0a0a0a', borderRadius: '8px', border: '1px solid #1a1a1a' }}>
               <div style={{ fontSize: '10px', letterSpacing: '2px', color: '#333', marginBottom: '6px' }}>IMAGE PROMPT</div>
               <p style={{ fontSize: '12px', color: '#444', margin: 0, lineHeight: 1.5 }}>{item.image_prompt}</p>
@@ -1309,535 +953,94 @@ export default function ContentDetailPage() {
             </div>
           )}
 
-          {/* Reel script */}
-          {isReel && script && (
-            <div style={{ marginBottom: '24px' }}>
-              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>Script</div>
-
-              {script.hook && (
-                <div style={{ background: '#1a1a2a', border: '1px solid #2a2a4a', borderRadius: '8px', padding: '12px', marginBottom: '8px' }}>
-                  <div style={{ fontSize: '10px', letterSpacing: '1px', color: '#8AA8D4', textTransform: 'uppercase' as const, marginBottom: '6px' }}>Hook</div>
-                  <p style={{ fontSize: '13px', color: '#8AA8D4', margin: 0, lineHeight: 1.6 }}>{script.hook}</p>
-                </div>
-              )}
-
-              {script.body && (
-                <div style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '8px', padding: '12px', marginBottom: '8px' }}>
-                  <div style={{ fontSize: '10px', letterSpacing: '1px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '6px' }}>Body</div>
-                  <p style={{ fontSize: '13px', color: '#d0cdc6', margin: 0, lineHeight: 1.6 }}>{script.body}</p>
-                </div>
-              )}
-
-              {script.cta && (
-                <div style={{ background: '#0a1a0a', border: '1px solid #2a3a2a', borderRadius: '8px', padding: '12px', marginBottom: '8px' }}>
-                  <div style={{ fontSize: '10px', letterSpacing: '1px', color: '#8DB4A0', textTransform: 'uppercase' as const, marginBottom: '6px' }}>CTA</div>
-                  <p style={{ fontSize: '13px', color: '#8DB4A0', margin: 0, lineHeight: 1.6 }}>{script.cta}</p>
-                </div>
-              )}
-
-              {script.voiceover_notes && (
-                <div style={{ background: '#1a1a1a', border: '1px solid #2a2a2a', borderRadius: '8px', padding: '12px' }}>
-                  <div style={{ fontSize: '10px', letterSpacing: '1px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '6px' }}>Voiceover Notes</div>
-                  <p style={{ fontSize: '13px', color: '#888', margin: 0, lineHeight: 1.6, fontStyle: 'italic' as const }}>{script.voiceover_notes}</p>
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Script review banner */}
-          {item.status === 'script_review' && (
-            <div style={{ marginBottom: '20px', padding: '14px 16px', background: '#1a1410', border: '1px solid #C4956A44', borderRadius: '8px' }}>
-              <div style={{ fontWeight: '500', fontSize: '13px', color: '#C4956A', marginBottom: '4px' }}>Script ready — edit scenes, then generate voiceover</div>
-              <p style={{ margin: 0, fontSize: '12px', color: '#666', lineHeight: 1.6 }}>
-                Step 1: Review and edit scene spoken lines below. Step 2: Set generation quality, pick voice + tone, then Generate voiceover. Step 3: After approving audio, Generate clips.
-              </p>
-            </div>
-          )}
-
-          {/* Editable shot scenes — shown for all reels that have a shot list */}
-          {isReel && editableShots.length > 0 && !isPublished && (
-            <div style={{ marginBottom: '24px' }}>
-              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>Scenes</span>
-                <button
-                  onClick={saveShots}
-                  disabled={savingShots}
-                  style={{ fontSize: '11px', color: '#8DB4A0', background: '#0a1a14', border: '1px solid #3a5a3a', borderRadius: '6px', padding: '4px 12px', cursor: 'pointer' }}
-                >
-                  {savingShots ? 'Saving...' : '↓ Save scene changes'}
-                </button>
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '10px' }}>
-                {editableShots.map((shot: any, idx: number) => (
-                  <div key={idx} style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '10px', padding: '14px' }}>
-                    <div style={{ fontSize: '10px', color: '#444', letterSpacing: '1px', marginBottom: '10px' }}>
-                      SHOT {shot.order || idx + 1} · {shot.duration_seconds}s
+          {/* Reel Director output — collapsible debug section */}
+          {isReel && metadata.reel_director?.master_prompt && (
+            <div style={{ marginBottom: '20px' }}>
+              <button
+                onClick={() => setShowMasterPrompt(p => !p)}
+                style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', background: '#0a0a14', border: '1px solid #2a2a3a', borderRadius: '8px', color: '#6a6aaa', fontSize: '12px', cursor: 'pointer', textAlign: 'left' as const }}
+              >
+                <span>Seedance master prompt {metadata.reel_director.picker_reason ? `· ${metadata.reel_director.picker_reason.slice(0, 60)}…` : ''}</span>
+                <span>{showMasterPrompt ? '▲' : '▼'}</span>
+              </button>
+              {showMasterPrompt && (
+                <div style={{ marginTop: '8px', padding: '12px', background: '#0a0a0a', border: '1px solid #1a1a2a', borderRadius: '8px' }}>
+                  <div style={{ fontSize: '10px', letterSpacing: '2px', color: '#444', marginBottom: '8px' }}>REEL DIRECTOR PROMPT (Seedance input)</div>
+                  <pre style={{ fontSize: '11px', color: '#555', margin: 0, whiteSpace: 'pre-wrap' as const, lineHeight: 1.6 }}>
+                    {metadata.reel_director.master_prompt}
+                  </pre>
+                  {metadata.reel_director.voiceover_script && (
+                    <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #1e1e1e' }}>
+                      <div style={{ fontSize: '10px', letterSpacing: '2px', color: '#4a6a4a', marginBottom: '4px' }}>VOICEOVER SCRIPT</div>
+                      <p style={{ fontSize: '12px', color: '#6a8a6a', margin: 0, lineHeight: 1.6 }}>{metadata.reel_director.voiceover_script}</p>
                     </div>
-
-                    {/* Spoken line */}
-                    <div style={{ marginBottom: '8px' }}>
-                      <div style={{ fontSize: '10px', color: '#4a6a4a', letterSpacing: '1px', marginBottom: '4px' }}>🎙 SPOKEN LINE (sent to ElevenLabs)</div>
-                      <textarea
-                        value={shot.spoken_line || ''}
-                        onChange={e => setEditableShots(prev => prev.map((s, i) => i === idx ? { ...s, spoken_line: e.target.value } : s))}
-                        rows={2}
-                        style={{ ...input, fontSize: '13px', lineHeight: '1.6', color: '#8DB4A0', resize: 'vertical' as const }}
-                        placeholder="Words spoken aloud — leave blank for silent shot"
-                      />
+                  )}
+                  {metadata.reel_director.music_mood && (
+                    <div style={{ marginTop: '8px' }}>
+                      <span style={{ fontSize: '11px', color: '#555' }}>Music: {metadata.reel_director.music_mood}</span>
                     </div>
-
-                    {/* Visual prompt */}
-                    <div style={{ marginBottom: '8px' }}>
-                      <div style={{ fontSize: '10px', color: '#4a4a6a', letterSpacing: '1px', marginBottom: '4px' }}>🎬 VISUAL PROMPT (sent to video model)</div>
-                      <textarea
-                        value={shot.visual_prompt || ''}
-                        onChange={e => setEditableShots(prev => prev.map((s, i) => i === idx ? { ...s, visual_prompt: e.target.value } : s))}
-                        rows={2}
-                        style={{ ...input, fontSize: '12px', lineHeight: '1.5', color: '#8AA8D4', resize: 'vertical' as const }}
-                        placeholder="Camera direction and visual description"
-                      />
-                    </div>
-
-                    {/* Text overlay */}
-                    <div>
-                      <div style={{ fontSize: '10px', color: '#555', letterSpacing: '1px', marginBottom: '4px' }}>TEXT OVERLAY (on-screen text)</div>
-                      <input
-                        value={shot.text_overlay || ''}
-                        onChange={e => setEditableShots(prev => prev.map((s, i) => i === idx ? { ...s, text_overlay: e.target.value } : s))}
-                        style={{ ...input, fontSize: '12px' }}
-                        placeholder="Optional on-screen text"
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-              <p style={{ fontSize: '11px', color: '#444', marginTop: '8px', marginBottom: 0 }}>
-                Edit scenes freely. Hit Save before generating voiceover — the spoken lines above become the ElevenLabs script.
-              </p>
-            </div>
-          )}
-
-          {/* Voiceover section */}
-          {isReel && (script || voiceoverUrl || voiceoverText || editableShots.length > 0) && (
-            <div style={{ marginBottom: '24px' }}>
-              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>Voiceover</span>
-                {!isPublished && (
-                  <button
-                    onClick={() => regenerate(false)}
-                    disabled={saving || generatingScript}
-                    style={{ fontSize: '11px', color: '#555', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '6px', padding: '3px 10px', cursor: 'pointer' }}
-                  >
-                    {generatingScript ? 'Regenerating script...' : '↺ Regenerate script'}
-                  </button>
-                )}
-              </div>
-
-              {/* Generation tier toggle — always visible for reels so the operator
-                  can switch between testing (cheap) and production (professional)
-                  regardless of item status. Persisted to content_items.generation_tier. */}
-              {!isPublished && (
-                <div style={{ display: 'flex', gap: '6px', alignItems: 'center', marginBottom: '14px', padding: '10px 12px', background: '#0f0f0f', border: '1px solid #1e1e1e', borderRadius: '8px' }}>
-                  <span style={{ fontSize: '11px', color: '#444', marginRight: '4px', whiteSpace: 'nowrap' as const }}>Generation quality</span>
-                  <button
-                    onClick={async () => { setGenerationTier('test'); await patch({ generation_tier: 'test' }) }}
-                    style={{
-                      padding: '4px 12px', borderRadius: '20px', fontSize: '11px', cursor: 'pointer',
-                      border: generationTier === 'test' ? '1px solid #8AA8D4' : '1px solid #2a2a2a',
-                      background: generationTier === 'test' ? '#0a1a2a' : 'transparent',
-                      color: generationTier === 'test' ? '#8AA8D4' : '#555',
-                    }}
-                    title="MiniMax Speech HD for VO + Hailuo 02 for video. ~€0.50–1.50/reel. Use while building the pipeline."
-                  >
-                    Testing (~€0.50)
-                  </button>
-                  <button
-                    onClick={async () => { setGenerationTier('production'); await patch({ generation_tier: 'production' }) }}
-                    style={{
-                      padding: '4px 12px', borderRadius: '20px', fontSize: '11px', cursor: 'pointer',
-                      border: generationTier === 'production' ? '1px solid #C4956A' : '1px solid #2a2a2a',
-                      background: generationTier === 'production' ? '#1a1410' : 'transparent',
-                      color: generationTier === 'production' ? '#C4956A' : '#555',
-                    }}
-                    title="ElevenLabs v3 for VO + Veo 3.1 for video. ~€6–10/reel. Use for client delivery."
-                  >
-                    Production (~€6–10)
-                  </button>
-                  <span style={{ fontSize: '10px', color: '#333', marginLeft: '4px' }}>
-                    {generationTier === 'test' ? '· MiniMax Speech + Veo 3.1 Fast (~$0.15/s)' : '· ElevenLabs v3 + Veo 3.1 (~$0.40/s)'}
-                  </span>
-                </div>
-              )}
-
-              {/* Delivery intent — one-line note from the script writer about
-                  how the voiceover should feel. Helps the operator know what
-                  to listen for when previewing the generated audio. */}
-              {metadata.voiceover_notes && (
-                <div style={{ marginBottom: '10px', padding: '10px 12px', background: '#141414', border: '1px solid #1e1e1e', borderRadius: '8px' }}>
-                  <div style={{ fontSize: '10px', letterSpacing: '1px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '4px' }}>Delivery intent</div>
-                  <p style={{ fontSize: '12px', color: '#888', margin: 0, lineHeight: 1.6, fontStyle: 'italic' as const }}>{metadata.voiceover_notes}</p>
-                </div>
-              )}
-
-              {/* Spoken lines textarea — operator can edit before generating audio */}
-              <div style={{ marginBottom: '4px', fontSize: '11px', color: '#444' }}>
-                Spoken lines (what the voice actor reads — edit freely)
-                {metadata.voice_performance && (
-                  <span style={{ color: '#666', marginLeft: '8px' }}>
-                    · Audio tags like <code style={{ color: '#8DB4A0' }}>[excited]</code>, <code style={{ color: '#8DB4A0' }}>[whispers]</code>, <code style={{ color: '#8DB4A0' }}>**emphasis**</code> are rendered as real performance by ElevenLabs v3.
-                  </span>
-                )}
-              </div>
-              <textarea
-                style={{ ...input, minHeight: '90px', resize: 'vertical' as const, marginBottom: '12px', fontSize: '13px', lineHeight: '1.7', color: '#d0cdc6' }}
-                value={voiceoverText}
-                onChange={e => setVoiceoverText(e.target.value)}
-                placeholder="Spoken lines derived from script. Regenerate script to refresh, or edit manually."
-                disabled={isPublished}
-              />
-
-              {/* Tone pills */}
-              <div style={{ marginBottom: '10px' }}>
-                <div style={{ fontSize: '11px', color: '#444', marginBottom: '6px' }}>Tone</div>
-                <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' as const }}>
-                  {TONES.map(t => (
-                    <button
-                      key={t.id}
-                      onClick={() => setSelectedTone(t.id)}
-                      disabled={isPublished}
-                      title={t.desc}
-                      style={{
-                        padding: '5px 14px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
-                        border: selectedTone === t.id ? '1px solid #8DB4A0' : '1px solid #2a2a2a',
-                        background: selectedTone === t.id ? '#0a1a14' : 'transparent',
-                        color: selectedTone === t.id ? '#8DB4A0' : '#555',
-                      }}
-                    >
-                      {t.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              {/* Voice select */}
-              <div style={{ marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '10px' }}>
-                <label style={{ fontSize: '11px', color: '#444', minWidth: '36px' }}>Voice</label>
-                <select
-                  value={selectedVoice}
-                  onChange={e => setSelectedVoice(e.target.value)}
-                  disabled={isPublished}
-                  style={{
-                    background: '#111', border: '1px solid #2a2a2a', borderRadius: '6px',
-                    color: '#888', fontSize: '13px', padding: '6px 10px', outline: 'none',
-                    fontFamily: 'system-ui, sans-serif', flex: 1,
-                  }}
-                >
-                  {VOICES.map(v => (
-                    <option key={v.id} value={v.id}>{v.name}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' as const }}>
-                <button
-                  onClick={generateVoiceover}
-                  disabled={generatingVoiceover || !voiceoverText.trim() || isPublished}
-                  style={{
-                    padding: '8px 18px', background: '#1a2a1a', border: '1px solid #3a5a3a',
-                    borderRadius: '8px', color: '#8DB4A0', fontSize: '13px', cursor: 'pointer',
-                    fontWeight: '500',
-                  }}
-                >
-                  {generatingVoiceover ? 'Generating audio...' : '▶ Generate voiceover'}
-                </button>
-
-                <button
-                  onClick={() => audioInputRef.current?.click()}
-                  disabled={uploadingAudio || isPublished}
-                  style={{
-                    padding: '8px 14px', background: 'transparent', border: '1px solid #2a2a2a',
-                    borderRadius: '8px', color: '#555', fontSize: '12px', cursor: 'pointer',
-                  }}
-                >
-                  {uploadingAudio ? 'Uploading...' : '↑ Upload audio'}
-                </button>
-
-                <input
-                  ref={audioInputRef}
-                  type="file"
-                  accept="audio/*"
-                  style={{ display: 'none' }}
-                  onChange={e => {
-                    const file = e.target.files?.[0]
-                    if (file) handleAudioUpload(file)
-                    e.target.value = ''
-                  }}
-                />
-              </div>
-
-              {voiceoverUrl && (
-                <div style={{ marginTop: '14px' }}>
-                  <div style={{ fontSize: '10px', color: '#4a6a4a', letterSpacing: '2px', marginBottom: '6px' }}>AUDIO PREVIEW</div>
-                  <audio
-                    controls
-                    src={voiceoverUrl}
-                    style={{ width: '100%', borderRadius: '6px' }}
-                  />
-                </div>
-              )}
-            </div>
-          )}
-
-          {/* Video clips — Kling clip generation + assembly, for reels/videos with a script */}
-          {isReel && (() => {
-            const meta = typeof item.metadata === 'string' ? JSON.parse(item.metadata || '{}') : (item.metadata || {})
-            const shots: any[] = Array.isArray(meta.shots) ? meta.shots : []
-            if (shots.length === 0) return null
-
-            const busy = generatingClips || pollingClips
-            const hasClips = clips.length > 0
-            const allReady = hasClips && clipQueue.length === 0 && !pollingClips
-
-            return (
-              <div style={{ marginBottom: '24px' }}>
-                <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>
-                  Video clips
-                </div>
-
-                {/* Video purpose + quality picker — only relevant before first generation */}
-                {!hasClips && !busy && (
-                  <div style={{ marginBottom: '12px' }}>
-                    <div style={{ fontSize: '11px', color: '#444', marginBottom: '6px', letterSpacing: '1px', textTransform: 'uppercase' as const }}>Video style</div>
-                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' as const, marginBottom: '10px' }}>
-                      {([
-                        { key: 'broll',          label: 'B-roll',       desc: generationTier === 'production' ? 'Veo 3.1 w/audio' : 'Veo 3.1 Fast' },
-                        { key: 'spokesperson',   label: 'Spokesperson', desc: 'HappyHorse lip-sync' },
-                        { key: 'product_motion', label: 'Product',      desc: generationTier === 'production' ? 'Kling v3 Pro i2v' : 'Kling v3 Std i2v' },
-                        { key: 'artistic',       label: 'Artistic',     desc: generationTier === 'production' ? 'Seedance 2.0' : 'Seedance 2.0 Fast' },
-                      ] as const).map(p => (
-                        <button
-                          key={p.key}
-                          onClick={() => setVideoPurpose(p.key)}
-                          title={p.desc}
-                          style={{
-                            padding: '5px 12px', borderRadius: '20px', fontSize: '12px', cursor: 'pointer',
-                            border: videoPurpose === p.key ? '1px solid #8AA8D4' : '1px solid #2a2a2a',
-                            background: videoPurpose === p.key ? '#0a1a2a' : 'transparent',
-                            color: videoPurpose === p.key ? '#8AA8D4' : '#555',
-                          }}
-                        >
-                          {p.label} <span style={{ fontSize: '10px', opacity: 0.6 }}>({p.desc})</span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                )}
-
-                {/* Shot list preview */}
-                <div style={{ background: '#0f0f0f', border: '1px solid #1a1a1a', borderRadius: '8px', padding: '12px', marginBottom: '12px' }}>
-                  <div style={{ fontSize: '11px', color: '#555', marginBottom: '8px' }}>
-                    {shots.length} shots · ~{(shots.length * (clipQuality === 'pro' ? 1.40 : 0.35)).toFixed(2)}€ estimate
-                  </div>
-                  {shots.map((shot: any) => (
-                    <div key={shot.order} style={{ marginBottom: '10px', paddingBottom: '10px', borderBottom: '1px solid #141414' }}>
-                      <div style={{ display: 'flex', gap: '10px', fontSize: '12px', color: '#666', marginBottom: '4px' }}>
-                        <span style={{ color: '#333', minWidth: '56px', flexShrink: 0 }}>SHOT {shot.order}</span>
-                        <span style={{ flex: 1, color: '#555' }}>{String(shot.visual_prompt || '').slice(0, 100)}…</span>
-                        <span style={{ color: '#333', flexShrink: 0 }}>{shot.duration_seconds}s</span>
-                      </div>
-                      {shot.spoken_line && (
-                        <div style={{ display: 'flex', gap: '10px', fontSize: '12px', marginLeft: '66px' }}>
-                          <span style={{ color: '#4a6a4a', flexShrink: 0 }}>🎙</span>
-                          <span style={{ color: '#8DB4A0', fontStyle: 'italic' as const }}>{shot.spoken_line}</span>
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-
-                {/* Progress bar */}
-                {pollingClips && (
-                  <div style={{ marginBottom: '12px' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-                      <span style={{ fontSize: '12px', color: '#555' }}>Rendering with Kling...</span>
-                      <span style={{ fontSize: '12px', color: '#8DB4A0' }}>{clipProgress}%</span>
-                    </div>
-                    <div style={{ background: '#1a1a1a', borderRadius: '4px', height: '4px', overflow: 'hidden' }}>
-                      <div style={{ background: '#8DB4A0', height: '100%', width: `${clipProgress}%`, transition: 'width 0.5s ease' }} />
-                    </div>
-                    <p style={{ fontSize: '11px', color: '#444', marginTop: '6px', marginBottom: 0 }}>
-                      Takes 2–5 minutes. Safe to leave this page — n8n picks up pending clips every 2 min.
-                    </p>
-                  </div>
-                )}
-
-                {/* Clip thumbnails */}
-                {hasClips && (
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px', marginBottom: '12px' }}>
-                    {clips.map(clip => (
-                      <div key={clip.order} style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                        <div style={{ position: 'relative' }}>
-                          <video
-                            src={clip.url}
-                            controls
-                            muted
-                            style={{ width: '100%', borderRadius: '6px', border: '1px solid #1e1e1e', display: 'block' }}
-                          />
-                          <div style={{ position: 'absolute', top: 4, left: 4, background: 'rgba(0,0,0,0.7)', borderRadius: '4px', padding: '2px 6px', fontSize: '10px', color: '#aaa' }}>
-                            {clip.order}
-                          </div>
-                        </div>
-                        <button
-                          onClick={() => regenerateSingleShot(clip.order)}
-                          disabled={regenShotOrder !== null || generatingClips || pollingClips}
-                          style={{
-                            padding: '4px 8px',
-                            background: regenShotOrder === clip.order ? '#1a1a2a' : 'transparent',
-                            border: '1px solid #2a2a3a',
-                            borderRadius: '6px',
-                            color: regenShotOrder === clip.order ? '#6a8aaa' : '#555',
-                            fontSize: '11px',
-                            cursor: (regenShotOrder !== null || generatingClips) ? 'not-allowed' : 'pointer',
-                          }}
-                        >
-                          {regenShotOrder === clip.order ? '↺ regenerating…' : '↺ redo shot'}
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-
-                {/* Soft voiceover reminder — clips can be generated without audio */}
-                {!voiceoverUrl && !hasClips && (
-                  <div style={{ padding: '10px 12px', background: '#141414', border: '1px solid #2a2a2a', borderRadius: '8px', marginBottom: '12px', fontSize: '12px', color: '#555' }}>
-                    No voiceover yet — you can still generate clips and publish without audio, or generate voiceover above first.
-                  </div>
-                )}
-
-                {/* Actions */}
-                <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' as const }}>
-                  <button
-                    onClick={generateClipsForItem}
-                    disabled={busy || isPublished}
-                    style={{
-                      padding: '8px 16px',
-                      background: busy ? '#1a1a1a' : (hasClips ? 'transparent' : '#1a2a1a'),
-                      border: hasClips ? '1px solid #2a2a2a' : '1px solid #3a5a3a',
-                      borderRadius: '8px',
-                      color: busy ? '#444' : (hasClips ? '#666' : '#8DB4A0'),
-                      fontSize: '13px',
-                      cursor: busy ? 'not-allowed' : 'pointer',
-                    }}
-                  >
-                    {pollingClips
-                      ? `Rendering... ${clips.length}/${shots.length}`
-                      : generatingClips
-                      ? 'Submitting to Kling...'
-                      : hasClips
-                      ? '↺ Regenerate clips'
-                      : `▶ Generate ${shots.length} clips`}
-                  </button>
-
-                  {allReady && (
-                    <button
-                      onClick={assembleFinalVideo}
-                      disabled={assemblingVideo || isPublished}
-                      style={{
-                        padding: '8px 16px',
-                        background: '#f0ede6',
-                        border: 'none',
-                        borderRadius: '8px',
-                        color: '#0f0f0f',
-                        fontSize: '13px',
-                        fontWeight: '500',
-                        cursor: assemblingVideo ? 'not-allowed' : 'pointer',
-                      }}
-                    >
-                      {assemblingVideo ? 'Queuing assembly...' : '▶ Assemble final video'}
-                    </button>
                   )}
                 </div>
-
-                {item.video_url && (
-                  <div style={{ marginTop: '12px' }}>
-                    <div style={{ fontSize: '10px', letterSpacing: '2px', color: '#4a6a4a', textTransform: 'uppercase' as const, marginBottom: '6px' }}>
-                      ✓ Final video
-                    </div>
-                    <video src={item.video_url} controls style={{ width: '100%', borderRadius: '8px', border: '1px solid #1e1e1e' }} />
-                  </div>
-                )}
-              </div>
-            )
-          })()}
-
-          {/* Cinematic directives — operator-only camera notes from script */}
-          {isReel && metadata.cinematic_directives && (
-            <div style={{ marginBottom: '16px', padding: '10px 14px', background: '#0a0a14', border: '1px solid #2a2a4a', borderRadius: '8px' }}>
-              <div style={{ fontSize: '10px', letterSpacing: '2px', color: '#4a4a8a', textTransform: 'uppercase' as const, marginBottom: '4px' }}>🎬 Cinematic directives</div>
-              <p style={{ fontSize: '12px', color: '#6a6aaa', margin: 0, lineHeight: 1.5, fontStyle: 'italic' as const }}>{metadata.cinematic_directives}</p>
+              )}
             </div>
           )}
 
-          {/* Music + SFX section */}
-          {isReel && (
-            <div style={{ marginBottom: '24px' }}>
-              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>
-                Music & Sound
-              </div>
-
-              {/* Background music */}
-              <div style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '8px', padding: '12px', marginBottom: '10px' }}>
-                <div style={{ fontSize: '11px', color: '#555', marginBottom: '8px' }}>Background music</div>
-                {musicUrl && (
-                  <audio controls src={musicUrl} style={{ width: '100%', borderRadius: '4px', marginBottom: '8px' }} />
-                )}
+          {/* Reel voiceover panel */}
+          {isReel && item.video_url && !isPublished && (
+            <div style={{ marginBottom: '20px' }}>
+              {!showVoiceoverPanel ? (
                 <button
-                  onClick={generateMusic}
-                  disabled={generatingMusic || isPublished}
-                  style={{
-                    padding: '7px 14px', background: generatingMusic ? '#1a1a1a' : '#0a1a0a',
-                    border: '1px solid #2a4a2a', borderRadius: '6px', color: generatingMusic ? '#444' : '#8DB4A0',
-                    fontSize: '12px', cursor: 'pointer',
-                  }}
+                  onClick={() => setShowVoiceoverPanel(true)}
+                  style={{ padding: '8px 16px', background: '#0a1a0a', border: '1px solid #2a4a2a', borderRadius: '8px', color: '#8DB4A0', fontSize: '13px', cursor: 'pointer' }}
                 >
-                  {generatingMusic ? 'Generating...' : musicUrl ? '↺ Regenerate music' : '▶ Generate music (MiniMax)'}
+                  + Add voiceover
                 </button>
-              </div>
+              ) : (
+                <div style={{ background: '#141414', border: '1px solid #2a2a2a', borderRadius: '10px', padding: '16px' }}>
+                  <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>Add voiceover</div>
 
-              {/* Sound effects */}
-              <div style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '8px', padding: '12px' }}>
-                <div style={{ fontSize: '11px', color: '#555', marginBottom: '8px' }}>Sound effects</div>
-                {sfxUrls.length > 0 && (
-                  <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '6px', marginBottom: '10px' }}>
-                    {sfxUrls.map((url, i) => (
-                      <audio key={i} controls src={url} style={{ width: '100%', borderRadius: '4px' }} />
-                    ))}
-                  </div>
-                )}
-                <div style={{ display: 'flex', gap: '8px' }}>
-                  <input
-                    value={sfxDescription}
-                    onChange={e => setSfxDescription(e.target.value.slice(0, 200))}
-                    placeholder="Describe the sound effect (e.g. pizza oven door slam)"
-                    disabled={isPublished}
-                    style={{
-                      flex: 1, padding: '6px 10px', background: '#111', border: '1px solid #2a2a2a',
-                      borderRadius: '6px', color: '#f0ede6', fontSize: '12px', outline: 'none',
-                      fontFamily: 'system-ui, sans-serif',
-                    }}
+                  <textarea
+                    style={{ ...input, minHeight: '90px', resize: 'vertical' as const, marginBottom: '10px', fontSize: '13px', lineHeight: '1.7' }}
+                    value={voiceoverText}
+                    onChange={e => setVoiceoverText(e.target.value)}
+                    placeholder="Voiceover script — edit or use the one from Reel Director above"
                   />
-                  <button
-                    onClick={generateSfx}
-                    disabled={generatingSfx || !sfxDescription.trim() || isPublished}
-                    style={{
-                      padding: '6px 14px', background: '#0a1a0a', border: '1px solid #2a4a2a',
-                      borderRadius: '6px', color: '#8DB4A0', fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap' as const,
-                    }}
-                  >
-                    {generatingSfx ? 'Generating...' : '+ Add SFX'}
-                  </button>
+
+                  <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' as const, marginBottom: '10px' }}>
+                    {TONES.map(t => (
+                      <button key={t.id} onClick={() => setSelectedTone(t.id)} title={t.desc}
+                        style={{ padding: '4px 12px', borderRadius: '20px', fontSize: '11px', cursor: 'pointer', border: selectedTone === t.id ? '1px solid #8DB4A0' : '1px solid #2a2a2a', background: selectedTone === t.id ? '#0a1a14' : 'transparent', color: selectedTone === t.id ? '#8DB4A0' : '#555' }}>
+                        {t.label}
+                      </button>
+                    ))}
+                    <select value={selectedVoice} onChange={e => setSelectedVoice(e.target.value)}
+                      style={{ background: '#111', border: '1px solid #2a2a2a', borderRadius: '6px', color: '#888', fontSize: '12px', padding: '4px 8px', outline: 'none', fontFamily: 'system-ui, sans-serif' }}>
+                      {VOICES.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
+                    </select>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: '8px' }}>
+                    <button
+                      onClick={addReelVoiceover}
+                      disabled={addingVoiceover || !voiceoverText.trim()}
+                      style={{ padding: '8px 16px', background: '#1a2a1a', border: '1px solid #3a5a3a', borderRadius: '8px', color: '#8DB4A0', fontSize: '13px', cursor: 'pointer', fontWeight: '500' }}
+                    >
+                      {addingVoiceover ? 'Mixing voiceover…' : '▶ Mix voiceover'}
+                    </button>
+                    <button onClick={() => setShowVoiceoverPanel(false)}
+                      style={{ padding: '8px 14px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#555', fontSize: '12px', cursor: 'pointer' }}>
+                      Cancel
+                    </button>
+                  </div>
+
+                  {voiceoverUrl && (
+                    <div style={{ marginTop: '12px' }}>
+                      <div style={{ fontSize: '10px', color: '#4a6a4a', letterSpacing: '1px', marginBottom: '6px' }}>CURRENT VOICEOVER</div>
+                      <audio controls src={voiceoverUrl} style={{ width: '100%', borderRadius: '4px' }} />
+                    </div>
+                  )}
                 </div>
-              </div>
+              )}
             </div>
           )}
 
@@ -1856,21 +1059,25 @@ export default function ContentDetailPage() {
               <div style={{ display: 'flex', gap: '8px', marginTop: '8px', flexWrap: 'wrap' as const }}>
                 <button
                   onClick={() => regenerate(true)}
-                  disabled={saving || generatingImage || !revisionNotes.trim()}
+                  disabled={isReel ? (regeneratingReel || !revisionNotes.trim()) : (saving || generatingImage || !revisionNotes.trim())}
                   style={{ padding: '8px 16px', background: '#0a1a0a', border: '1px solid #2a4a2a', borderRadius: '8px', color: '#8DB4A0', fontSize: '13px', cursor: 'pointer' }}
                 >
-                  {saving && !generatingImage ? 'Regenerating caption...' : generatingImage ? 'Regenerating image...' : '↺ Regenerate with these notes'}
+                  {isReel
+                    ? (regeneratingReel ? 'Submitting to Seedance...' : '↺ Regenerate reel with these notes')
+                    : (saving && !generatingImage ? 'Regenerating caption...' : generatingImage ? 'Regenerating image...' : '↺ Regenerate with these notes')}
                 </button>
                 <button
                   onClick={requestRevision}
-                  disabled={saving || generatingImage || !revisionNotes.trim()}
+                  disabled={isReel ? (regeneratingReel || !revisionNotes.trim()) : (saving || generatingImage || !revisionNotes.trim())}
                   style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #5a2a2a', borderRadius: '8px', color: '#e87461', fontSize: '13px', cursor: 'pointer' }}
                 >
                   Flag for revision
                 </button>
               </div>
               <p style={{ fontSize: '11px', color: '#444', marginTop: '6px', marginBottom: 0 }}>
-                "Regenerate" rewrites caption and image using your notes as the new brief. "Flag" saves the note for manual follow-up without regenerating.
+                {isReel
+                  ? '"Regenerate reel" re-runs the Reel Director with your notes and queues a new Seedance render. "Flag" saves the note for manual follow-up.'
+                  : '"Regenerate" rewrites caption and image using your notes as the new brief. "Flag" saves the note for manual follow-up without regenerating.'}
               </p>
             </div>
           )}
@@ -1885,10 +1092,12 @@ export default function ContentDetailPage() {
           {!isPublished && (
             <button
               onClick={() => regenerate(false)}
-              disabled={saving || generatingImage}
+              disabled={isReel ? regeneratingReel : (saving || generatingImage)}
               style={{ padding: '10px 20px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#555', fontSize: '13px', cursor: 'pointer' }}
             >
-              {saving || generatingImage ? 'Regenerating...' : '↺ Regenerate (same brief)'}
+              {isReel
+                ? (regeneratingReel ? 'Submitting to Seedance...' : '↺ Regenerate reel (same brief)')
+                : (saving || generatingImage ? 'Regenerating...' : '↺ Regenerate (same brief)')}
             </button>
           )}
         </div>

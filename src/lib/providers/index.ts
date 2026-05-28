@@ -5,7 +5,7 @@
 //
 export type { IAsyncProvider, ProviderJob, ProviderResult, VideoInput, AudioInput, ProviderName, ProviderTask } from './types'
 export { ProviderError } from './types'
-export { getAudioProviderChain, getVideoProviderChain, recordFailure, circuitSnapshot } from './registry'
+export { getAudioProviderChain, recordFailure, circuitSnapshot } from './registry'
 
 // ── Concrete providers ───────────────────────────────────────────────────────
 export { FalVideoProvider }   from './fal/falVideoProvider'

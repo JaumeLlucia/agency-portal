@@ -2,7 +2,6 @@ version: '3.8'
 
 # Deploy this alongside n8n on the Digital Ocean droplet.
 # Usage: docker-compose up -d --build
-# Both services share the same network so n8n can reach them by service name.
 
 services:
   ffmpeg-service:
@@ -14,19 +13,3 @@ services:
     environment:
       - NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL}
       - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
-
-  remotion-renderer:
-    build: ./remotion-renderer
-    container_name: remotion-renderer
-    restart: unless-stopped
-    ports:
-      - "3001:3001"
-    environment:
-      - NEXT_PUBLIC_SUPABASE_URL=${NEXT_PUBLIC_SUPABASE_URL}
-      - SUPABASE_SERVICE_ROLE_KEY=${SUPABASE_SERVICE_ROLE_KEY}
-      - REMOTION_CHROME_EXECUTABLE=/usr/bin/chromium
-    # Remotion needs enough memory for Chromium rendering
-    deploy:
-      resources:
-        limits:
-          memory: 2g

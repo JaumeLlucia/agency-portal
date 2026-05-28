@@ -1,5 +1,5 @@
 {
-  "_documentation": "WF-GEN v7 — revision_notes forwarded to all generation endpoints (generate, generate-image, generate-carousel, generate-script). Reel branch calls generate-script then immediately sets status=script_review. Voiceover (ElevenLabs) and clip generation (Kling) are both triggered manually from the review page after the operator reviews and edits scenes. Mark Failed is wired to error outputs ONLY (not main). Credentials (httpHeaderAuth) must be added manually in n8n after import.",
+  "_documentation": "WF-GEN v8 — Reel branch now calls /api/content/generate-reel (Reel Director + Seedance 2.0) instead of the old generate-script chain. Reels go directly from pending_generation → generating → in_review via WF-REEL-POLL. No more script_review step. Mark Failed is wired to error outputs ONLY (not main). Credentials (httpHeaderAuth) must be added manually in n8n after import.",
   "name": "WF-GEN — Brief Approval Generation Runner",
   "nodes": [
     {
@@ -123,7 +123,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://agency-portal-chi.vercel.app/api/content/generate-script",
+        "url": "https://agency-portal-chi.vercel.app/api/content/generate-reel",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -133,11 +133,11 @@
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, platform: $('Webhook Trigger').item.json.body.platform, pillar: $('Webhook Trigger').item.json.body.pillar || '', direction: $('Webhook Trigger').item.json.body.direction || '', revision_notes: $('Webhook Trigger').item.json.body.revision_notes || '', tier: $('Webhook Trigger').item.json.body.tier || 'production', triggered_by: 'webhook' }) }}",
-        "options": { "timeout": 150000 }
+        "body": "={{ JSON.stringify({ client_id: $('Webhook Trigger').item.json.body.client_id, item_id: $('Webhook Trigger').item.json.body.item_id, revision_notes: $('Webhook Trigger').item.json.body.revision_notes || '', triggered_by: 'webhook' }) }}",
+        "options": { "timeout": 60000 }
       },
-      "id": "wfgen-generate-reel-script",
-      "name": "Generate Reel Script",
+      "id": "wfgen-generate-reel",
+      "name": "Generate Reel",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [1360, 1632]
@@ -160,28 +160,6 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.2,
       "position": [1808, 1280]
-    },
-    {
-      "parameters": {
-        "method": "PATCH",
-        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $('Webhook Trigger').item.json.body.item_id }}",
-        "sendHeaders": true,
-        "headerParameters": {
-          "parameters": [
-            { "name": "x-webhook-secret", "value": "USE_HEADER_AUTH_CREDENTIAL" },
-            { "name": "content-type", "value": "application/json" }
-          ]
-        },
-        "sendBody": true,
-        "contentType": "raw",
-        "body": "={{ JSON.stringify({ status: 'script_review' }) }}",
-        "options": {}
-      },
-      "id": "wfgen-mark-script-review",
-      "name": "Mark as Script Review",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.2,
-      "position": [1808, 1632]
     },
     {
       "parameters": {
@@ -213,7 +191,7 @@
       "main": [
         [{ "node": "Generate Caption", "type": "main", "index": 0 }],
         [{ "node": "Generate Carousel", "type": "main", "index": 0 }],
-        [{ "node": "Generate Reel Script", "type": "main", "index": 0 }]
+        [{ "node": "Generate Reel", "type": "main", "index": 0 }]
       ]
     },
     "Generate Caption": {
@@ -227,8 +205,7 @@
       "main": [[{ "node": "Mark In Review", "type": "main", "index": 0 }]],
       "error": [[{ "node": "Mark Failed", "type": "main", "index": 0 }]]
     },
-    "Generate Reel Script": {
-      "main": [[{ "node": "Mark as Script Review", "type": "main", "index": 0 }]],
+    "Generate Reel": {
       "error": [[{ "node": "Mark Failed", "type": "main", "index": 0 }]]
     }
   },

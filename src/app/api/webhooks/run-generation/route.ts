@@ -199,47 +199,34 @@ async function runDirect(item: any, appUrl: string, secret: string): Promise<str
     return msg
   }
 
-  // ── Reel / Video: generate-script produces shots[].spoken_line (clean voiceover source).
-  // The generic /generate endpoint returns script.body which is a production script full of
-  // camera directions and timestamps — never use it for reels.
+  // ── Reel / Video: single Reel Director (Opus 4.7) + Seedance 2.0 call.
+  // Returns immediately once the fal queue job is submitted — Seedance runs async.
   if (item.content_type === 'reel' || item.content_type === 'video') {
-    console.log(`[runDirect] reel detected — calling generate-script for item ${item.id}`)
-    let scriptData: any = {}
+    console.log(`[runDirect] reel detected — calling generate-reel for item ${item.id}`)
     try {
-      const scriptRes = await fetch(`${appUrl}/api/content/generate-script`, {
+      const reelRes = await fetch(`${appUrl}/api/content/generate-reel`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
-          client_id: item.client_id,
-          item_id: item.id,
-          platform: item.platform,
-          pillar: item.pillar,
-          direction: item.direction,
-          tier: item.generation_tier || 'production',
-          triggered_by: 'webhook',
+          client_id:      item.client_id,
+          item_id:        item.id,
+          revision_notes: item.revision_notes || '',
+          triggered_by:   'webhook',
         }),
       })
-      if (!scriptRes.ok) {
-        const d: any = await scriptRes.json().catch(() => ({}))
-        const msg = `Script generation failed (${scriptRes.status}): ${d?.error || 'unknown'}`
+      if (!reelRes.ok) {
+        const d: any = await reelRes.json().catch(() => ({}))
+        const msg = `Reel generation failed (${reelRes.status}): ${d?.error || 'unknown'}`
         await markFailed(msg)
         return msg
       }
-      scriptData = await scriptRes.json().catch(() => ({}))
-      console.log(`[runDirect] script generated for ${item.id}, shots=${scriptData.shots?.length || 0}`)
+      const reelData: any = await reelRes.json().catch(() => ({}))
+      console.log(`[runDirect] reel queued for ${item.id}, job_id=${reelData.job_id}`)
     } catch (err: any) {
-      const msg = `Script generation error: ${err.message}`
+      const msg = `Reel generation error: ${err.message}`
       await markFailed(msg)
       return msg
     }
-
-    // Set status to script_review — operator reviews spoken lines and clicks
-    // "Generate voiceover" from the dashboard before Kling clips are queued.
-    await db.from('content_items').update({
-      status: 'script_review',
-      updated_at: new Date().toISOString(),
-    }).eq('id', item.id)
-
     return null
   }
 

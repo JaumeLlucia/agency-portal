@@ -21,7 +21,7 @@ async function getSupabase() {
 const ALLOWED_STATUSES = [
   'draft',
   'pending_generation',
-  'generating',         // n8n WF-GEN actively producing the asset
+  'generating',         // Reel Director + Seedance queued (reels) or image/carousel in flight
   'scheduled',
   'in_review',
   'client_review',
@@ -29,9 +29,6 @@ const ALLOWED_STATUSES = [
   'revision_requested',
   'failed',
   'published',
-  'assembling',
-  'assembling_complete',
-  'generated',
   'rejected',
   'discarded',          // either party killed the item; UI treats same as 'rejected'
 ]
