@@ -41,6 +41,7 @@ export default function BrandProfilePage() {
     forbidden_topics: '',
     platform_notes: '',
     learned_preferences: '',
+    last_learning_extraction: null as string | null,
     website_url: '',
     visual_brief: '',
     approved_count: 0,
@@ -74,6 +75,7 @@ export default function BrandProfilePage() {
             forbidden_topics: (brand.forbidden_topics || []).join('\n'),
             platform_notes: brand.platform_notes || '',
             learned_preferences: brand.learned_preferences || '',
+            last_learning_extraction: brand.last_learning_extraction || null,
             website_url: brand.website_url || '',
             visual_brief: brand.visual_brief || '',
             approved_count: brand.approved_count || 0,
@@ -228,9 +230,9 @@ export default function BrandProfilePage() {
     } else if (data.skipped) {
       setError(data.reason)
     } else {
-      setForm(prev => ({ ...prev, learned_preferences: data.learnings }))
-      setSuccess(`Learning extracted from ${data.items_analyzed} approved posts.`)
-      setTimeout(() => setSuccess(''), 4000)
+      setForm(prev => ({ ...prev, learned_preferences: data.learnings, last_learning_extraction: new Date().toISOString() }))
+      setSuccess(`Learning extracted from ${data.items_analyzed} posts (${data.rejections_analyzed} rejections analyzed).`)
+      setTimeout(() => setSuccess(''), 5000)
     }
     setExtracting(false)
   }
@@ -326,23 +328,9 @@ export default function BrandProfilePage() {
               {enriching ? 'Analyzing...' : '✦ Enrich from website'}
             </button>
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <button
-              onClick={handleExtractLearnings}
-              disabled={extracting || form.approved_count < 3}
-              style={{
-                padding: '8px 16px', background: 'transparent',
-                border: '1px solid #2a2a2a', borderRadius: '8px',
-                color: form.approved_count < 3 ? '#333' : '#888', fontSize: '12px',
-                cursor: extracting || form.approved_count < 3 ? 'not-allowed' : 'pointer',
-              }}
-            >
-              {extracting ? 'Extracting...' : '↺ Re-extract writing rules from approved content'}
-            </button>
-            {form.approved_count < 3 && (
-              <span style={{ fontSize: '11px', color: '#444' }}>Need 3+ approved posts ({form.approved_count} so far)</span>
-            )}
-          </div>
+          <p style={{ fontSize: '12px', color: '#444', margin: 0 }}>
+            Writing rules are extracted automatically every 5 approvals, or manually from the <em>Learned writing rules</em> section below.
+          </p>
         </div>
 
         {/* ── IDENTITY ── */}
@@ -609,31 +597,54 @@ export default function BrandProfilePage() {
           />
         </div>
 
-        {/* ── LEARNED PREFERENCES — auto-populated, read-only ── */}
-        {form.learned_preferences && (
-          <div style={{ ...section, borderColor: '#2a3a2a' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-              <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#8DB4A0', textTransform: 'uppercase' }}>
-                Learned writing rules
-              </div>
-              <span style={{ fontSize: '11px', color: '#444' }}>Auto-extracted from approved content</span>
+        {/* ── LEARNED WRITING RULES — always visible, auto-populated ── */}
+        <div style={{ ...section, borderColor: '#2a3a2a' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+            <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#8DB4A0', textTransform: 'uppercase' }}>
+              Learned writing rules
             </div>
-            <pre style={{ fontSize: '12px', color: '#666', margin: 0, whiteSpace: 'pre-wrap', lineHeight: 1.7, fontFamily: 'system-ui, sans-serif' }}>
+            <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+              {form.last_learning_extraction && (
+                <span style={{ fontSize: '11px', color: '#444' }}>
+                  Last run: {new Date(form.last_learning_extraction).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
+                </span>
+              )}
+              <span style={{ fontSize: '11px', color: '#444' }}>Auto-extracted · injected into every generation prompt</span>
+            </div>
+          </div>
+
+          {form.learned_preferences ? (
+            <pre style={{ fontSize: '12px', color: '#888', margin: '0 0 16px 0', whiteSpace: 'pre-wrap', lineHeight: 1.8, fontFamily: 'system-ui, sans-serif', background: '#0f0f0f', padding: '16px', borderRadius: '8px', border: '1px solid #1e1e1e' }}>
               {form.learned_preferences}
             </pre>
+          ) : (
+            <div style={{ padding: '20px', border: '1px dashed #2a3a2a', borderRadius: '8px', marginBottom: '16px', color: '#555', fontSize: '13px', lineHeight: 1.6 }}>
+              No writing rules extracted yet. Once this client has 3+ approved or published posts, click the button below to run the Brand Intelligence Agent — it will analyze the approved content and extract specific, actionable writing rules that will be injected into every future generation prompt.
+            </div>
+          )}
+
+          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <button
               onClick={handleExtractLearnings}
               disabled={extracting || form.approved_count < 3}
               style={{
-                marginTop: '12px', padding: '6px 14px', background: 'transparent',
-                border: '1px solid #2a3a2a', borderRadius: '6px',
-                color: '#555', fontSize: '12px', cursor: 'pointer',
+                padding: '8px 16px', background: extracting ? '#1a2a1a' : 'transparent',
+                border: '1px solid #2a3a2a', borderRadius: '8px',
+                color: extracting ? '#555' : form.approved_count < 3 ? '#333' : '#8DB4A0',
+                fontSize: '12px',
+                cursor: extracting || form.approved_count < 3 ? 'not-allowed' : 'pointer',
               }}
             >
-              {extracting ? 'Re-extracting...' : '↺ Refresh learnings'}
+              {extracting ? 'Extracting rules...' : form.learned_preferences ? '↺ Re-extract writing rules' : '✦ Extract writing rules now'}
             </button>
+            {form.approved_count < 3 && (
+              <span style={{ fontSize: '11px', color: '#444' }}>Need 3+ approved posts ({form.approved_count} so far)</span>
+            )}
+            {form.approved_count >= 3 && !form.learned_preferences && (
+              <span style={{ fontSize: '11px', color: '#556655' }}>{form.approved_count} posts ready to analyze</span>
+            )}
           </div>
-        )}
+        </div>
 
         <div style={{ display: 'flex', justifyContent: 'flex-end', paddingTop: '8px' }}>
           <button
