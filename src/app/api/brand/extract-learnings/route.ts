@@ -81,12 +81,13 @@ export async function POST(req: NextRequest) {
 
   const supabase = await getSupabase()
 
-  // Fetch approved items with full context including engagement metrics and image prompts
+  // Fetch approved/published items — in the solo-operator workflow items go in_review → published
+  // directly, so 'published' is functionally equivalent to 'approved' for learning purposes.
   const { data: items } = await supabase
     .from('content_items')
     .select('id, caption, platform, content_type, pillar, hashtags, image_prompt, updated_at, engagement_rate, likes')
     .eq('client_id', client_id)
-    .eq('status', 'approved')
+    .in('status', ['approved', 'published'])
     .order('updated_at', { ascending: false })
     .limit(20)
 
