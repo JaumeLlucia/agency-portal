@@ -1,8 +1,10 @@
 // Instagram Login API — OAuth initiation (July 2024+ system, no Facebook Page required).
 // The connections page links here as /api/auth/instagram?client_id={uuid}.
-// We encode client_id in the state param so the callback can restore it.
+// We carry client_id in an HMAC-signed, time-limited state param so the callback
+// can restore it AND prove it was issued by us (OAuth CSRF protection).
 
 import { NextResponse, type NextRequest } from 'next/server'
+import { signState } from '@/lib/oauth-state'
 
 export async function GET(req: NextRequest) {
   const clientId = req.nextUrl.searchParams.get('client_id')
@@ -21,7 +23,7 @@ export async function GET(req: NextRequest) {
   }
 
   const redirectUri = `${appUrl}/api/auth/instagram/callback`
-  const state = Buffer.from(clientId).toString('base64url')
+  const state = signState(clientId)
 
   const authUrl = new URL('https://www.instagram.com/oauth/authorize')
   authUrl.searchParams.set('client_id', igAppId)

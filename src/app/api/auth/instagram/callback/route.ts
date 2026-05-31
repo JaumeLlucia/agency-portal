@@ -6,6 +6,7 @@
 import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 import { encryptToken } from '@/lib/crypto-tokens'
+import { verifyState } from '@/lib/oauth-state'
 
 function getSupabase() { return createServiceClient() }
 
@@ -29,13 +30,12 @@ export async function GET(req: NextRequest) {
     )
   }
 
-  let clientId: string
-  try {
-    clientId = Buffer.from(state, 'base64url').toString('utf8')
-    if (!clientId || clientId.length < 10) throw new Error('invalid')
-  } catch {
+  // Verify the HMAC-signed, time-limited state we issued in /api/auth/instagram.
+  // Rejects forged or expired state (OAuth CSRF protection).
+  const clientId = verifyState(state)
+  if (!clientId || clientId.length < 10) {
     return NextResponse.redirect(
-      `${appUrl}/clients?error=${encodeURIComponent('OAuth failed: invalid state parameter')}`
+      `${appUrl}/clients?error=${encodeURIComponent('OAuth failed: invalid or expired state parameter')}`
     )
   }
 

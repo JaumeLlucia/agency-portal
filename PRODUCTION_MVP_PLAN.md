@@ -34,7 +34,7 @@ Verify against code, not the doc. Key real-state facts:
 | B3 | Connect 1 real IG Business token; run full brief→published test | Blocker | 4h | ⬜ |
 | B4 | Version-control n8n video-assembly workflow + reconcile `extract-*` dup | Blocker | 3h | 🔶 `extract-*` done (06-01); assembly JSON pending operator n8n export |
 | C1 | fal.ai image 429 retry/backoff (`generate-image/route.ts`) | Critical | 2h | ✅ done (06-01) |
-| C2 | Harden IG OAuth `state` (random nonce, not base64 client_id) | Critical | 2h | ⬜ |
+| C2 | Harden IG OAuth `state` (random nonce, not base64 client_id) | Critical | 2h | ✅ done (06-01) |
 | C3 | Distributed rate limit (Upstash) — replace in-memory limiter | Critical | 3h | ⬜ |
 | C4 | Restrict public storage buckets from listing | Critical | 1h | 🔁 SQL ready |
 | C5 | Failure-path UX: surface `status=failed` + retry generation | Critical | 4h | ⬜ |
@@ -53,6 +53,7 @@ Verify against code, not the doc. Key real-state facts:
 ## Session log (auto-maintained — append newest at top, never delete history)
 
 ### 2026-06-01 — session 2
+- **C2 done:** IG OAuth `state` is now HMAC-signed + time-limited (`src/lib/oauth-state.ts`, keyed on `WEBHOOK_SECRET`, 10-min TTL). Initiation (`auth/instagram/route.ts`) signs; callback verifies + rejects forged/expired state (closes OAuth CSRF). Note: in-flight old-format flows during deploy will need a re-click.
 - **B4 (part):** reconciled `extract-*` duplication. Verified `extract-learnings` is canonical (auth'd, writes `learned_preferences`+`approved_examples`, wired into 3 n8n workflows + brand page + approval trigger). Deleted orphaned, unauthenticated `extract-preferences/route.ts` (referenced by nothing; git-recoverable). Remaining B4: commit the n8n video-assembly workflow JSON (needs operator export from DO).
 - Verified B1 live: Supabase security advisor returns **zero ERROR lints**; the 11 tables now show only INFO `rls_enabled_no_policy` (= deny-all intent). `social_accounts` sensitive-column ERROR resolved. → B1 marked ✅ done.
 - Confirmed operator completed the deploy: set `TOKEN_ENCRYPTION_KEY`, pushed, ran the RLS migration SQL.
@@ -93,8 +94,8 @@ DROP POLICY IF EXISTS allow_all_content_videos ON storage.objects;
 1. **B3 — IG connect + full E2E test** (proves the end-to-end claim; needs real Business token). 🔁 operator must supply token.
 2. **B4 — commit assembly workflow + reconcile `extract-*`** (removes dead code / unreproducible infra).
 3. **C5 — failure-recovery UI** (operator can't currently retry a failed item from the screen).
-4. **C2 — harden IG OAuth `state`** (random nonce, not base64 client_id).
-5. **H1 — verify brand-learning loop end to end** (thesis differentiator).
+4. **H1 — verify brand-learning loop end to end** (thesis differentiator).
+5. **C3 — distributed rate limit (Upstash)** (replace per-isolate limiter).
 
 ---
 
