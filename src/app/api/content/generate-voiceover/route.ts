@@ -11,8 +11,7 @@
 // acted moments. The cleanVoiceoverForSpeech() normaliser strips any forbidden
 // characters (colons, semicolons, parentheticals) that ElevenLabs reads literally.
 //
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 import { ElevenLabsClient } from 'elevenlabs'
 import { fal } from '@fal-ai/client'
@@ -137,21 +136,7 @@ function describeElevenError(e: any): { status: number | null; detail: string } 
   return { status, detail: String(bodyDetail).slice(0, 500) }
 }
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
-      },
-    }
-  )
-}
+function getSupabase() { return createServiceClient() }
 
 // mp3_44100_128 = 44.1 kHz / 128 kbps — works on ALL ElevenLabs plans including Starter.
 // 192 kbps requires Creator plan and returns a 403 with empty body on lower tiers,
@@ -173,7 +158,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'client_id, item_id, and voiceover are required' }, { status: 400 })
   }
 
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   // Brand-aware voice fallback: if no voice specified, use brand's preferred voice
   let voice_id = requested_voice_id || DEFAULT_VOICE_ID

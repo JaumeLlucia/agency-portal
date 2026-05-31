@@ -14,11 +14,11 @@
  * improve over time and become impossible for clients to replicate elsewhere.
  */
 
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { timingSafeEqual } from 'crypto'
+import { auth } from '@clerk/nextjs/server'
 
 async function verifyAccess(req: NextRequest): Promise<boolean> {
   const secret = process.env.WEBHOOK_SECRET
@@ -34,37 +34,16 @@ async function verifyAccess(req: NextRequest): Promise<boolean> {
     }
   }
 
-  // Path 2: authenticated browser session (operator triggering from UI)
-  // Uses anon key — only validates the session token, not DB access
+  // Path 2: Clerk session (operator triggering from UI)
   try {
-    const cookieStore = await cookies()
-    const anonSupabase = createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-      { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
-    )
-    const { data: { user } } = await anonSupabase.auth.getUser()
-    return !!user
+    const { userId } = await auth()
+    return !!userId
   } catch {
     return false
   }
 }
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs: {name: string; value: string; options: Record<string, unknown>}[]) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
-      },
-    }
-  )
-}
+function getSupabase() { return createServiceClient() }
 
 export async function POST(req: NextRequest) {
   if (!await verifyAccess(req)) {
@@ -79,7 +58,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'client_id is required' }, { status: 400 })
   }
 
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   // Fetch approved/published items — in the solo-operator workflow items go in_review → published
   // directly, so 'published' is functionally equivalent to 'approved' for learning purposes.

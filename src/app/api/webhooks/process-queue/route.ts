@@ -15,8 +15,7 @@
  * and the operator review queue — demonstrating fully hands-off content production.
  */
 
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { fal } from '@fal-ai/client'
@@ -57,20 +56,7 @@ function verifyWebhookSecret(req: NextRequest): boolean {
   }
 }
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs: { name: string; value: string; options: Record<string, unknown> }[]) =>
-          cs.forEach(({ name, value, options }) => cookieStore.set(name, value, options)),
-      },
-    }
-  )
-}
+function getSupabase() { return createServiceClient() }
 
 function extractJSON(text: string): any {
   let clean = text.replace(/```json\s*/gi, '').replace(/```\s*/g, '').trim()
@@ -147,7 +133,7 @@ async function generateAndStoreImage(
   imagePrompt: string,
   brand: Record<string, any>,
   item: Record<string, any>,
-  supabase: ReturnType<typeof createServerClient>
+  supabase: ReturnType<typeof createServiceClient>
 ): Promise<string | null> {
   try {
     const enrichedPrompt = buildBrandedImagePrompt(imagePrompt, brand, item.platform, item.content_type)
@@ -200,7 +186,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   // Fetch up to 2 items — keeps total processing under 45s (safe Vercel margin)
   const { data: pendingItems, error } = await supabase

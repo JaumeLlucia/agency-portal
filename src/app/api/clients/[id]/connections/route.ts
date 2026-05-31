@@ -3,26 +3,11 @@
 // CRUD for social_accounts — stores OAuth tokens per client per platform.
 // Used by the connections page for manual token management.
 
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 import { encryptToken, decryptToken, maskToken } from '@/lib/crypto-tokens'
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
-      },
-    }
-  )
-}
+function getSupabase() { return createServiceClient() }
 
 // GET — List connected accounts for a client
 export async function GET(
@@ -30,7 +15,7 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: clientId } = await params
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   const { data: accounts, error } = await supabase
     .from('social_accounts')
@@ -68,7 +53,7 @@ export async function POST(
     return NextResponse.json({ error: 'platform and access_token are required' }, { status: 400 })
   }
 
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   // Check if connection already exists
   const { data: existing } = await supabase
@@ -136,7 +121,7 @@ export async function DELETE(
     return NextResponse.json({ error: 'platform query parameter is required' }, { status: 400 })
   }
 
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   const { error } = await supabase
     .from('social_accounts')

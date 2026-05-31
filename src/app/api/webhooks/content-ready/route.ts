@@ -1,23 +1,9 @@
-import { createServerClient } from '@supabase/ssr'
+import { createServiceClient } from '@/lib/supabase-server'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import { timingSafeEqual } from 'crypto'
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
-      },
-    }
-  )
-}
+function getSupabase() { return createServiceClient() }
 
 function verifyWebhookSecret(req: NextRequest): boolean {
   const secret = process.env.WEBHOOK_SECRET
@@ -48,7 +34,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'client_id and platform are required' }, { status: 400 })
   }
 
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   const { data: item, error: itemError } = await supabase
     .from('content_items')

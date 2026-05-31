@@ -3,25 +3,11 @@
 // Stores in Supabase Storage content-videos bucket.
 // Used as manual voiceover fallback when TTS quality is insufficient.
 
-import { createServerClient } from '@supabase/ssr'
+import { createServiceClient } from '@/lib/supabase-server'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
-      },
-    }
-  )
-}
+function getSupabase() { return createServiceClient() }
 
 const ALLOWED_TYPES = ['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'audio/m4a', 'audio/mp4', 'audio/ogg']
 const MAX_SIZE_MB   = 25
@@ -50,7 +36,7 @@ export async function POST(req: NextRequest) {
   const ext      = file.name.split('.').pop()?.toLowerCase() || 'mp3'
   const filename = `${client_id}/${item_id}-voiceover-manual.${ext}`
 
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   const { error: uploadError } = await supabase.storage
     .from('content-videos')

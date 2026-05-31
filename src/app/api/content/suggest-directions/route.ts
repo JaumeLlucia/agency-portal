@@ -1,26 +1,11 @@
 // src/app/api/content/suggest-directions/route.ts
 // Fast, cheap direction suggestions — non-critical helper for the generation UI.
 // Uses brand tagline + pillar + content type only (not full DNA card).
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
-      },
-    }
-  )
-}
+function getSupabase() { return createServiceClient() }
 
 export async function POST(req: NextRequest) {
   try {
@@ -34,7 +19,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'client_id required' }, { status: 400 })
     }
 
-    const supabase = await getSupabase()
+    const supabase = getSupabase()
     const { data: brand } = await supabase
       .from('brand_profiles')
       .select('tagline, mission, brand_voice, content_pillars, target_audience')

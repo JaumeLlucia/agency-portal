@@ -11,8 +11,7 @@
 //   5. Stores video_job_id, sets status='generating'
 //   6. Returns immediately with { item_id, job_id, master_prompt }
 
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 import { fal } from '@fal-ai/client'
 import { runReelDirector } from '@/lib/reel-director'
@@ -23,21 +22,7 @@ export const maxDuration = 60
 
 fal.config({ credentials: process.env.FAL_API_KEY! })
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
-      },
-    }
-  )
-}
+function getSupabase() { return createServiceClient() }
 
 // fal.queue.submit with 429 retry (up to 3 attempts, 5s delay).
 async function submitToFal(
@@ -82,7 +67,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'client_id and item_id are required' }, { status: 400 })
   }
 
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   // ── Fetch all context in parallel ────────────────────────────────────────────
   const [

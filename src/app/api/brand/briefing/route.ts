@@ -4,26 +4,12 @@
 // Returns the extracted profile for operator review — nothing is saved until
 // the operator clicks "Apply" on the brand page.
 
-import { createServerClient } from '@supabase/ssr'
+import { createServiceClient } from '@/lib/supabase-server'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
-      },
-    }
-  )
-}
+function getSupabase() { return createServiceClient() }
 // -
 export async function POST(req: NextRequest) {
   const body      = await req.json()
@@ -33,7 +19,7 @@ export async function POST(req: NextRequest) {
   if (!client_id) return NextResponse.json({ error: 'client_id is required' }, { status: 400 })
   if (!raw_notes || raw_notes.length < 50) return NextResponse.json({ error: 'Notes too short — add more detail from the call' }, { status: 400 })
 
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   const { data: client } = await supabase
     .from('clients')

@@ -4,26 +4,12 @@
 // writes to brand_profiles.learned_preferences.
 // Call after 8+ approvals, or monthly via n8n.
 
-import { createServerClient } from '@supabase/ssr'
+import { createServiceClient } from '@/lib/supabase-server'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
-      },
-    }
-  )
-}
+function getSupabase() { return createServiceClient() }
 
 const MIN_APPROVALS = 8
 
@@ -34,7 +20,7 @@ export async function POST(req: NextRequest) {
 
   if (!client_id) return NextResponse.json({ error: 'client_id is required' }, { status: 400 })
 
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   const { data: brand } = await supabase
     .from('brand_profiles')

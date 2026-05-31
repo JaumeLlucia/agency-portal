@@ -1,24 +1,12 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { currentUser } from '@clerk/nextjs/server'
 import { PLATFORM_COLORS } from '@/lib/constants'
+import { createServiceClient } from '@/lib/supabase-server'
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        // Service role key doesn't use session cookies — no-op for setAll
-        setAll: () => {},
-      },
-    }
-  )
+function getSupabase() {
+  return createServiceClient()
 }
 
 function appUrl() {
@@ -89,7 +77,7 @@ function timeAgo(dateStr: string): string {
 }
 
 export default async function DashboardPage() {
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   // Block clients from accessing the operator dashboard
   const user = await currentUser()

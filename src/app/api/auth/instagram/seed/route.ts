@@ -6,26 +6,11 @@
 // Headers: x-webhook-secret: <WEBHOOK_SECRET>
 // Body: { "client_id": "<goikogrill uuid from supabase>" }
 
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 import { encryptToken } from '@/lib/crypto-tokens'
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
-      },
-    }
-  )
-}
+function getSupabase() { return createServiceClient() }
 
 export async function POST(req: NextRequest) {
   const secret = req.headers.get('x-webhook-secret')
@@ -52,7 +37,7 @@ export async function POST(req: NextRequest) {
   // Assume token was just issued — set expiry to 60 days from now
   const tokenExpiresAt = new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString()
 
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
   const { data: existing } = await supabase
     .from('social_accounts')
     .select('id')

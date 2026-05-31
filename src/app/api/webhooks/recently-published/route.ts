@@ -8,8 +8,7 @@
  * Returns: [{ id, client_id, platform, platform_post_id, published_at }]
  */
 
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 import { timingSafeEqual } from 'crypto'
 
@@ -24,20 +23,7 @@ function verifyWebhookSecret(req: NextRequest): boolean {
   }
 }
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs: { name: string; value: string; options: Record<string, unknown> }[]) =>
-          cs.forEach(({ name, value, options }) => cookieStore.set(name, value, options)),
-      },
-    }
-  )
-}
+function getSupabase() { return createServiceClient() }
 
 export async function POST(req: NextRequest) {
   if (!verifyWebhookSecret(req)) {
@@ -49,7 +35,7 @@ export async function POST(req: NextRequest) {
 
   const since = new Date(Date.now() - hoursAgo * 60 * 60 * 1000).toISOString()
 
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   const { data: items, error } = await supabase
     .from('content_items')

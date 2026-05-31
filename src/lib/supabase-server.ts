@@ -1,19 +1,19 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createClient } from '@supabase/supabase-js'
 
-export async function createServerSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
+/**
+ * Service-role Supabase client for server components and API routes.
+ *
+ * Uses createClient (not createServerClient from @supabase/ssr) so it never
+ * picks up a Supabase Auth session from browser request cookies. With the app
+ * using Clerk for auth, any lingering Supabase Auth session cookie would cause
+ * createServerClient to use the `authenticated` role JWT instead of the
+ * service_role key, silently bypassing the service role and hitting RLS deny
+ * policies. createClient has no session handling — it always uses the key
+ * passed to it, which is the service_role JWT.
+ */
+export function createServiceClient() {
+  return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs) =>
-          cs.forEach(({ name, value, options }) =>
-            cookieStore.set(name, value, options)
-          ),
-      },
-    }
+    process.env.SUPABASE_SERVICE_ROLE_KEY!
   )
 }

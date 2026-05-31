@@ -1,5 +1,4 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 import { fal } from '@fal-ai/client'
 import { buildBrandedImagePrompt, buildCarouselSlidePrompt, buildNegativePrompt, getBrandImageUrls } from '@/lib/brand-prompt'
@@ -18,21 +17,7 @@ export const maxDuration = 60
 
 fal.config({ credentials: process.env.FAL_API_KEY! })
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
-      },
-    }
-  )
-}
+function getSupabase() { return createServiceClient() }
 
 /**
  * Builds the fal.ai input object appropriate for the selected model family.
@@ -164,7 +149,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'client_id and prompt are required' }, { status: 400 })
   }
 
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   // Auto-resolve client tier when not provided — WF-GEN and runDirect don't
   // always pass it, which caused routeImageModel to always pick text-to-image.

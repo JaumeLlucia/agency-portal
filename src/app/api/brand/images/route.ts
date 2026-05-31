@@ -17,8 +17,7 @@
  * always passing every brand image to fal.ai.
  */
 
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
@@ -29,21 +28,7 @@ const KNOWN_TAGS = [
   'lifestyle', 'detail', 'packaging', 'campaign', 'exterior', 'interior',
 ] as const
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
-      },
-    }
-  )
-}
+function getSupabase() { return createServiceClient() }
 
 export async function GET(req: NextRequest) {
   const url = new URL(req.url)
@@ -52,7 +37,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: 'client_id is required' }, { status: 400 })
   }
 
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
   const { data, error } = await supabase
     .from('brand_image_assets')
     .select('*')
@@ -68,7 +53,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   let formData: FormData
   try {

@@ -10,8 +10,7 @@
  * Returns { published: N, failed: N }
  */
 
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 import { timingSafeEqual } from 'crypto'
 
@@ -26,20 +25,7 @@ function verifyWebhookSecret(req: NextRequest): boolean {
   }
 }
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs: { name: string; value: string; options: Record<string, unknown> }[]) =>
-          cs.forEach(({ name, value, options }) => cookieStore.set(name, value, options)),
-      },
-    }
-  )
-}
+function getSupabase() { return createServiceClient() }
 
 const PUBLISH_ROUTES: Record<string, string> = {
   instagram: '/api/publish/instagram',
@@ -52,7 +38,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app').replace(/\/$/, '')
 
   // Find all approved items whose scheduled time has passed

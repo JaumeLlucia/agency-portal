@@ -1,5 +1,4 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 import { getDefaultPlatforms } from '@/lib/tier-config'
 import { parseBody, ClientCreateSchema } from '@/lib/validate'
@@ -10,19 +9,7 @@ export async function POST(request: NextRequest) {
 
   const { name, industry, tier, email } = body
 
-  const cookieStore = await cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
-      },
-    }
-  )
+  const supabase = createServiceClient()
 
   const defaultPlatforms = getDefaultPlatforms(tier)
 

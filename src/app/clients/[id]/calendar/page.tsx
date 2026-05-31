@@ -1,7 +1,6 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
 import { revalidatePath } from 'next/cache'
 import CalendarShell from './CalendarShell'
+import { createServiceClient } from '@/lib/supabase-server'
 export const maxDuration = 60
 
 // Must be module-level, NOT inside the component body.
@@ -55,16 +54,7 @@ export default async function ClientCalendarPage({
   const lastDay = new Date(year, month + 1, 0, 23, 59, 59)
   const monthKey = `${year}-${String(month + 1).padStart(2, '0')}`
 
-  function makeSupabase(cookieStore: Awaited<ReturnType<typeof cookies>>) {
-    return createServerClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.SUPABASE_SERVICE_ROLE_KEY!,
-      { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
-    )
-  }
-
-  const cookieStore = await cookies()
-  const supabase = makeSupabase(cookieStore)
+  const supabase = createServiceClient()
 
   const [clientRes, itemsRes, calendarRes] = await Promise.all([
     supabase.from('clients').select('id, name, tier').eq('id', clientId).single(),
@@ -89,12 +79,7 @@ export default async function ClientCalendarPage({
     'use server'
     try {
       if (!calendarId) return { success: false, error: 'No calendar for this month' }
-      const cs = await cookies()
-      const db = createServerClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.SUPABASE_SERVICE_ROLE_KEY!,
-        { cookies: { getAll: () => cs.getAll(), setAll: () => {} } }
-      )
+      const db = createServiceClient()
       const { data: drafts, error } = await db
         .from('content_items')
         .select('id')
@@ -126,12 +111,7 @@ export default async function ClientCalendarPage({
 
       let allDone = false
       if (calendarId) {
-        const cs = await cookies()
-        const db = createServerClient(
-          process.env.NEXT_PUBLIC_SUPABASE_URL!,
-          process.env.SUPABASE_SERVICE_ROLE_KEY!,
-          { cookies: { getAll: () => cs.getAll(), setAll: () => {} } }
-        )
+        const db = createServiceClient()
         const { count: remaining } = await db
           .from('content_items')
           .select('*', { count: 'exact', head: true })
@@ -179,12 +159,7 @@ export default async function ClientCalendarPage({
     'use server'
     try {
       if (!calendarId) return { success: false, error: 'No calendar' }
-      const cs = await cookies()
-      const db = createServerClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL!,
-        process.env.SUPABASE_SERVICE_ROLE_KEY!,
-        { cookies: { getAll: () => cs.getAll(), setAll: () => {} } }
-      )
+      const db = createServiceClient()
       const ts = new Date().toISOString()
       await db.from('content_calendars')
         .update({ status: 'rejected', feedback, rejected_at: ts, updated_at: ts })

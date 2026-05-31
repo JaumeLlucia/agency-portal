@@ -5,25 +5,10 @@
  * DELETE → remove asset (and its storage object)
  */
 
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
-      },
-    }
-  )
-}
+function getSupabase() { return createServiceClient() }
 
 export async function PATCH(
   req: NextRequest,
@@ -31,7 +16,7 @@ export async function PATCH(
 ) {
   const { id } = await params
   const body = await req.json().catch(() => ({}))
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   const updates: Record<string, any> = { updated_at: new Date().toISOString() }
 
@@ -66,7 +51,7 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   const { data: row } = await supabase
     .from('brand_image_assets')

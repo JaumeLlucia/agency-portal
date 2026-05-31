@@ -14,8 +14,7 @@
  * Returns: { calendar_id, client_id, items_created }
  */
 
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 import { timingSafeEqual } from 'crypto'
 import {
@@ -37,20 +36,7 @@ function verifyWebhookSecret(req: NextRequest): boolean {
   }
 }
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs: { name: string; value: string; options: Record<string, unknown> }[]) =>
-          cs.forEach(({ name, value, options }) => cookieStore.set(name, value, options)),
-      },
-    }
-  )
-}
+function getSupabase() { return createServiceClient() }
 
 const VALID_CONTENT_TYPES = ['post', 'story', 'reel', 'carousel']
 
@@ -66,7 +52,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'client_id, month, and items are required' }, { status: 400 })
   }
 
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
   const now = new Date().toISOString()
 
   // Fetch client tier and platform list to enforce quota

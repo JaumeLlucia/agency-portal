@@ -4,8 +4,7 @@
 // Phase 2 (background via after()): Images generated in parallel, DB updated when done.
 // This split prevents n8n/Vercel timeouts — the caller gets a fast 200 OK.
 
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
+import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest, after } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
 import { fal } from '@fal-ai/client'
@@ -24,21 +23,7 @@ export const maxDuration = 300
 
 fal.config({ credentials: process.env.FAL_API_KEY! })
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
-      },
-    }
-  )
-}
+function getSupabase() { return createServiceClient() }
 
 async function fetchImageAsBase64(url: string): Promise<{ data: string; media_type: string } | null> {
   try {
@@ -84,7 +69,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'client_id and item_id are required' }, { status: 400 })
   }
 
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   const [{ data: brand }, { data: existingItem }] = await Promise.all([
     supabase.from('brand_profiles').select('*').eq('client_id', client_id).single(),

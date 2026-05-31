@@ -1,5 +1,3 @@
-import { createServerClient } from '@supabase/ssr'
-import { cookies } from 'next/headers'
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import InviteButton from './InviteButton'
@@ -11,18 +9,14 @@ import {
   sanitizePlatforms,
   getDefaultPlatforms,
 } from '@/lib/tier-config'
+import { createServiceClient } from '@/lib/supabase-server'
 
 async function changeTier(formData: FormData) {
   'use server'
   const clientId = formData.get('client_id') as string
   const tier = formData.get('tier') as string
   if (!clientId || !tier) return
-  const cookieStore = await cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
-  )
+  const supabase = createServiceClient()
   await supabase.from('clients')
     .update({ tier, updated_at: new Date().toISOString() })
     .eq('id', clientId)
@@ -34,12 +28,7 @@ async function changeStatus(formData: FormData) {
   const clientId = formData.get('client_id') as string
   const status = formData.get('status') as string
   if (!clientId || !status) return
-  const cookieStore = await cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
-  )
+  const supabase = createServiceClient()
   await supabase.from('clients')
     .update({ status, updated_at: new Date().toISOString() })
     .eq('id', clientId)
@@ -54,12 +43,7 @@ async function changePlatforms(formData: FormData) {
   if (!clientId) return
   const resolvedTier = isValidTier(tier) ? tier : 'starter'
   const platforms = sanitizePlatforms(selected, resolvedTier)
-  const cookieStore = await cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
-  )
+  const supabase = createServiceClient()
   await supabase.from('clients')
     .update({ platforms, updated_at: new Date().toISOString() })
     .eq('id', clientId)
@@ -73,12 +57,7 @@ async function changeEmail(formData: FormData) {
   if (!clientId) return
   const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
   if (email && !emailRegex.test(email)) return
-  const cookieStore = await cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
-  )
+  const supabase = createServiceClient()
   await supabase.from('clients')
     .update({ email: email || null, updated_at: new Date().toISOString() })
     .eq('id', clientId)
@@ -89,12 +68,7 @@ async function deleteClient(formData: FormData) {
   'use server'
   const id = formData.get('client_id') as string
   if (!id) return
-  const cookieStore = await cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { cookies: { getAll: () => cookieStore.getAll(), setAll: () => {} } }
-  )
+  const supabase = createServiceClient()
   await supabase.from('content_items').delete().eq('client_id', id)
   await supabase.from('brand_profiles').delete().eq('client_id', id)
   await supabase.from('clients').delete().eq('id', id)
@@ -103,17 +77,7 @@ async function deleteClient(formData: FormData) {
 
 export default async function ClientDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params
-  const cookieStore = await cookies()
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: () => {},
-      },
-    }
-  )
+  const supabase = createServiceClient()
 
   const { data: client, error: clientError } = await supabase
     .from('clients')

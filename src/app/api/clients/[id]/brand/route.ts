@@ -1,30 +1,16 @@
-import { createServerClient } from '@supabase/ssr'
+import { createServiceClient } from '@/lib/supabase-server'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import { parseBody, BrandProfileSchema } from '@/lib/validate'
 
-async function getSupabase() {
-  const cookieStore = await cookies()
-  return createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    {
-      cookies: {
-        getAll: () => cookieStore.getAll(),
-        setAll: (cs) => cs.forEach(({ name, value, options }) =>
-          cookieStore.set(name, value, options)
-        ),
-      },
-    }
-  )
-}
+function getSupabase() { return createServiceClient() }
 
 export async function GET(
   _req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id: client_id } = await params
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   const { data: brand, error } = await supabase
     .from('brand_profiles')
@@ -47,7 +33,7 @@ export async function POST(
   const { data: body, error: validationError } = await parseBody(req, BrandProfileSchema)
   if (validationError) return validationError
 
-  const supabase = await getSupabase()
+  const supabase = getSupabase()
 
   const { data: client } = await supabase
     .from('clients')
