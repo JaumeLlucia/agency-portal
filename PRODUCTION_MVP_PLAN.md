@@ -20,7 +20,7 @@
 Verify against code, not the doc. Key real-state facts:
 - Auth = **Clerk** (not Supabase magic link). Stripe + Sentry are **built** (doc says "not started").
 - IG + LinkedIn + TikTok publishing are **fully implemented**; blocked only on real OAuth tokens.
-- Zero automated tests. `extract-learnings` and `extract-preferences` both exist (half-finished rename).
+- Zero automated tests. (Resolved 06-01: `extract-preferences` orphan removed; `extract-learnings` is canonical.)
 - Video-assembly n8n workflow is **not** version-controlled.
 
 ---
@@ -32,7 +32,7 @@ Verify against code, not the doc. Key real-state facts:
 | B1 | Enable RLS deny-all on 11 tables; lock `social_accounts` | Blocker | 8h | ✅ done (verified 06-01, 0 ERROR lints) |
 | B2 | Encrypt OAuth tokens at rest (AES-256-GCM) | Blocker | 4h | ✅ done |
 | B3 | Connect 1 real IG Business token; run full brief→published test | Blocker | 4h | ⬜ |
-| B4 | Version-control n8n video-assembly workflow + reconcile `extract-*` dup | Blocker | 3h | ⬜ |
+| B4 | Version-control n8n video-assembly workflow + reconcile `extract-*` dup | Blocker | 3h | 🔶 `extract-*` done (06-01); assembly JSON pending operator n8n export |
 | C1 | fal.ai image 429 retry/backoff (`generate-image/route.ts`) | Critical | 2h | ✅ done (06-01) |
 | C2 | Harden IG OAuth `state` (random nonce, not base64 client_id) | Critical | 2h | ⬜ |
 | C3 | Distributed rate limit (Upstash) — replace in-memory limiter | Critical | 3h | ⬜ |
@@ -53,6 +53,7 @@ Verify against code, not the doc. Key real-state facts:
 ## Session log (auto-maintained — append newest at top, never delete history)
 
 ### 2026-06-01 — session 2
+- **B4 (part):** reconciled `extract-*` duplication. Verified `extract-learnings` is canonical (auth'd, writes `learned_preferences`+`approved_examples`, wired into 3 n8n workflows + brand page + approval trigger). Deleted orphaned, unauthenticated `extract-preferences/route.ts` (referenced by nothing; git-recoverable). Remaining B4: commit the n8n video-assembly workflow JSON (needs operator export from DO).
 - Verified B1 live: Supabase security advisor returns **zero ERROR lints**; the 11 tables now show only INFO `rls_enabled_no_policy` (= deny-all intent). `social_accounts` sensitive-column ERROR resolved. → B1 marked ✅ done.
 - Confirmed operator completed the deploy: set `TOKEN_ENCRYPTION_KEY`, pushed, ran the RLS migration SQL.
 - **C1 done:** added `runFalWithRetry()` in `generate-image/route.ts` (retry 429/5xx/network with backoff + Retry-After; persistent 429 now returns 429 not 500).
