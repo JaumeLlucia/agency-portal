@@ -110,6 +110,41 @@ function buildFalInput(params: {
   }
 }
 
+/**
+ * Runs a fal.ai model with retry + exponential backoff on transient failures.
+ *
+ * fal.ai returns HTTP 429 when the account's concurrency / rate limit is hit — a
+ * single calendar-wide "generate all" can easily trip this. Without retry those
+ * requests surfaced as hard 500s and the content item was left with no image.
+ * We retry 429, 5xx, and network blips with backoff (honoring Retry-After when
+ * present); 4xx input errors fail fast. Total worst-case backoff (~1+2+4s) fits
+ * comfortably inside the route's 60s maxDuration.
+ */
+async function runFalWithRetry(model: string, input: Record<string, any>, maxAttempts = 4): Promise<any> {
+  let lastErr: any
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      return await fal.run(model as any, { input })
+    } catch (err: any) {
+      lastErr = err
+      const status: number | undefined = err?.status ?? err?.response?.status
+      const isNetwork = status === undefined &&
+        /fetch failed|network|ECONNRESET|ETIMEDOUT|socket hang up|EAI_AGAIN/i.test(err?.message || '')
+      const retriable = status === 429 || (typeof status === 'number' && status >= 500) || isNetwork
+      if (!retriable || attempt === maxAttempts) throw err
+
+      const retryAfterHeader = Number(err?.headers?.['retry-after'] ?? err?.response?.headers?.['retry-after'])
+      const backoffMs = Number.isFinite(retryAfterHeader) && retryAfterHeader > 0
+        ? Math.min(retryAfterHeader * 1000, 10_000)
+        : Math.min(8000, 2 ** (attempt - 1) * 1000) + Math.floor(Math.random() * 300)
+
+      console.warn(`[generate-image] fal.ai ${status ?? 'network'} on attempt ${attempt}/${maxAttempts}; retrying in ${backoffMs}ms`)
+      await new Promise((r) => setTimeout(r, backoffMs))
+    }
+  }
+  throw lastErr
+}
+
 export async function POST(req: NextRequest) {
   const body = await req.json()
 
@@ -255,9 +290,15 @@ export async function POST(req: NextRequest) {
 
   let falResult: any
   try {
-    falResult = await fal.run(effectiveModel as any, { input: falInput })
+    falResult = await runFalWithRetry(effectiveModel, falInput)
   } catch (err: any) {
-    return NextResponse.json({ error: `Image generation failed: ${err.message}` }, { status: 500 })
+    const status: number | undefined = err?.status ?? err?.response?.status
+    const isRate = status === 429
+    // Surface 429 as 429 (not 500) so n8n / the caller can back off and requeue.
+    return NextResponse.json(
+      { error: `Image generation failed${isRate ? ' (rate limited after retries)' : ''}: ${err.message}` },
+      { status: isRate ? 429 : 500 }
+    )
   }
 
   const imageUrl = falResult?.data?.images?.[0]?.url ?? falResult?.images?.[0]?.url

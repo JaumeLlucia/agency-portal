@@ -1,0 +1,119 @@
+# Production MVP Plan — AI Content Agency Portal
+
+> **Living document.** This is the single source of truth for taking the portal from
+> thesis prototype to a client-facing MVP. Update the status markers as work lands.
+> To resume in a new session: "open PRODUCTION_MVP_PLAN.md and continue."
+>
+> Status legend: ✅ done · 🔶 in progress · ⬜ not started · 🔁 manual (operator action)
+
+**Last updated:** 2026-06-01
+**Launch platform (decided):** Instagram first
+**Data access model (decided):** Service-role-only + deny-anon RLS
+**Live DB:** `agency-prod` / `wfkfeekblyihgwzhjhrg` (eu-central-1)
+**Prod URL:** Vercel (Clerk auth) · n8n on Digital Ocean `144.126.238.132`
+
+---
+
+## ⚠️ Read first: docs vs reality
+
+`context.md` is stale (frozen at "v2.6 / Session 17"). The code is several sessions ahead.
+Verify against code, not the doc. Key real-state facts:
+- Auth = **Clerk** (not Supabase magic link). Stripe + Sentry are **built** (doc says "not started").
+- IG + LinkedIn + TikTok publishing are **fully implemented**; blocked only on real OAuth tokens.
+- Zero automated tests. `extract-learnings` and `extract-preferences` both exist (half-finished rename).
+- Video-assembly n8n workflow is **not** version-controlled.
+
+---
+
+## Priority matrix (the master list)
+
+| # | Item | Tier | Effort | Status |
+|---|---|---|---|---|
+| B1 | Enable RLS deny-all on 11 tables; lock `social_accounts` | Blocker | 8h | ✅ done (verified 06-01, 0 ERROR lints) |
+| B2 | Encrypt OAuth tokens at rest (AES-256-GCM) | Blocker | 4h | ✅ done |
+| B3 | Connect 1 real IG Business token; run full brief→published test | Blocker | 4h | ⬜ |
+| B4 | Version-control n8n video-assembly workflow + reconcile `extract-*` dup | Blocker | 3h | ⬜ |
+| C1 | fal.ai image 429 retry/backoff (`generate-image/route.ts`) | Critical | 2h | ✅ done (06-01) |
+| C2 | Harden IG OAuth `state` (random nonce, not base64 client_id) | Critical | 2h | ⬜ |
+| C3 | Distributed rate limit (Upstash) — replace in-memory limiter | Critical | 3h | ⬜ |
+| C4 | Restrict public storage buckets from listing | Critical | 1h | 🔁 SQL ready |
+| C5 | Failure-path UX: surface `status=failed` + retry generation | Critical | 4h | ⬜ |
+| H1 | Reconcile + verify brand-learning loop end to end | High | 4h | ⬜ |
+| H2 | Token-refresh job before IG 60-day / LinkedIn expiry | High | 3h | ⬜ |
+| H3 | Wire provider fallback into image/caption routes | High | 6h | ⬜ |
+| M1 | ROI / proof-of-service report export | Medium | 5h | ⬜ |
+| M2 | Finish Stripe subscription lifecycle / invoicing | Medium | 5h | ⬜ |
+| M3 | IG analytics ingestion (WF-14) | Medium | 6h | ⬜ |
+| M4 | `operator_notifications` cleanup (749 rows, unbounded) | Medium | 1h | ⬜ |
+| DOC | Rewrite `context.md` to v3.0 (reconcile with reality) | Medium | 2h | ⬜ |
+| L2 | Repo housekeeping: stray shell-artifact + mojibake `Ôé¼8` files | Low | 1h | ⬜ |
+
+---
+
+## Session log (auto-maintained — append newest at top, never delete history)
+
+### 2026-06-01 — session 2
+- Verified B1 live: Supabase security advisor returns **zero ERROR lints**; the 11 tables now show only INFO `rls_enabled_no_policy` (= deny-all intent). `social_accounts` sensitive-column ERROR resolved. → B1 marked ✅ done.
+- Confirmed operator completed the deploy: set `TOKEN_ENCRYPTION_KEY`, pushed, ran the RLS migration SQL.
+- **C1 done:** added `runFalWithRetry()` in `generate-image/route.ts` (retry 429/5xx/network with backoff + Retry-After; persistent 429 now returns 429 not 500).
+- Created `PRODUCTION_MVP_PLAN.md` tracking + memory pointer; committed plan to git.
+- ⚠️ Correction queued: `append_approved_example` is still anon-executable because the default `EXECUTE` grant is to `PUBLIC` (last session's revoke targeted anon/authenticated only). See remaining-WARN SQL below.
+
+### 2026-05-31 — session 1
+- **Full production audit** (code + live DB + git). Found context.md stale; reconciled real state.
+- **Security fix (code, type-clean):** `src/lib/crypto-tokens.ts` AES-256-GCM (key via scrypt(`TOKEN_ENCRYPTION_KEY`), `enc:v1:<iv>:<tag>:<cipher>`, legacy plaintext passthrough). Encrypt on write (`auth/instagram/{callback,seed,refresh}`, `clients/[id]/connections` POST); decrypt on use (`publish/{instagram,linkedin,tiktok}`, `auth/instagram/refresh`, masked displays).
+- `GET /api/portal/items` (service-role) + moved 3 portal pages off browser anon queries (B1 prerequisite).
+- `env.ts` — `TOKEN_ENCRYPTION_KEY` optional. Delivered RLS deny-all migration SQL.
+
+---
+
+## 🔁 Pending operator actions
+- [x] Set `TOKEN_ENCRYPTION_KEY`, push, run RLS migration SQL (done before 06-01)
+- [x] Re-run Supabase security advisor → zero ERROR lints (verified 06-01)
+- [ ] Dashboard toggles: leaked-password protection (Auth) + daily backups/PITR (Database) — still WARN
+- [ ] Run remaining-WARN hardening SQL below (optional, clears the rest of the advisor)
+
+### Remaining-WARN hardening SQL (corrected)
+```sql
+-- Fix: default EXECUTE grant is to PUBLIC, so revoke from PUBLIC too.
+REVOKE EXECUTE ON FUNCTION public.append_approved_example(uuid, uuid, text, text, text) FROM PUBLIC;
+-- Pin function search_path (WARN 0011)
+ALTER FUNCTION public.update_updated_at() SET search_path = public;
+ALTER FUNCTION public.append_approved_example(uuid, uuid, text, text, text) SET search_path = public;
+-- Stop public buckets being listable (public object URLs keep working — verify display after)
+DROP POLICY IF EXISTS allow_all_content_images ON storage.objects;
+DROP POLICY IF EXISTS allow_all_content_videos ON storage.objects;
+```
+
+---
+
+## Next critical-path steps (recommended order)
+
+1. **B3 — IG connect + full E2E test** (proves the end-to-end claim; needs real Business token). 🔁 operator must supply token.
+2. **B4 — commit assembly workflow + reconcile `extract-*`** (removes dead code / unreproducible infra).
+3. **C5 — failure-recovery UI** (operator can't currently retry a failed item from the screen).
+4. **C2 — harden IG OAuth `state`** (random nonce, not base64 client_id).
+5. **H1 — verify brand-learning loop end to end** (thesis differentiator).
+
+---
+
+## Launch readiness gate (must-have before pitching clients)
+- [x] RLS enabled + tokens protected (B1 ✅ verified 06-01 · B2 ✅)
+- [ ] End-to-end pipeline tested to a published post (B3)
+- [x] Approval/review workflow functional (operator + client portal)
+- [ ] Error handling on critical paths (C1 ✅ · C5 ⬜)
+- [ ] Monitoring/alerting (Sentry present; needs DSN + client init + 1 alert)
+- [ ] Security audit closed (advisor ERRORs → zero)
+- [ ] Brand-learning loop verified (H1)
+
+---
+
+## Reference: where things live
+- Token crypto: `src/lib/crypto-tokens.ts` · env validation: `src/lib/env.ts`
+- Auth + rate limit: `src/middleware.ts` (Clerk + in-memory limiter)
+- Publishing: `src/app/api/publish/{instagram,linkedin,tiktok}/route.ts`
+- Portal data feed: `src/app/api/portal/items/route.ts`
+- Brand prompt (single source): `src/lib/brand-prompt.ts`
+- Calendar engine: `generate-calendar.ts` (pure TS, not n8n)
+- n8n workflows: `n8n/` (note: video-assembly JSON missing)
+- Related memory: `production_audit_2026_05.md`, `token_encryption.md`
