@@ -4,6 +4,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
+import { decryptToken, maskToken } from '@/lib/crypto-tokens'
 
 async function getSupabase() {
   const cookieStore = await cookies()
@@ -35,9 +36,7 @@ export async function GET(req: NextRequest) {
 
   const masked = (accounts || []).map(a => ({
     ...a,
-    access_token: a.access_token
-      ? `${a.access_token.slice(0, 4)}...${a.access_token.slice(-4)}`
-      : null,
+    access_token: a.access_token ? maskToken(decryptToken(a.access_token)) : null,
     connected: !!a.access_token,
     scopes: [],
   }))

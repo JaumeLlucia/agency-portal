@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
+import { decryptToken } from '@/lib/crypto-tokens'
 
 async function getSupabase() {
   const cookieStore = await cookies()
@@ -58,7 +59,7 @@ export async function POST(req: NextRequest) {
     }, { status: 400 })
   }
 
-  const accessToken = account.access_token
+  const accessToken = decryptToken(account.access_token)
   // Prefer company page (org URN), fall back to personal
   const authorUrn = account.linkedin_org_urn || account.linkedin_person_urn
 

@@ -1,12 +1,6 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { createBrowserClient } from '@supabase/ssr'
-
-const supabase = createBrowserClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-)
 
 const PLATFORM_COLORS: Record<string, string> = {
   instagram: '#C4956A',
@@ -56,40 +50,23 @@ export default function ClientPortalPage() {
   }, [])
 
   async function loadData() {
-    const meRes = await fetch('/api/portal/me')
-    if (!meRes.ok) return
-    const { client: clientData } = await meRes.json()
-    if (!clientData) return
-    setClient(clientData)
-
-    // Load stats + content
-    const [items, published, pending, calItems, briefData] = await Promise.all([
-      supabase.from('content_items')
-        .select('id, platform, content_type, status, caption, image_url, created_at')
-        .eq('client_id', clientData.id)
-        .order('created_at', { ascending: false })
-        .limit(6),
-      supabase.from('content_items')
-        .select('*', { count: 'exact', head: true })
-        .eq('client_id', clientData.id)
-        .eq('status', 'published'),
-      supabase.from('content_items')
-        .select('*', { count: 'exact', head: true })
-        .eq('client_id', clientData.id)
-        .in('status', ['in_review', 'client_review', 'approved']),
-      // Count draft topic cards awaiting pre-approval
-      supabase.from('content_items')
-        .select('id, status', { count: 'exact' })
-        .eq('client_id', clientData.id)
-        .eq('status', 'draft'),
-      // Fetch existing brief for next month
+    const [itemsRes, briefData] = await Promise.all([
+      fetch('/api/portal/items').then(r => (r.ok ? r.json() : null)),
       fetch(`/api/portal/campaign-direction?month=${getNextMonth()}`).then(r => r.json()),
     ])
 
-    setRecentContent(items.data || [])
-    setPublishedCount(published.count || 0)
-    setPendingCount(pending.count || 0)
-    setDraftCount(calItems.count || 0)
+    if (!itemsRes?.client) return
+    setClient(itemsRes.client)
+
+    // The endpoint returns all of this client's items (created_at desc). Derive
+    // every stat from that single payload instead of multiple anon count queries.
+    const items: any[] = itemsRes.items || []
+    setRecentContent(items.slice(0, 6))
+    setPublishedCount(items.filter(i => i.status === 'published').length)
+    setPendingCount(items.filter(i => ['in_review', 'client_review', 'approved'].includes(i.status)).length)
+    setDraftCount(items.filter(i => i.status === 'draft').length)
+    setAwaitingReview(items.filter(i => i.status === 'client_review').slice(0, 3))
+
     if (briefData?.campaign_direction) {
       setExistingBrief(briefData.campaign_direction)
       setBriefText(briefData.campaign_direction)
@@ -97,17 +74,6 @@ export default function ClientPortalPage() {
     if (briefData?.calendar_status) {
       setCalendarStatus(briefData.calendar_status)
     }
-
-    // Items awaiting client review
-    const { data: reviewItems } = await supabase
-      .from('content_items')
-      .select('id, platform, content_type, status, caption, image_url, scheduled_at')
-      .eq('client_id', clientData.id)
-      .eq('status', 'client_review')
-      .order('scheduled_at', { ascending: true })
-      .limit(3)
-
-    setAwaitingReview(reviewItems || [])
   }
 
   async function saveBrief() {

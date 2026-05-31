@@ -6,6 +6,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
+import { encryptToken } from '@/lib/crypto-tokens'
 
 async function getSupabase() {
   const cookieStore = await cookies()
@@ -109,7 +110,7 @@ export async function GET(req: NextRequest) {
       await supabase
         .from('social_accounts')
         .update({
-          access_token: longToken,
+          access_token: encryptToken(longToken),
           platform_user_id: igUserId,
           token_expires_at: tokenExpiresAt,
           updated_at: new Date().toISOString(),
@@ -121,7 +122,7 @@ export async function GET(req: NextRequest) {
         .insert({
           client_id: clientId,
           platform: 'instagram',
-          access_token: longToken,
+          access_token: encryptToken(longToken),
           platform_user_id: igUserId,
           ig_user_id: igUserId,
           token_expires_at: tokenExpiresAt,

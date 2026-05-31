@@ -1,6 +1,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
+import { decryptToken } from '@/lib/crypto-tokens'
 
 export const maxDuration = 60
 
@@ -83,7 +84,7 @@ export async function POST(req: NextRequest) {
     .eq('platform', 'instagram')
     .single()
 
-  const accessToken = account?.access_token
+  const accessToken = decryptToken(account?.access_token)
   const igUserId = account?.platform_user_id
 
   if (!accessToken || !igUserId) {

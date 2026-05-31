@@ -5,6 +5,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
+import { encryptToken, decryptToken } from '@/lib/crypto-tokens'
 
 async function getSupabase() {
   const cookieStore = await cookies()
@@ -54,8 +55,9 @@ export async function POST(req: NextRequest) {
   }
 
   try {
+    const currentToken = decryptToken(account.access_token)
     const refreshRes = await fetch(
-      `https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${account.access_token}`
+      `https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${currentToken}`
     )
     const refreshData = await refreshRes.json()
 
@@ -71,7 +73,7 @@ export async function POST(req: NextRequest) {
     await supabase
       .from('social_accounts')
       .update({
-        access_token: newToken,
+        access_token: encryptToken(newToken),
         token_expires_at: tokenExpiresAt,
         updated_at: new Date().toISOString(),
       })

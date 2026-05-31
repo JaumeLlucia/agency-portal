@@ -2,12 +2,6 @@
 
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
-import { createBrowserClient } from '@supabase/ssr'
-  
-const supabase = createBrowserClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-)
 
 const PLATFORM_COLORS: Record<string, string> = {
   instagram: '#C4956A',
@@ -50,26 +44,24 @@ export default function ClientCalendarPage() {
   }, [currentMonth])
 
   async function loadData() {
-    const meRes = await fetch('/api/portal/me')
-    if (!meRes.ok) return
-    const { client: clientData } = await meRes.json()
+    const res = await fetch('/api/portal/items')
+    if (!res.ok) return
+    const { client: clientData, items } = await res.json()
     if (!clientData) return
     setClient(clientData)
 
+    // Keep only items scheduled in the month being viewed, ascending by date.
     const [y, m] = currentMonth.split('-').map(Number)
-    const firstDay = new Date(y, m - 1, 1).toISOString()
-    const lastDay  = new Date(y, m, 0, 23, 59, 59).toISOString()
+    const inMonth = (items || [])
+      .filter((i: any) => {
+        if (!i.scheduled_at) return false
+        const d = new Date(i.scheduled_at)
+        return d.getFullYear() === y && d.getMonth() + 1 === m
+      })
+      .sort((a: any, b: any) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime())
 
-    const { data: allItems } = await supabase
-      .from('content_items')
-      .select('id, platform, platforms, content_type, status, caption, image_url, scheduled_at, title, pillar, direction, rationale, brief_revision_count')
-      .eq('client_id', clientData.id)
-      .gte('scheduled_at', firstDay)
-      .lte('scheduled_at', lastDay)
-      .order('scheduled_at', { ascending: true })
-
-    const drafts  = (allItems || []).filter(i => i.status === 'draft')
-    const actives = (allItems || []).filter(i => i.status !== 'draft' && i.status !== 'rejected' && i.status !== 'discarded')
+    const drafts  = inMonth.filter((i: any) => i.status === 'draft')
+    const actives = inMonth.filter((i: any) => i.status !== 'draft' && i.status !== 'rejected' && i.status !== 'discarded')
 
     setDraftItems(drafts)
     setActiveItems(actives)

@@ -6,6 +6,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
+import { encryptToken, decryptToken, maskToken } from '@/lib/crypto-tokens'
 
 async function getSupabase() {
   const cookieStore = await cookies()
@@ -40,12 +41,11 @@ export async function GET(
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 
-  // Mask tokens in response — only show first/last 4 chars
+  // Mask tokens in response — decrypt first so the preview shows the real
+  // first/last 4 chars rather than the enc:v1 ciphertext envelope.
   const masked = (accounts || []).map(a => ({
     ...a,
-    access_token: a.access_token
-      ? `${a.access_token.slice(0, 4)}...${a.access_token.slice(-4)}`
-      : null,
+    access_token: a.access_token ? maskToken(decryptToken(a.access_token)) : null,
     connected: !!a.access_token,
   }))
 
@@ -80,7 +80,7 @@ export async function POST(
 
   if (existing) {
     // Update existing
-    const updateData: any = { access_token, updated_at: new Date().toISOString() }
+    const updateData: any = { access_token: encryptToken(access_token), updated_at: new Date().toISOString() }
     if (platform_user_id) updateData.platform_user_id = platform_user_id
     // LinkedIn-specific: store URN in the right field
     if (platform === 'linkedin' && platform_user_id) {
@@ -103,7 +103,7 @@ export async function POST(
     const insertData: any = {
       client_id: clientId,
       platform,
-      access_token,
+      access_token: encryptToken(access_token),
       platform_user_id: platform_user_id || null,
       connected_at: new Date().toISOString(),
     }

@@ -1,12 +1,6 @@
 'use client'
 
 import { useState, useEffect } from 'react'
-import { createBrowserClient } from '@supabase/ssr'
-
-const supabase = createBrowserClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL!,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-)
 
 const PLATFORM_COLORS: Record<string, string> = {
   instagram: '#C4956A',
@@ -59,24 +53,20 @@ export default function ClientContentPage() {
   }, [])
 
   async function loadData() {
-    const meRes = await fetch('/api/portal/me')
-    if (!meRes.ok) return
-    const { client } = await meRes.json()
+    const res = await fetch('/api/portal/items')
+    if (!res.ok) return
+    const { client, items } = await res.json()
     if (!client) return
     setClientId(client.id)
 
-    const { data: items } = await supabase
-      .from('content_items')
-      .select('id, platform, platforms, content_type, status, caption, image_url, hashtags, scheduled_at, published_at, created_at, title')
-      .eq('client_id', client.id)
-      .not('status', 'in', '("draft","pending_generation","rejected")')
-      .order('created_at', { ascending: false })
+    // Endpoint returns all of this client's items (created_at desc). Filter out
+    // pre-review states client-side to match what clients should see.
+    const visible: Item[] = (items || []).filter(
+      (i: Item) => !['draft', 'pending_generation', 'rejected'].includes(i.status)
+    )
 
-    const review = (items || []).filter(i => i.status === 'client_review')
-    const others = (items || []).filter(i => i.status !== 'client_review')
-
-    setReviewItems(review)
-    setOtherItems(others)
+    setReviewItems(visible.filter(i => i.status === 'client_review'))
+    setOtherItems(visible.filter(i => i.status !== 'client_review'))
     setLoaded(true)
   }
 

@@ -25,6 +25,9 @@ const optional = [
   'DEEPSEEK_API_KEY',
   'STRIPE_SECRET_KEY',
   'SENTRY_DSN',
+  // Encrypts OAuth tokens at rest in social_accounts. Strongly recommended in
+  // production — without it, tokens are stored in plaintext (see lib/crypto-tokens.ts).
+  'TOKEN_ENCRYPTION_KEY',
 ] as const
 
 function validateEnv() {

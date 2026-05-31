@@ -7,6 +7,7 @@
 import { createServerClient } from '@supabase/ssr'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
+import { decryptToken } from '@/lib/crypto-tokens'
 
 async function getSupabase() {
   const cookieStore = await cookies()
@@ -64,7 +65,7 @@ export async function POST(req: NextRequest) {
     }, { status: 400 })
   }
 
-  const accessToken = account.access_token
+  const accessToken = decryptToken(account.access_token)
 
   try {
     // Build caption with hashtags
