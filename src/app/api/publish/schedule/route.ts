@@ -64,7 +64,10 @@ export async function POST(req: NextRequest) {
         try {
           const res = await fetch(endpoint, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              'x-webhook-secret': process.env.WEBHOOK_SECRET || '',
+            },
             body: JSON.stringify({ item_id: item.id, platform }),
           })
 

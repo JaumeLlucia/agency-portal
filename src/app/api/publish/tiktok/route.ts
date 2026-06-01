@@ -7,10 +7,15 @@
 import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 import { decryptToken } from '@/lib/crypto-tokens'
+import { verifyPublishAccess } from '@/lib/publish-auth'
 
 function getSupabase() { return createServiceClient() }
 
 export async function POST(req: NextRequest) {
+  if (!await verifyPublishAccess(req)) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
   const body = await req.json()
   const item_id = String(body.item_id || '').trim().slice(0, 36)
 

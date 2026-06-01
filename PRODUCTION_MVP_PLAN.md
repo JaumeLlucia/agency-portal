@@ -38,7 +38,7 @@ Verify against code, not the doc. Key real-state facts:
 | C3 | Distributed rate limit (Upstash) — replace in-memory limiter | Critical | 3h | ⬜ deferred — no Redis creds; in-memory limiter acceptable at current scale |
 | C4 | Restrict public storage buckets from listing | Critical | 1h | 🔁 SQL ready |
 | C5 | Failure-path UX: surface `status=failed` + retry generation | Critical | 4h | ✅ done (06-01) |
-| C6 | Authenticate `/api/publish/*` (currently only rate-limited, no auth) | Critical | 2h | ⬜ found 06-01 during B3 test |
+| C6 | Authenticate `/api/publish/*` (currently only rate-limited, no auth) | Critical | 2h | ✅ done (06-01) — runtime verify after deploy |
 | H1 | Reconcile + verify brand-learning loop end to end | High | 4h | ⬜ |
 | H2 | Token-refresh job before IG 60-day / LinkedIn expiry | High | 3h | ⬜ |
 | H3 | Wire provider fallback into image/caption routes | High | 6h | ⬜ |
@@ -54,6 +54,7 @@ Verify against code, not the doc. Key real-state facts:
 ## Session log (auto-maintained — append newest at top, never delete history)
 
 ### 2026-06-01 — session 3
+- **C6 done:** added `src/lib/publish-auth.ts` (`verifyPublishAccess`: webhook-secret OR Clerk session) and wired it into `publish/{instagram,linkedin,tiktok}`. Fixed `publish/schedule` to send the `x-webhook-secret` header (it didn't; `publishing-queue` already did). Operator UI uses the Clerk cookie. Anonymous publish is now rejected. Runtime-verify (401 for anon) after the next deploy.
 - **B3 DONE — end-to-end published.** Posted the approved Goiko item live: https://www.instagram.com/p/DZCR-h1jp2c/ (IG id 18095070368525788). DB item flipped to `published`. Brief→published pipeline proven on a real account. This was the central launch-gate item.
 - **Found C6:** `/api/publish/*` is unauthenticated (publish succeeded with no auth header — only middleware rate-limiting applies). Added as a Critical follow-up.
 - **B3 prep verified.** Goiko token valid (graph.instagram.com `/me`): `goikogrill.tfg`, BUSINESS, user_id `17841433295013988`, 19 posts. Generic `INSTAGRAM_ACCESS_TOKEN` is **dead** (error 190, password change) — use the Goiko token only. Confirmed `17841433295013988` is the right publishing ID (media list returns). Goiko client `466b3276-2ae3-47cd-9240-a24f3176ae37` already has the encrypted token in `social_accounts` (expires 2026-07-04) and **1 approved item with image** ready (`861ece3c-…`). Image URL returns HTTP 200. → Only the live publish remains (awaiting operator confirm — posts publicly).
