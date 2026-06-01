@@ -31,13 +31,14 @@ Verify against code, not the doc. Key real-state facts:
 |---|---|---|---|---|
 | B1 | Enable RLS deny-all on 11 tables; lock `social_accounts` | Blocker | 8h | ✅ done (verified 06-01, 0 ERROR lints) |
 | B2 | Encrypt OAuth tokens at rest (AES-256-GCM) | Blocker | 4h | ✅ done |
-| B3 | Connect 1 real IG Business token; run full brief→published test | Blocker | 4h | 🔶 token valid + connected (goikogrill.tfg BUSINESS); 1 approved item ready; pending live-publish confirm |
+| B3 | Connect 1 real IG Business token; run full brief→published test | Blocker | 4h | ✅ **done — published live** https://www.instagram.com/p/DZCR-h1jp2c/ (06-01) |
 | B4 | Version-control n8n video-assembly workflow + reconcile `extract-*` dup | Blocker | 3h | ✅ done — `extract-*` removed; video-assembly **dropped** (reels are now a single 15s video, no clip assembly) |
 | C1 | fal.ai image 429 retry/backoff (`generate-image/route.ts`) | Critical | 2h | ✅ done (06-01) |
 | C2 | Harden IG OAuth `state` (random nonce, not base64 client_id) | Critical | 2h | ✅ done (06-01) |
 | C3 | Distributed rate limit (Upstash) — replace in-memory limiter | Critical | 3h | ⬜ deferred — no Redis creds; in-memory limiter acceptable at current scale |
 | C4 | Restrict public storage buckets from listing | Critical | 1h | 🔁 SQL ready |
 | C5 | Failure-path UX: surface `status=failed` + retry generation | Critical | 4h | ✅ done (06-01) |
+| C6 | Authenticate `/api/publish/*` (currently only rate-limited, no auth) | Critical | 2h | ⬜ found 06-01 during B3 test |
 | H1 | Reconcile + verify brand-learning loop end to end | High | 4h | ⬜ |
 | H2 | Token-refresh job before IG 60-day / LinkedIn expiry | High | 3h | ⬜ |
 | H3 | Wire provider fallback into image/caption routes | High | 6h | ⬜ |
@@ -53,6 +54,8 @@ Verify against code, not the doc. Key real-state facts:
 ## Session log (auto-maintained — append newest at top, never delete history)
 
 ### 2026-06-01 — session 3
+- **B3 DONE — end-to-end published.** Posted the approved Goiko item live: https://www.instagram.com/p/DZCR-h1jp2c/ (IG id 18095070368525788). DB item flipped to `published`. Brief→published pipeline proven on a real account. This was the central launch-gate item.
+- **Found C6:** `/api/publish/*` is unauthenticated (publish succeeded with no auth header — only middleware rate-limiting applies). Added as a Critical follow-up.
 - **B3 prep verified.** Goiko token valid (graph.instagram.com `/me`): `goikogrill.tfg`, BUSINESS, user_id `17841433295013988`, 19 posts. Generic `INSTAGRAM_ACCESS_TOKEN` is **dead** (error 190, password change) — use the Goiko token only. Confirmed `17841433295013988` is the right publishing ID (media list returns). Goiko client `466b3276-2ae3-47cd-9240-a24f3176ae37` already has the encrypted token in `social_accounts` (expires 2026-07-04) and **1 approved item with image** ready (`861ece3c-…`). Image URL returns HTTP 200. → Only the live publish remains (awaiting operator confirm — posts publicly).
 - **B4 dropped:** video-assembly obsolete (reels now single 15s video). C3 deferred (no Redis).
 - **Security fully hardened:** advisor now shows only 2 low WARNs (`vector` ext in public — leave; leaked-password protection — dashboard toggle). The function search_path / bucket-listing / SECURITY DEFINER warnings cleared (operator ran the remaining-WARN SQL).
@@ -112,17 +115,17 @@ SELECT cron.schedule(
 
 ## Next critical-path steps (recommended order)
 
-1. **B3 — IG connect + full E2E test** (proves the end-to-end claim; needs real Business token). 🔁 operator must supply token.
-2. **B4 remainder — commit n8n video-assembly workflow JSON** 🔁 operator must export from DO.
-3. **H1 — verify brand-learning loop end to end** (thesis differentiator).
-4. **C3 — distributed rate limit (Upstash)** 🔁 needs Upstash creds (replace per-isolate limiter).
-5. **M4 — `operator_notifications` retention/cleanup** (unbounded growth).
+1. **C6 — authenticate `/api/publish/*`** (found during B3: publish needs no auth today). Self-contained, ~2h.
+2. **H1 — verify brand-learning loop end to end** (thesis differentiator).
+3. **DOC — rewrite `context.md` to v3.0** (reconcile the stale doc).
+4. **M1 — ROI / proof-of-service report export** (thesis evidence + sales).
+5. **Monitoring — Sentry client init + 1 alert rule** (remaining gate item).
 
 ---
 
 ## Launch readiness gate (must-have before pitching clients)
 - [x] RLS enabled + tokens protected (B1 ✅ verified 06-01 · B2 ✅)
-- [ ] End-to-end pipeline tested to a published post (B3)
+- [x] End-to-end pipeline tested to a published post (B3 ✅ live 06-01)
 - [x] Approval/review workflow functional (operator + client portal)
 - [x] Error handling on critical paths (C1 ✅ · C5 ✅)
 - [ ] Monitoring/alerting (Sentry present; needs DSN + client init + 1 alert)
