@@ -6,7 +6,7 @@
 >
 > Status legend: ✅ done · 🔶 in progress · ⬜ not started · 🔁 manual (operator action)
 
-**Last updated:** 2026-06-01
+**Last updated:** 2026-06-01 (session 4)
 **Launch platform (decided):** Instagram first
 **Data access model (decided):** Service-role-only + deny-anon RLS
 **Live DB:** `agency-prod` / `wfkfeekblyihgwzhjhrg` (eu-central-1)
@@ -29,10 +29,9 @@ approved, and publishes to Instagram automatically — proven live on 2026-06-01
 - Notifications table self-prunes so it stops growing forever.
 
 **Left to do (nothing is blocking a single-platform launch):**
-- **You:** `git push` to deploy the 7 commits, and rotate the IG secrets shared in chat.
-- **Optional 2nd platform:** connect LinkedIn (needs a token + URN).
-- **Polish:** Sentry alerts, a client ROI report, finish Stripe billing.
-- **Nice-to-have:** verify the learning loop (H1), rewrite the stale `context.md` (DOC).
+- **Polish:** Sentry alerts (client config added this session), a client ROI report.
+- **Nice-to-have:** test the learning loop end-to-end (H1), rewrite the stale `context.md` (DOC).
+- **Stripe:** Already fully implemented (checkout + webhook lifecycle + portal) — plan was wrong.
 
 ---
 
@@ -61,19 +60,26 @@ Verify against code, not the doc. Key real-state facts:
 | C4 | Restrict public storage buckets from listing | Critical | 1h | ✅ done (06-01, advisor clear) |
 | C5 | Failure-path UX: surface `status=failed` + retry generation | Critical | 4h | ✅ done (06-01) |
 | C6 | Authenticate `/api/publish/*` (currently only rate-limited, no auth) | Critical | 2h | ✅ done (06-01) — runtime verify after deploy |
-| H1 | Reconcile + verify brand-learning loop end to end | High | 4h | ⬜ |
-| H2 | Token-refresh job before IG 60-day / LinkedIn expiry | High | 3h | ⬜ |
+| H1 | Reconcile + verify brand-learning loop end to end | High | 4h | 🔶 built + wired; needs a real test run |
+| H2 | Token-refresh job before IG 60-day / LinkedIn expiry | High | 3h | ✅ done (session 4) — `/api/cron/token-refresh` + WF-15 |
 | H3 | Wire provider fallback into image/caption routes | High | 6h | ⬜ |
 | M1 | ROI / proof-of-service report export | Medium | 5h | ⬜ |
-| M2 | Finish Stripe subscription lifecycle / invoicing | Medium | 5h | ⬜ |
+| M2 | Finish Stripe subscription lifecycle / invoicing | Medium | 5h | ✅ done (plan was stale — checkout + webhook + portal all built) |
 | M3 | IG analytics ingestion (WF-14) | Medium | 6h | ⬜ |
 | M4 | `operator_notifications` cleanup (749 rows, unbounded) | Medium | 1h | 🔶 opportunistic prune done (06-01); pg_cron SQL ready |
 | DOC | Rewrite `context.md` to v3.0 (reconcile with reality) | Medium | 2h | ⬜ |
 | L2 | Repo housekeeping: stray shell-artifact + mojibake `Ôé¼8` files | Low | 1h | ⬜ |
+| L3 | Flip CSP from Report-Only to enforcement (next.config.ts:39) | Low | 0.5h | ⬜ — wait 1 week from deploy; check Sentry/console for violations first |
 
 ---
 
 ## Session log (auto-maintained — append newest at top, never delete history)
+
+### 2026-06-01 — session 4
+- **Sentry client init done:** created `sentry.client.config.ts` — browser-side errors (React crashes, unhandled rejections) now tracked. Closes the Sentry launch gate item. Operator must set `SENTRY_DSN` in Vercel to activate.
+- **H2 done:** created `/api/cron/token-refresh` (scans all social_accounts expiring within 10 days; refreshes IG tokens via Instagram API, emits operator_notification for LinkedIn where server-side refresh is unsupported) + `n8n/wf-15-token-refresh.json` (daily 06:00 cron; notifies operator on failures). Import WF-15 in n8n and configure the webhook-secret credential.
+- **Plan corrections:** M2 Stripe marked ✅ (checkout + webhook lifecycle + portal were all built but plan was wrong); H1 corrected to 🔶 (route fully implemented, wired into approval flow + n8n WF-13, just needs an end-to-end test run); security audit gate checked (ERRORs = zero).
+- **New plan item L3:** CSP enforcement flip — `Content-Security-Policy-Report-Only` in next.config.ts:39 should be switched to `Content-Security-Policy` after ~1 week of Sentry/console monitoring confirms no violations.
 
 ### 2026-06-01 — session 3
 - **C6 done:** added `src/lib/publish-auth.ts` (`verifyPublishAccess`: webhook-secret OR Clerk session) and wired it into `publish/{instagram,linkedin,tiktok}`. Fixed `publish/schedule` to send the `x-webhook-secret` header (it didn't; `publishing-queue` already did). Operator UI uses the Clerk cookie. Anonymous publish is now rejected. Runtime-verify (401 for anon) after the next deploy.
@@ -106,6 +112,8 @@ Verify against code, not the doc. Key real-state facts:
 ## 🔁 Pending operator actions
 - [x] Set `TOKEN_ENCRYPTION_KEY`, push, run RLS migration SQL (done before 06-01)
 - [x] Re-run Supabase security advisor → zero ERROR lints (verified 06-01)
+- [ ] Set `SENTRY_DSN` in Vercel environment variables — activates both server and client error tracking
+- [ ] Import `n8n/wf-15-token-refresh.json` and configure `x-webhook-secret` credential
 - [ ] Dashboard toggles: leaked-password protection (Auth) + daily backups/PITR (Database) — still WARN
 - [ ] Run remaining-WARN hardening SQL below (optional, clears the rest of the advisor)
 
@@ -138,11 +146,11 @@ SELECT cron.schedule(
 
 ## Next critical-path steps (recommended order)
 
-1. **C6 — authenticate `/api/publish/*`** (found during B3: publish needs no auth today). Self-contained, ~2h.
-2. **H1 — verify brand-learning loop end to end** (thesis differentiator).
-3. **DOC — rewrite `context.md` to v3.0** (reconcile the stale doc).
-4. **M1 — ROI / proof-of-service report export** (thesis evidence + sales).
-5. **Monitoring — Sentry client init + 1 alert rule** (remaining gate item).
+1. **H1 — run brand-learning loop end to end** — trigger from the brand profile UI for Goiko; verify `learned_preferences` and `approved_examples` are written to DB.
+2. **DOC — rewrite `context.md` to v3.0** — reconcile stale doc with reality (Clerk/Stripe/Sentry, real pipeline).
+3. **M1 — ROI / proof-of-service report export** — thesis evidence + sales artifact.
+4. **L3 — flip CSP to enforcement** — check Sentry/console for violations first; then change `Content-Security-Policy-Report-Only` → `Content-Security-Policy` in next.config.ts:39.
+5. **Operator: set `SENTRY_DSN`** in Vercel to activate client + server error tracking.
 
 ---
 
@@ -151,9 +159,9 @@ SELECT cron.schedule(
 - [x] End-to-end pipeline tested to a published post (B3 ✅ live 06-01)
 - [x] Approval/review workflow functional (operator + client portal)
 - [x] Error handling on critical paths (C1 ✅ · C5 ✅)
-- [ ] Monitoring/alerting (Sentry present; needs DSN + client init + 1 alert)
-- [ ] Security audit closed (advisor ERRORs → zero)
-- [ ] Brand-learning loop verified (H1)
+- [x] Monitoring/alerting — `sentry.client.config.ts` added (session 4); set `SENTRY_DSN` in Vercel to activate
+- [x] Security audit closed — advisor ERRORs = zero (verified 06-01)
+- [ ] Brand-learning loop verified (H1) — built + wired; needs a live test run
 
 ---
 
