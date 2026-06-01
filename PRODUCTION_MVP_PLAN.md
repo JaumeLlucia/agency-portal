@@ -6,7 +6,7 @@
 >
 > Status legend: ✅ done · 🔶 in progress · ⬜ not started · 🔁 manual (operator action)
 
-**Last updated:** 2026-06-01 (session 8)
+**Last updated:** 2026-06-01 (session 9)
 **Launch platform (decided):** Instagram first
 **Data access model (decided):** Service-role-only + deny-anon RLS
 **Live DB:** `agency-prod` / `wfkfeekblyihgwzhjhrg` (eu-central-1)
@@ -33,7 +33,18 @@ approved, and publishes to Instagram automatically — proven live on 2026-06-01
 - Content item API (GET/PATCH/DELETE) is now auth-gated via identifyActor.
 - deleteClient no longer silently fails when client has calendars.
 
+**Session 9 additions (Skapa landing + self-service + onboarding):**
+- Public Skapa landing page at `/` with pricing cards and self-service signup
+- `/api/stripe/checkout-public` — public Stripe checkout, no auth needed
+- Stripe webhook updated: web signups auto-create client record + Clerk invite + operator notification
+- `/signup/success` confirmation page
+- Client onboarding flow: welcome banner, brand profile form (`/portal/onboarding`), tutorial hints
+- Operator dashboard: new clients section with contact email + brand profile quick link
+- Operator brand page: client submission draft panel with per-field "Apply" buttons
+- **Operator action required:** Run SQL migration below (5 new columns)
+
 **Left to do:**
+- **Operator action required:** Run SQL migration (new columns) — see end of this file
 - **Operator config:** set `SENTRY_DSN`, `RESEND_API_KEY`, `NEXT_PUBLIC_CONTACT_EMAIL`, import WF-13 + WF-15 in n8n.
 - **Nice-to-have:** test learning loop end-to-end (H1), flip CSP to enforcement (L3), IG analytics (M3).
 
@@ -91,6 +102,19 @@ Verify against code, not the doc. Key real-state facts:
 ---
 
 ## Session log (auto-maintained — append newest at top, never delete history)
+
+### 2026-06-01 — session 9
+- **Skapa brand + landing page built:** replaced `/` redirect with a full public marketing page — editorial serif design, terracotta accent, warm off-white palette. `PricingSection` client component triggers Stripe checkout. Nav links to `#pricing` and `#how-it-works`.
+- **Self-service Stripe checkout:** new `/api/stripe/checkout-public` route — no auth, takes `{ tier }`, creates Stripe checkout session; Stripe collects customer email. Success URL → `/signup/success`.
+- **Stripe webhook updated:** `checkout.session.completed` with `source: 'web_signup'` now creates the client record, empty brand_profile, sends Clerk invite, and fires `new_client_signup` operator notification. Existing operator-created-client flow unchanged.
+- **`/signup/success` page:** clean confirmation with 3-step "what happens next" guide.
+- **Client onboarding portal:** `/portal/onboarding` — 4-step brand profile form (basics, audience/voice, content pillars, colors). "Skip" sends to portal and marks operator notified. Submission saved as `brand_profiles.client_submission` + fires `brand_draft_submitted` operator notification.
+- **Portal home updated:** green welcome banner for new (`pending`) clients with "Set up brand profile" CTA or "wait for manager" option. Profile-submitted confirmation shown if already done. Interactive tutorial (4-step stepper, dismisses via `/api/portal/tutorial-done`).
+- **Client layout updated:** now fetches `onboarding_status`, `portal_tutorial_done`, `subscription_status`. Nav shows "Skapa" logo; shows "Set up brand →" button for new clients.
+- **Operator dashboard:** new "New clients — onboarding needed" section shown above the recovery queue. Shows name, tier, email (mailto link), onboarding status badge, quick links to brand profile and direct email.
+- **Operator brand page:** "Client draft" panel appears when `client_submission` is not null. Shows all submitted fields (company, website, tagline, mission, audience, voice, pillars, colors) with individual "Apply" and "Apply all" buttons. Dismissed per session.
+- **Middleware updated:** `/`, `/signup/*`, and `/api/stripe/checkout-public` added to public routes.
+- **New columns needed:** see SQL migration below (run in Supabase SQL editor before deploying).
 
 ### 2026-06-01 — session 8
 - **Full launch audit** — deep codebase sweep beyond the plan, found 7 issues not previously tracked.
@@ -161,9 +185,10 @@ Verify against code, not the doc. Key real-state facts:
 ---
 
 ## 🔁 Pending operator actions
+- [ ] **Run SQL migration — Session 9** (see end of file) — adds onboarding_status, portal_tutorial_done, payment_method to clients; client_submission + client_submitted_at to brand_profiles
 - [ ] Set `RESEND_API_KEY` in Vercel — activates client review + publish confirmation emails
 - [ ] Set `RESEND_FROM_EMAIL` in Vercel (optional) — defaults to `noreply@agency.app`; use a verified Resend domain
-- [ ] Set `NEXT_PUBLIC_CONTACT_EMAIL` in Vercel — replaces the "Contact us" link in the client portal
+- [ ] Set `NEXT_PUBLIC_CONTACT_EMAIL` in Vercel — replaces the "Contact us" link (now shows `hello@skapa.agency` as fallback)
 - [ ] Set `SENTRY_DSN` in Vercel — activates error tracking
 - [ ] Dashboard toggles: leaked-password protection (Auth) + daily backups/PITR (Database) — still WARN
 - [ ] Run remaining-WARN hardening SQL below (optional, clears the rest of the advisor)
@@ -215,4 +240,25 @@ SELECT cron.schedule(
 - Brand prompt (single source): `src/lib/brand-prompt.ts`
 - Calendar engine: `generate-calendar.ts` (pure TS, not n8n)
 - n8n workflows: `n8n/` (note: video-assembly JSON missing)
+- Landing page: `src/app/page.tsx` (server component) + `src/app/_components/PricingSection.tsx` (client)
+- Onboarding: `src/app/(client)/portal/onboarding/page.tsx` + `src/app/api/portal/brand-draft/route.ts`
 - Related memory: `production_audit_2026_05.md`, `token_encryption.md`
+
+---
+
+## Session 9 — SQL migration (run before deploying)
+
+```sql
+-- New columns for client onboarding tracking
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS onboarding_status text DEFAULT 'pending';
+-- Values: pending | profile_submitted | complete
+
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS portal_tutorial_done boolean DEFAULT false;
+
+ALTER TABLE clients ADD COLUMN IF NOT EXISTS payment_method text DEFAULT 'stripe';
+-- Values: stripe | bank_transfer
+
+-- Client-submitted brand profile draft (stored alongside operator data)
+ALTER TABLE brand_profiles ADD COLUMN IF NOT EXISTS client_submission jsonb;
+ALTER TABLE brand_profiles ADD COLUMN IF NOT EXISTS client_submitted_at timestamptz;
+```

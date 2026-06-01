@@ -113,7 +113,7 @@ export default async function DashboardPage() {
     { data: monthlyItems },
     { data: attentionQueue },
   ] = await Promise.all([
-    supabase.from('clients').select('id, name, tier, status, created_at').order('created_at', { ascending: false }),
+    supabase.from('clients').select('id, name, email, tier, status, created_at, onboarding_status, payment_method').order('created_at', { ascending: false }),
     // Briefs awaiting review (status='draft')
     supabase.from('content_items')
       .select('id, client_id, platform, content_type, pillar, title, direction, scheduled_at, brief_revision_count, created_at, clients(name)')
@@ -231,7 +231,7 @@ export default async function DashboardPage() {
         borderBottom: '1px solid #1e1e1e', padding: '16px 32px',
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
       }}>
-        <span style={{ fontSize: '15px', fontWeight: '600' }}>Agency</span>
+        <span style={{ fontFamily: 'Georgia, serif', fontSize: '17px', color: '#C05535', letterSpacing: '-0.3px' }}>Skapa</span>
         <div style={{ display: 'flex', gap: '24px', alignItems: 'center' }}>
           <Link href="/dashboard" style={{ fontSize: '13px', color: '#f0ede6', textDecoration: 'none' }}>Dashboard</Link>
           <Link href="/clients/new" style={{ fontSize: '13px', color: '#666', textDecoration: 'none' }}>+ New client</Link>
@@ -269,6 +269,82 @@ export default async function DashboardPage() {
             <span style={{ color: '#888' }}>Total: <span style={{ color: '#8DB4A0', fontWeight: '500' }}>€{totalCost.toFixed(3)}</span></span>
           </div>
         </div>
+
+        {/* ──────────────────────────────────────────────────────────── */}
+        {/* NEW CLIENTS — pending onboarding                             */}
+        {/* ──────────────────────────────────────────────────────────── */}
+        {(() => {
+          const newClients = (clients || []).filter(c =>
+            !c.onboarding_status || c.onboarding_status === 'pending' || c.onboarding_status === 'profile_submitted'
+          )
+          if (newClients.length === 0) return null
+          return (
+            <div style={{ ...card, marginBottom: '24px', borderColor: '#2a4a2a' }}>
+              <div style={sectionLabel}>
+                New clients — onboarding needed ({newClients.length})
+                <div style={{ fontSize: '10px', color: '#444', marginTop: '4px', letterSpacing: 'normal', textTransform: 'none' as const }}>
+                  These clients signed up recently. Contact them to complete onboarding, then set up their brand profile.
+                </div>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                {newClients.map((c: any) => (
+                  <div key={c.id} style={{ ...subCard, display: 'grid', gridTemplateColumns: '1fr auto', gap: '16px', alignItems: 'center' }}>
+                    <div>
+                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '4px', flexWrap: 'wrap' }}>
+                        <span style={{ fontSize: '14px', color: '#f0ede6' }}>{c.name}</span>
+                        <span style={{
+                          padding: '2px 8px', borderRadius: '4px', fontSize: '10px',
+                          background: TIER_COLORS[c.tier] ? `${TIER_COLORS[c.tier]}22` : '#1a1a1a',
+                          color: TIER_COLORS[c.tier] || '#555',
+                          textTransform: 'capitalize',
+                          border: `1px solid ${TIER_COLORS[c.tier] ? `${TIER_COLORS[c.tier]}44` : '#2a2a2a'}`,
+                        }}>
+                          {c.tier}
+                        </span>
+                        {c.onboarding_status === 'profile_submitted' ? (
+                          <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '4px', background: '#0f1a26', color: '#8AA8D4', border: '1px solid #1a3a5a' }}>
+                            Brand draft submitted ✓
+                          </span>
+                        ) : (
+                          <span style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '4px', background: '#1a1a0f', color: '#C4B870', border: '1px solid #3a3a20' }}>
+                            Awaiting onboarding
+                          </span>
+                        )}
+                      </div>
+                      {c.email && (
+                        <div style={{ fontSize: '12px', color: '#555' }}>
+                          <a href={`mailto:${c.email}`} style={{ color: '#666', textDecoration: 'none' }}>
+                            {c.email}
+                          </a>
+                          <span style={{ color: '#333', marginLeft: '8px' }}>
+                            Joined {timeAgo(c.created_at)}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+                    <div style={{ display: 'flex', gap: '8px', flexShrink: 0 }}>
+                      <Link href={`/clients/${c.id}/brand`} style={{
+                        padding: '7px 14px', background: '#1a2e20', border: '1px solid #2a5a2a',
+                        borderRadius: '7px', color: '#8DB4A0', fontSize: '12px', textDecoration: 'none',
+                      }}>
+                        Brand profile →
+                      </Link>
+                      {c.email && (
+                        <a href={`mailto:${c.email}?subject=Welcome to Skapa&body=Hi ${c.name},%0A%0AWelcome to Skapa! I'm your content manager and I'll be setting up your content plan shortly.%0A%0ABest`}
+                          style={{
+                            padding: '7px 14px', background: '#141414', border: '1px solid #2a2a2a',
+                            borderRadius: '7px', color: '#666', fontSize: '12px', textDecoration: 'none',
+                          }}>
+                          Email →
+                        </a>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
+        })()}
 
         {/* ──────────────────────────────────────────────────────────── */}
         {/* QUEUE 0 — Failed / stuck generations (recovery)              */}

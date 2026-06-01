@@ -85,9 +85,12 @@ const isWebhookRoute = createRouteMatcher(['/api/webhooks(.*)'])
 
 // Truly public: no auth required
 const isPublicRoute = createRouteMatcher([
+  '/',
+  '/signup(.*)',
   '/api/health(.*)',
   '/api/auth/(.*)',
   '/api/csp-report(.*)',
+  '/api/stripe/checkout-public(.*)',
 ])
 
 // ─── Middleware ─────────────────────────────────────────────────────────────

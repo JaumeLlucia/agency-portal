@@ -24,7 +24,7 @@ export async function GET() {
 
   const { data: client } = await supabase
     .from('clients')
-    .select('id, name, tier, status')
+    .select('id, name, tier, status, onboarding_status, portal_tutorial_done, subscription_status')
     .eq('email', email)
     .single()
 

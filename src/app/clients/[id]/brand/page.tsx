@@ -25,6 +25,10 @@ export default function BrandProfilePage() {
   const [selectedLabel, setSelectedLabel] = useState('Product')
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  const [clientSubmission, setClientSubmission] = useState<any>(null)
+  const [clientSubmittedAt, setClientSubmittedAt] = useState<string | null>(null)
+  const [draftDismissed, setDraftDismissed] = useState(false)
+
   const [form, setForm] = useState({
     tagline: '',
     mission: '',
@@ -59,6 +63,10 @@ export default function BrandProfilePage() {
       if (brandRes.ok) {
         const { brand } = await brandRes.json()
         if (brand) {
+          if (brand.client_submission) {
+            setClientSubmission(brand.client_submission)
+            setClientSubmittedAt(brand.client_submitted_at || null)
+          }
           setForm({
             tagline: brand.tagline || '',
             mission: brand.mission || '',
@@ -130,6 +138,31 @@ export default function BrandProfilePage() {
         ? prev.brand_voice.filter(x => x !== v)
         : prev.brand_voice.length < 3 ? [...prev.brand_voice, v] : prev.brand_voice,
     }))
+  }
+
+  function applyClientField(field: keyof typeof form, value: any) {
+    setForm(prev => ({ ...prev, [field]: value }))
+  }
+
+  function applyAllFromClient() {
+    if (!clientSubmission) return
+    setForm(prev => ({
+      ...prev,
+      tagline:         clientSubmission.tagline         || prev.tagline,
+      mission:         clientSubmission.mission         || prev.mission,
+      target_audience: clientSubmission.target_audience || prev.target_audience,
+      brand_voice:     clientSubmission.brand_voice?.length ? clientSubmission.brand_voice : prev.brand_voice,
+      content_pillars: clientSubmission.content_pillars?.length
+        ? clientSubmission.content_pillars.join('\n')
+        : prev.content_pillars,
+      visual_style:    clientSubmission.visual_style    || prev.visual_style,
+      primary_color:   clientSubmission.primary_color   || prev.primary_color,
+      secondary_color: clientSubmission.secondary_color || prev.secondary_color,
+      competitors:     clientSubmission.competitors     || prev.competitors,
+      website_url:     clientSubmission.website         || prev.website_url,
+    }))
+    setSuccess('Client draft applied — review and save.')
+    setTimeout(() => setSuccess(''), 3000)
   }
 
   async function handleSave() {
@@ -297,6 +330,155 @@ export default function BrandProfilePage() {
         <p style={{ fontSize: '13px', color: '#555', marginBottom: '32px' }}>
           The quality of every piece of content generated for this client depends on the completeness of this profile. Fill every section.
         </p>
+
+        {/* ── CLIENT DRAFT ── */}
+        {clientSubmission && !draftDismissed && (
+          <div style={{ ...section, borderColor: '#2a4a5a', background: '#0d1a26', marginBottom: '16px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
+              <div>
+                <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#8AA8D4', textTransform: 'uppercase', marginBottom: '4px' }}>
+                  Client draft
+                </div>
+                <div style={{ fontSize: '12px', color: '#445566' }}>
+                  {client?.name} submitted their brand profile on{' '}
+                  {clientSubmittedAt ? new Date(clientSubmittedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'recently'}.
+                  Review and apply below.
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: '8px' }}>
+                <button onClick={applyAllFromClient} style={{
+                  padding: '7px 14px', background: '#1a3a5a', border: '1px solid #2a5a7a',
+                  borderRadius: '7px', color: '#8AA8D4', fontSize: '12px', cursor: 'pointer',
+                }}>
+                  Apply all →
+                </button>
+                <button onClick={() => setDraftDismissed(true)} style={{
+                  padding: '7px 10px', background: 'transparent', border: '1px solid #1a2a3a',
+                  borderRadius: '7px', color: '#334455', fontSize: '12px', cursor: 'pointer',
+                }}>
+                  ✕
+                </button>
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+              {[
+                { key: 'company_name', label: 'Company', value: clientSubmission.company_name },
+                { key: 'website',      label: 'Website',  value: clientSubmission.website },
+                { key: 'tagline',      label: 'Tagline',  value: clientSubmission.tagline },
+                { key: 'visual_style', label: 'Style',    value: clientSubmission.visual_style },
+              ].filter(f => f.value).map(f => (
+                <div key={f.key} style={{ background: '#0f1620', borderRadius: '6px', padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                  <div>
+                    <div style={{ fontSize: '10px', color: '#445566', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '3px' }}>{f.label}</div>
+                    <div style={{ fontSize: '13px', color: '#8AA8D4' }}>{f.value}</div>
+                  </div>
+                  <button onClick={() => applyClientField(f.key === 'website' ? 'website_url' : f.key as any, f.value)} style={{
+                    flexShrink: 0, padding: '4px 8px', background: 'transparent', border: '1px solid #1a3a5a',
+                    borderRadius: '4px', color: '#556677', fontSize: '11px', cursor: 'pointer',
+                  }}>Apply</button>
+                </div>
+              ))}
+            </div>
+
+            {clientSubmission.mission && (
+              <div style={{ background: '#0f1620', borderRadius: '6px', padding: '12px', marginTop: '10px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                  <div>
+                    <div style={{ fontSize: '10px', color: '#445566', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '4px' }}>Mission / what we do</div>
+                    <div style={{ fontSize: '13px', color: '#8AA8D4', lineHeight: '1.6' }}>{clientSubmission.mission}</div>
+                  </div>
+                  <button onClick={() => applyClientField('mission', clientSubmission.mission)} style={{
+                    flexShrink: 0, padding: '4px 8px', background: 'transparent', border: '1px solid #1a3a5a',
+                    borderRadius: '4px', color: '#556677', fontSize: '11px', cursor: 'pointer',
+                  }}>Apply</button>
+                </div>
+              </div>
+            )}
+
+            {clientSubmission.target_audience && (
+              <div style={{ background: '#0f1620', borderRadius: '6px', padding: '12px', marginTop: '10px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                  <div>
+                    <div style={{ fontSize: '10px', color: '#445566', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '4px' }}>Target audience</div>
+                    <div style={{ fontSize: '13px', color: '#8AA8D4', lineHeight: '1.6' }}>{clientSubmission.target_audience}</div>
+                  </div>
+                  <button onClick={() => applyClientField('target_audience', clientSubmission.target_audience)} style={{
+                    flexShrink: 0, padding: '4px 8px', background: 'transparent', border: '1px solid #1a3a5a',
+                    borderRadius: '4px', color: '#556677', fontSize: '11px', cursor: 'pointer',
+                  }}>Apply</button>
+                </div>
+              </div>
+            )}
+
+            {clientSubmission.brand_voice?.length > 0 && (
+              <div style={{ background: '#0f1620', borderRadius: '6px', padding: '12px', marginTop: '10px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                  <div>
+                    <div style={{ fontSize: '10px', color: '#445566', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '6px' }}>Brand voice</div>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      {clientSubmission.brand_voice.map((v: string) => (
+                        <span key={v} style={{ padding: '3px 8px', background: '#1a3a5a', borderRadius: '12px', fontSize: '12px', color: '#8AA8D4' }}>{v}</span>
+                      ))}
+                    </div>
+                  </div>
+                  <button onClick={() => applyClientField('brand_voice', clientSubmission.brand_voice)} style={{
+                    flexShrink: 0, padding: '4px 8px', background: 'transparent', border: '1px solid #1a3a5a',
+                    borderRadius: '4px', color: '#556677', fontSize: '11px', cursor: 'pointer',
+                  }}>Apply</button>
+                </div>
+              </div>
+            )}
+
+            {clientSubmission.content_pillars?.length > 0 && (
+              <div style={{ background: '#0f1620', borderRadius: '6px', padding: '12px', marginTop: '10px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
+                  <div>
+                    <div style={{ fontSize: '10px', color: '#445566', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '6px' }}>Content pillars</div>
+                    <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
+                      {clientSubmission.content_pillars.map((p: string) => (
+                        <span key={p} style={{ padding: '3px 8px', background: '#1a2a1a', borderRadius: '12px', fontSize: '12px', color: '#8DB4A0' }}>{p}</span>
+                      ))}
+                    </div>
+                  </div>
+                  <button onClick={() => applyClientField('content_pillars', clientSubmission.content_pillars.join('\n'))} style={{
+                    flexShrink: 0, padding: '4px 8px', background: 'transparent', border: '1px solid #1a3a5a',
+                    borderRadius: '4px', color: '#556677', fontSize: '11px', cursor: 'pointer',
+                  }}>Apply</button>
+                </div>
+              </div>
+            )}
+
+            {(clientSubmission.primary_color || clientSubmission.secondary_color) && (
+              <div style={{ background: '#0f1620', borderRadius: '6px', padding: '12px', marginTop: '10px' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                  <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
+                    <div style={{ fontSize: '10px', color: '#445566', letterSpacing: '1px', textTransform: 'uppercase' }}>Brand colors</div>
+                    {clientSubmission.primary_color && (
+                      <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                        <div style={{ width: '18px', height: '18px', borderRadius: '3px', background: clientSubmission.primary_color, border: '1px solid #2a2a2a' }} />
+                        <span style={{ fontSize: '12px', color: '#8AA8D4' }}>{clientSubmission.primary_color}</span>
+                      </div>
+                    )}
+                    {clientSubmission.secondary_color && (
+                      <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                        <div style={{ width: '18px', height: '18px', borderRadius: '3px', background: clientSubmission.secondary_color, border: '1px solid #2a2a2a' }} />
+                        <span style={{ fontSize: '12px', color: '#8AA8D4' }}>{clientSubmission.secondary_color}</span>
+                      </div>
+                    )}
+                  </div>
+                  <button onClick={() => {
+                    if (clientSubmission.primary_color) applyClientField('primary_color', clientSubmission.primary_color)
+                    if (clientSubmission.secondary_color) applyClientField('secondary_color', clientSubmission.secondary_color)
+                  }} style={{
+                    flexShrink: 0, padding: '4px 8px', background: 'transparent', border: '1px solid #1a3a5a',
+                    borderRadius: '4px', color: '#556677', fontSize: '11px', cursor: 'pointer',
+                  }}>Apply</button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* ── WEBSITE ENRICHMENT ── */}
         <div style={{ ...section, borderColor: '#2a3a2a' }}>
