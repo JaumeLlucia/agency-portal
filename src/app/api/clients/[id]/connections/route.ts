@@ -6,6 +6,7 @@
 import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 import { encryptToken, decryptToken, maskToken } from '@/lib/crypto-tokens'
+import { verifyOperatorAccess } from '@/lib/publish-auth'
 
 function getSupabase() { return createServiceClient() }
 
@@ -14,6 +15,7 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  if (!await verifyOperatorAccess(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const { id: clientId } = await params
   const supabase = getSupabase()
 
@@ -42,6 +44,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  if (!await verifyOperatorAccess(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const { id: clientId } = await params
   const body = await req.json()
 
@@ -114,6 +117,7 @@ export async function DELETE(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  if (!await verifyOperatorAccess(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const { id: clientId } = await params
   const platform = req.nextUrl.searchParams.get('platform')
 

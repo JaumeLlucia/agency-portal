@@ -13,10 +13,12 @@ import { createServiceClient } from '@/lib/supabase-server'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
+import { verifyOperatorAccess } from '@/lib/publish-auth'
 
 function getSupabase() { return createServiceClient() }
 
 export async function POST(req: NextRequest) {
+  if (!await verifyOperatorAccess(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const body = await req.json()
   const client_id = String(body.client_id || '').trim().slice(0, 36)
   const url = String(body.url || '').trim().slice(0, 500)

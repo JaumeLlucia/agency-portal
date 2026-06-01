@@ -2,13 +2,15 @@ import { createServiceClient } from '@/lib/supabase-server'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import { parseBody, BrandProfileSchema } from '@/lib/validate'
+import { verifyOperatorAccess } from '@/lib/publish-auth'
 
 function getSupabase() { return createServiceClient() }
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  if (!await verifyOperatorAccess(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const { id: client_id } = await params
   const supabase = getSupabase()
 
@@ -29,6 +31,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  if (!await verifyOperatorAccess(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const { id: client_id } = await params
   const { data: body, error: validationError } = await parseBody(req, BrandProfileSchema)
   if (validationError) return validationError

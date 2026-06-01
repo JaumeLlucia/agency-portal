@@ -8,18 +8,7 @@
 
 import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
-import { timingSafeEqual } from 'crypto'
-
-function verifyWebhookSecret(req: NextRequest): boolean {
-  const secret = process.env.WEBHOOK_SECRET
-  if (!secret) return process.env.NODE_ENV === 'development'
-  const incoming = req.headers.get('x-webhook-secret') || ''
-  try {
-    return timingSafeEqual(Buffer.from(incoming), Buffer.from(secret))
-  } catch {
-    return false
-  }
-}
+import { verifyOperatorAccess } from '@/lib/publish-auth'
 
 function getSupabase() { return createServiceClient() }
 
@@ -27,7 +16,7 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!verifyWebhookSecret(req)) {
+  if (!await verifyOperatorAccess(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 
@@ -51,7 +40,7 @@ export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
-  if (!verifyWebhookSecret(req)) {
+  if (!await verifyOperatorAccess(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

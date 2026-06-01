@@ -19,6 +19,7 @@
 
 import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
+import { verifyOperatorAccess } from '@/lib/publish-auth'
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp']
 const MAX_SIZE_BYTES = 8 * 1024 * 1024 // 8MB
@@ -31,6 +32,7 @@ const KNOWN_TAGS = [
 function getSupabase() { return createServiceClient() }
 
 export async function GET(req: NextRequest) {
+  if (!await verifyOperatorAccess(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const url = new URL(req.url)
   const client_id = (url.searchParams.get('client_id') || '').trim().slice(0, 36)
   if (!client_id) {
@@ -53,6 +55,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  if (!await verifyOperatorAccess(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const supabase = getSupabase()
 
   let formData: FormData

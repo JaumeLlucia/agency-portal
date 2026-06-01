@@ -10,6 +10,7 @@
 
 import { NextResponse, type NextRequest } from 'next/server'
 import { identifyActor, loadItemForActor, getServiceSupabase } from '@/lib/item-auth'
+import { sendClientReviewEmail } from '@/lib/email'
 
 export async function POST(
   req: NextRequest,
@@ -52,6 +53,32 @@ export async function POST(
 
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 })
+  }
+
+  // Notify the client via email (fire-and-forget — don't block or fail on email error)
+  try {
+    const supabase = getServiceSupabase()
+    const { data: clientRow } = await supabase
+      .from('clients')
+      .select('email, name')
+      .eq('id', item.client_id)
+      .single()
+
+    if (clientRow?.email) {
+      sendClientReviewEmail({
+        clientName: clientRow.name || 'Your Brand',
+        clientEmail: clientRow.email,
+        platform: item.platform || 'social',
+        contentType: item.content_type || 'post',
+        caption: item.caption || '',
+      }).then(result => {
+        if (!result.sent) console.warn('[forward-to-client] email skipped:', result.error)
+      }).catch(err => {
+        console.error('[forward-to-client] email error:', err?.message)
+      })
+    }
+  } catch (emailErr: any) {
+    console.error('[forward-to-client] email setup error:', emailErr?.message)
   }
 
   return NextResponse.json({ ok: true, item_id, status: 'client_review' })

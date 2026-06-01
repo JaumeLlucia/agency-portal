@@ -4,6 +4,7 @@
 
 import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
+import { auth } from '@clerk/nextjs/server'
 import Stripe from 'stripe'
 
 function getStripe() {
@@ -15,6 +16,9 @@ function getStripe() {
 function getSupabase() { return createServiceClient() }
 
 export async function POST(req: NextRequest) {
+  const { userId } = await auth()
+  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
   const body = await req.json()
   const client_id = String(body.client_id || '').trim()
 

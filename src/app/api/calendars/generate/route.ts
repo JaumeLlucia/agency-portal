@@ -15,10 +15,12 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { generateCalendarForClient } from '@/lib/generate-calendar'
 import { parseBody, CalendarGenerateSchema } from '@/lib/validate'
+import { verifyOperatorAccess } from '@/lib/publish-auth'
 
 export const maxDuration = 120
 
 export async function GET(req: NextRequest) {
+  if (!await verifyOperatorAccess(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const { searchParams } = new URL(req.url)
   const client_id = searchParams.get('client_id')
   const month = searchParams.get('month')
@@ -44,6 +46,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
+  if (!await verifyOperatorAccess(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const { data: body, error: validationError } = await parseBody(req, CalendarGenerateSchema)
   if (validationError) return validationError
 

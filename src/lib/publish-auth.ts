@@ -18,6 +18,14 @@ import { timingSafeEqual } from 'crypto'
 import { auth } from '@clerk/nextjs/server'
 import type { NextRequest } from 'next/server'
 
+/**
+ * General-purpose operator access guard (webhook-secret OR Clerk session).
+ * Use this on any operator-facing API route that may also be called by n8n.
+ */
+export async function verifyOperatorAccess(req: NextRequest): Promise<boolean> {
+  return verifyPublishAccess(req)
+}
+
 export async function verifyPublishAccess(req: NextRequest): Promise<boolean> {
   const incoming = req.headers.get('x-webhook-secret') || ''
 
