@@ -289,17 +289,50 @@ export async function POST(req: NextRequest) {
   })
 
   let falResult: any
+  let fallbackModelUsed = false
   try {
     falResult = await runFalWithRetry(effectiveModel, falInput)
-  } catch (err: any) {
-    const status: number | undefined = err?.status ?? err?.response?.status
-    const isRate = status === 429
-    // Surface 429 as 429 (not 500) so n8n / the caller can back off and requeue.
-    return NextResponse.json(
-      { error: `Image generation failed${isRate ? ' (rate limited after retries)' : ''}: ${err.message}` },
-      { status: isRate ? 429 : 500 }
-    )
+  } catch (primaryErr: any) {
+    // Primary model failed — attempt the simplest fallback model (text-to-image, no
+    // reference images) before returning a hard error. Skipped if the primary already
+    // was the default model (can't fall back to yourself).
+    const fallbackModel = FAL_IMAGE_MODELS.DEFAULT
+    if (effectiveModel !== fallbackModel) {
+      console.warn(`[generate-image] ${effectiveModel} failed — falling back to ${fallbackModel}`)
+      try {
+        const fallbackInput = buildFalInput({
+          model: fallbackModel,
+          mode: 'text-to-image',
+          enrichedPrompt,
+          negativePrompt,
+          platform,
+          content_type,
+          client_tier: resolvedClientTier,
+          referenceImageUrls: [],
+        })
+        falResult = await runFalWithRetry(fallbackModel, fallbackInput, 2)
+        fallbackModelUsed = true
+      } catch (fallbackErr: any) {
+        // Both primary and fallback failed
+        const status: number | undefined = primaryErr?.status ?? primaryErr?.response?.status
+        const isRate = status === 429
+        return NextResponse.json(
+          { error: `Image generation failed (primary + fallback): ${primaryErr.message}` },
+          { status: isRate ? 429 : 500 }
+        )
+      }
+    } else {
+      const status: number | undefined = primaryErr?.status ?? primaryErr?.response?.status
+      const isRate = status === 429
+      return NextResponse.json(
+        { error: `Image generation failed${isRate ? ' (rate limited after retries)' : ''}: ${primaryErr.message}` },
+        { status: isRate ? 429 : 500 }
+      )
+    }
   }
+
+  const usedModel = fallbackModelUsed ? FAL_IMAGE_MODELS.DEFAULT : effectiveModel
+  const usedMode  = fallbackModelUsed ? 'text-to-image' : effectiveMode
 
   const imageUrl = falResult?.data?.images?.[0]?.url ?? falResult?.images?.[0]?.url
   if (!imageUrl) {
@@ -346,7 +379,7 @@ export async function POST(req: NextRequest) {
         .update({
           ...(slide_index === 0 ? { image_url: storedUrl } : {}),
           metadata: meta,
-          image_model: effectiveModel,
+          image_model: usedModel,
           updated_at: new Date().toISOString(),
         })
         .eq('id', item_id)
@@ -355,7 +388,7 @@ export async function POST(req: NextRequest) {
         .from('content_items')
         .update({
           image_url: storedUrl,
-          image_model: effectiveModel,
+          image_model: usedModel,
           updated_at: new Date().toISOString(),
         })
         .eq('id', item_id)
@@ -366,13 +399,14 @@ export async function POST(req: NextRequest) {
         client_id,
         item_id,
         job_type: 'image_generation',
-        model: effectiveModel,
-        image_model: effectiveModel,
-        image_mode: effectiveMode,
-        routing_reason: `tier=${resolvedClientTier} ref_imgs=${allReferenceUrls.length} mode=${effectiveMode} content=${content_type}`,
+        model: usedModel,
+        image_model: usedModel,
+        image_mode: usedMode,
+        routing_reason: `tier=${resolvedClientTier} ref_imgs=${allReferenceUrls.length} mode=${usedMode} content=${content_type}${fallbackModelUsed ? ' [fallback]' : ''}`,
         reference_image_ids: pickerResult.ids.length > 0 ? pickerResult.ids : null,
         image_picker_reason: pickerResult.reason || null,
-        cost_eur: estimateImageCost(effectiveModel),
+        cost_eur: estimateImageCost(usedModel),
+        fallback_used: fallbackModelUsed,
         status: 'completed',
         triggered_by: body.triggered_by || 'operator',
       })
@@ -381,11 +415,12 @@ export async function POST(req: NextRequest) {
 
   return NextResponse.json({
     image_url: storedUrl,
-    model_used: effectiveModel,
-    mode_used: effectiveMode,
+    model_used: usedModel,
+    mode_used: usedMode,
+    fallback_used: fallbackModelUsed,
     prompt_used: enrichedPrompt,
     negative_prompt_used: negativePrompt,
-    reference_image_used: effectiveMode !== 'text-to-image' ? (allReferenceUrls[0] || null) : null,
+    reference_image_used: usedMode !== 'text-to-image' ? (allReferenceUrls[0] || null) : null,
     reference_image_ids: pickerResult.ids,
     picker_reason: pickerResult.reason,
   })

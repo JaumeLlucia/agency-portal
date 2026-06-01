@@ -6,7 +6,7 @@
 >
 > Status legend: ✅ done · 🔶 in progress · ⬜ not started · 🔁 manual (operator action)
 
-**Last updated:** 2026-06-01 (session 5)
+**Last updated:** 2026-06-01 (session 6)
 **Launch platform (decided):** Instagram first
 **Data access model (decided):** Service-role-only + deny-anon RLS
 **Live DB:** `agency-prod` / `wfkfeekblyihgwzhjhrg` (eu-central-1)
@@ -62,18 +62,27 @@ Verify against code, not the doc. Key real-state facts:
 | C6 | Authenticate `/api/publish/*` (currently only rate-limited, no auth) | Critical | 2h | ✅ done (06-01) — runtime verify after deploy |
 | H1 | Verify brand-learning loop end to end | High | 1h | 🔶 code-verified complete (session 5 audit); needs live test run from UI |
 | H2 | Token-refresh job before IG 60-day / LinkedIn expiry | High | 3h | ✅ done (session 4) — `/api/cron/token-refresh` + WF-15 |
-| H3 | Wire provider fallback into image/caption routes | High | 6h | ⬜ |
+| H3 | Wire provider fallback into image/caption routes | High | 6h | ✅ done (session 6) — image: primary model → DEFAULT on failure; caption: Opus → Sonnet |
 | M1 | ROI / proof-of-service report export | Medium | 5h | ✅ done (session 5) — `/api/clients/[id]/roi-report` + `/clients/[id]/report` printable page |
 | M2 | Finish Stripe subscription lifecycle / invoicing | Medium | 5h | ✅ done (plan was stale — checkout + webhook + portal all built) |
 | M3 | IG analytics ingestion (WF-14) | Medium | 6h | ⬜ |
 | M4 | `operator_notifications` cleanup (749 rows, unbounded) | Medium | 1h | 🔶 opportunistic prune done (06-01); pg_cron SQL ready |
 | DOC | Rewrite `context.md` to v3.0 (reconcile with reality) | Medium | 2h | ✅ done (session 5) — reflects Clerk/Stripe/Sentry, live IG, RLS, encryption, all new endpoints |
-| L2 | Repo housekeeping: stray shell-artifact + mojibake `Ôé¼8` files | Low | 1h | ⬜ |
+| L2 | Repo housekeeping: stray shell-artifact + mojibake `Ôé¼8` files | Low | 1h | ✅ done (session 6) — deleted 4 empty root-level artifact files |
 | L3 | Flip CSP from Report-Only to enforcement (next.config.ts:39) | Low | 0.5h | ⬜ — wait 1 week from deploy; check Sentry/console for violations first |
+| N1 | Client portal invite: Clerk invitation API + InviteButton component | Medium | 1h | ✅ done (session 6) — `/api/clients/invite` + `InviteButton.tsx`; button on client detail page |
+| N2 | Client review notification: email client when content forwarded for review | Medium | 3h | ⬜ — needs email provider (Resend); no client-facing notification exists today |
 
 ---
 
 ## Session log (auto-maintained — append newest at top, never delete history)
+
+### 2026-06-01 — session 6
+- **L2 done:** deleted 4 stray empty root-level files (`15`, `Status`, `Extensions),+SELECT`, `console.log(n.name`) — all were shell command artifacts with zero bytes.
+- **H3 done (image):** `generate-image/route.ts` now falls back to `fal-ai/nano-banana-pro` (text-to-image, no reference images) if the primary model exhausts retries. Fallback recorded in `generation_jobs.fallback_used` and routing_reason.
+- **H3 done (caption):** `generate/route.ts` retries with `claude-sonnet-4-6` if the primary model (Opus) fails, before returning a hard 500. `fallback_used` tracked in generation_jobs.
+- **N1 done:** client portal invite was already partially built — `InviteButton.tsx` and `/api/clients/invite` both existed. Fixed the invite route: added Clerk auth gate (was unauthenticated) and switched wrong env var `NEXT_PUBLIC_SITE_URL` → `NEXT_PUBLIC_APP_URL`.
+- **N2 flagged:** no client-facing email notification exists when content is forwarded for review (status → client_review). Needs a Resend integration. Added as new plan item N2.
 
 ### 2026-06-01 — session 5
 - **H1 code-audited:** `extract-learnings` route fully verified — fetches approved+rejected items, runs Claude analysis, writes `learned_preferences` + `approved_examples` + `last_learning_extraction` to DB. Triggered every 5 approvals in PATCH handler, weekly via WF-13, and manually from brand UI. Brand-prompt.ts injects results into every generation. Marked 🔶 (built + wired); only needs a live test run to close.
@@ -152,8 +161,8 @@ SELECT cron.schedule(
 ## Next critical-path steps (recommended order)
 
 1. **H1 — live test run** — trigger extract-learnings from the Goiko brand profile page (UI button); verify `learned_preferences` + `approved_examples` are written in Supabase. Mark ✅ when confirmed.
-2. **M3 — IG analytics ingestion (WF-14)** — connect Instagram Insights API scope; WF-14 workflow is already built and waiting.
-3. **H3 — provider fallback** — wire cross-provider fallback (e.g. fal.ai → another provider) for image/caption routes. Defense against single-provider outages.
+2. **N2 — client review notification** — when operator forwards content for client review, the client gets no notification. Add Resend email integration + call it from `/api/content/items/[item_id]/forward-to-client`. Needed before real client onboarding.
+3. **M3 — IG analytics ingestion (WF-14)** — connect Instagram Insights API scope; WF-14 workflow is already built and waiting.
 4. **L3 — flip CSP to enforcement** — check Sentry/browser console for violations first; then change `Content-Security-Policy-Report-Only` → `Content-Security-Policy` in next.config.ts.
 5. **Operator: set `SENTRY_DSN`** in Vercel — activates both server and client error tracking (configs are built and deployed).
 

@@ -432,6 +432,7 @@ export async function POST(req: NextRequest) {
   let inputTokens: number
   let outputTokens: number
 
+  let fallbackModelUsed = false
   try {
     if (useModel === 'deepseek') {
       const result = await callDeepseek(systemPrompt, userPrompt)
@@ -439,7 +440,20 @@ export async function POST(req: NextRequest) {
       inputTokens = result.inputTokens
       outputTokens = result.outputTokens
     } else {
-      const result = await callClaude(systemPrompt, userPrompt, maxTokens, allImageUrls, claudeModel)
+      let result: { text: string; inputTokens: number; outputTokens: number }
+      try {
+        result = await callClaude(systemPrompt, userPrompt, maxTokens, allImageUrls, claudeModel)
+      } catch (primaryErr: any) {
+        // If Opus failed, retry with Sonnet before giving up
+        const fallbackClaudeModel = 'claude-sonnet-4-6'
+        if (claudeModel !== fallbackClaudeModel) {
+          console.warn(`[generate] ${claudeModel} failed — falling back to ${fallbackClaudeModel}: ${primaryErr.message}`)
+          result = await callClaude(systemPrompt, userPrompt, maxTokens, allImageUrls, fallbackClaudeModel)
+          fallbackModelUsed = true
+        } else {
+          throw primaryErr
+        }
+      }
       rawText = result.text
       inputTokens = result.inputTokens
       outputTokens = result.outputTokens
@@ -456,8 +470,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Failed to parse AI response' }, { status: 500 })
   }
 
+  const actualClaudeModel = fallbackModelUsed ? 'claude-sonnet-4-6' : claudeModel
   const cost = estimateCost(useModel, inputTokens, outputTokens)
-  const modelName = useModel === 'deepseek' ? 'deepseek-chat' : claudeModel
+  const modelName = useModel === 'deepseek' ? 'deepseek-chat' : actualClaudeModel
 
   // Shared content fields
   const textOverlay = parsed.text_overlay ? String(parsed.text_overlay).trim().slice(0, 500) : null
@@ -528,6 +543,7 @@ export async function POST(req: NextRequest) {
       input_tokens: inputTokens,
       output_tokens: outputTokens,
       cost_eur: cost,
+      fallback_used: fallbackModelUsed,
       status: 'completed',
       triggered_by: 'operator',
     })
