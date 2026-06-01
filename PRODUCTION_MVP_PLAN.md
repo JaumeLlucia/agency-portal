@@ -37,7 +37,7 @@ Verify against code, not the doc. Key real-state facts:
 | C2 | Harden IG OAuth `state` (random nonce, not base64 client_id) | Critical | 2h | ✅ done (06-01) |
 | C3 | Distributed rate limit (Upstash) — replace in-memory limiter | Critical | 3h | ⬜ |
 | C4 | Restrict public storage buckets from listing | Critical | 1h | 🔁 SQL ready |
-| C5 | Failure-path UX: surface `status=failed` + retry generation | Critical | 4h | ⬜ |
+| C5 | Failure-path UX: surface `status=failed` + retry generation | Critical | 4h | ✅ done (06-01) |
 | H1 | Reconcile + verify brand-learning loop end to end | High | 4h | ⬜ |
 | H2 | Token-refresh job before IG 60-day / LinkedIn expiry | High | 3h | ⬜ |
 | H3 | Wire provider fallback into image/caption routes | High | 6h | ⬜ |
@@ -53,6 +53,7 @@ Verify against code, not the doc. Key real-state facts:
 ## Session log (auto-maintained — append newest at top, never delete history)
 
 ### 2026-06-01 — session 2
+- **C5 done:** dashboard now has a "⚠ Needs attention" recovery queue (`dashboard/page.tsx`) surfacing `failed` items (any age) + mid-generation items stuck >15 min. Retry/Discard reuse the existing `approveBrief` server action — which already resets failed/stuck items and re-fires `run-generation` (no new backend needed).
 - **C2 done:** IG OAuth `state` is now HMAC-signed + time-limited (`src/lib/oauth-state.ts`, keyed on `WEBHOOK_SECRET`, 10-min TTL). Initiation (`auth/instagram/route.ts`) signs; callback verifies + rejects forged/expired state (closes OAuth CSRF). Note: in-flight old-format flows during deploy will need a re-click.
 - **B4 (part):** reconciled `extract-*` duplication. Verified `extract-learnings` is canonical (auth'd, writes `learned_preferences`+`approved_examples`, wired into 3 n8n workflows + brand page + approval trigger). Deleted orphaned, unauthenticated `extract-preferences/route.ts` (referenced by nothing; git-recoverable). Remaining B4: commit the n8n video-assembly workflow JSON (needs operator export from DO).
 - Verified B1 live: Supabase security advisor returns **zero ERROR lints**; the 11 tables now show only INFO `rls_enabled_no_policy` (= deny-all intent). `social_accounts` sensitive-column ERROR resolved. → B1 marked ✅ done.
@@ -92,10 +93,10 @@ DROP POLICY IF EXISTS allow_all_content_videos ON storage.objects;
 ## Next critical-path steps (recommended order)
 
 1. **B3 — IG connect + full E2E test** (proves the end-to-end claim; needs real Business token). 🔁 operator must supply token.
-2. **B4 — commit assembly workflow + reconcile `extract-*`** (removes dead code / unreproducible infra).
-3. **C5 — failure-recovery UI** (operator can't currently retry a failed item from the screen).
-4. **H1 — verify brand-learning loop end to end** (thesis differentiator).
-5. **C3 — distributed rate limit (Upstash)** (replace per-isolate limiter).
+2. **B4 remainder — commit n8n video-assembly workflow JSON** 🔁 operator must export from DO.
+3. **H1 — verify brand-learning loop end to end** (thesis differentiator).
+4. **C3 — distributed rate limit (Upstash)** 🔁 needs Upstash creds (replace per-isolate limiter).
+5. **M4 — `operator_notifications` retention/cleanup** (unbounded growth).
 
 ---
 
@@ -103,7 +104,7 @@ DROP POLICY IF EXISTS allow_all_content_videos ON storage.objects;
 - [x] RLS enabled + tokens protected (B1 ✅ verified 06-01 · B2 ✅)
 - [ ] End-to-end pipeline tested to a published post (B3)
 - [x] Approval/review workflow functional (operator + client portal)
-- [ ] Error handling on critical paths (C1 ✅ · C5 ⬜)
+- [x] Error handling on critical paths (C1 ✅ · C5 ✅)
 - [ ] Monitoring/alerting (Sentry present; needs DSN + client init + 1 alert)
 - [ ] Security audit closed (advisor ERRORs → zero)
 - [ ] Brand-learning loop verified (H1)

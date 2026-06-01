@@ -99,6 +99,9 @@ export default async function DashboardPage() {
     1
   ).toISOString()
 
+  // Items are considered "stuck" if still mid-generation after this long.
+  const stuckCutoff = new Date(Date.now() - 15 * 60 * 1000).toISOString()
+
   const [
     { data: clients, error: clientsError },
     { data: briefQueue },
@@ -108,6 +111,7 @@ export default async function DashboardPage() {
     { count: totalGenerating },
     { data: jobCosts },
     { data: monthlyItems },
+    { data: attentionQueue },
   ] = await Promise.all([
     supabase.from('clients').select('id, name, tier, status, created_at').order('created_at', { ascending: false }),
     // Briefs awaiting review (status='draft')
@@ -135,6 +139,14 @@ export default async function DashboardPage() {
       .select('client_id, status, created_at')
       .gte('created_at', startOfMonth)
       .in('status', ['approved', 'published']),
+    // Failed or stuck generations — operator-visible recovery queue (C5).
+    // Shows failed items at any age, plus mid-generation items idle > 15 min.
+    supabase.from('content_items')
+      .select('id, client_id, platform, content_type, status, title, updated_at, clients(name)')
+      .in('status', ['failed', 'pending_generation', 'generating', 'clips_ready', 'assembling'])
+      .or(`status.eq.failed,updated_at.lt.${stuckCutoff}`)
+      .order('updated_at', { ascending: true })
+      .limit(20),
   ])
 
   const briefCount = briefQueue?.length ?? 0
@@ -257,6 +269,52 @@ export default async function DashboardPage() {
             <span style={{ color: '#888' }}>Total: <span style={{ color: '#8DB4A0', fontWeight: '500' }}>€{totalCost.toFixed(3)}</span></span>
           </div>
         </div>
+
+        {/* ──────────────────────────────────────────────────────────── */}
+        {/* QUEUE 0 — Failed / stuck generations (recovery)              */}
+        {/* ──────────────────────────────────────────────────────────── */}
+        {attentionQueue && attentionQueue.length > 0 && (
+          <div style={{ ...card, marginBottom: '24px', borderColor: '#4a2a2a' }}>
+            <div style={sectionLabel}>
+              ⚠ Needs attention — failed or stuck ({attentionQueue.length})
+              <div style={{ fontSize: '10px', color: '#444', marginTop: '4px', letterSpacing: 'normal', textTransform: 'none' as const }}>
+                Generation failed, or has been mid-flight over 15 minutes. Retry re-fires generation; Discard frees the slot.
+              </div>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {attentionQueue.map((item: any) => (
+                <div key={item.id} style={{ ...subCard, display: 'grid', gridTemplateColumns: '1fr 220px', gap: '12px', alignItems: 'center' }}>
+                  <Link href={`/clients/${item.client_id}/content/${item.id}`} style={{ textDecoration: 'none', overflow: 'hidden' }}>
+                    <div style={{ fontSize: '11px', color: '#555', marginBottom: '2px', display: 'flex', gap: '6px', alignItems: 'center', flexWrap: 'wrap' }}>
+                      <span style={{ textTransform: 'capitalize' }}>{(item.clients as any)?.name}</span>
+                      <span style={{ padding: '1px 6px', borderRadius: '3px', fontSize: '10px', background: `${PLATFORM_BADGES[item.platform] || '#555'}22`, color: PLATFORM_BADGES[item.platform] || '#555', border: `1px solid ${PLATFORM_BADGES[item.platform] || '#555'}44`, textTransform: 'capitalize' }}>
+                        {item.platform}
+                      </span>
+                      <span style={{ padding: '1px 6px', borderRadius: '3px', fontSize: '10px', background: '#1a1a1a', color: '#555', textTransform: 'capitalize' }}>
+                        {item.content_type}
+                      </span>
+                      <span style={{ padding: '1px 6px', borderRadius: '3px', fontSize: '10px', background: '#1a0a0a', color: '#e87461', border: '1px solid #4a2a2a' }}>
+                        {item.status === 'failed' ? 'failed' : `stuck · ${item.status}`}
+                      </span>
+                      <span style={{ color: '#333', fontSize: '10px' }}>{timeAgo(item.updated_at)}</span>
+                    </div>
+                    <div style={{ fontSize: '13px', color: '#f0ede6' }}>{item.title || '(untitled)'}</div>
+                  </Link>
+                  <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '4px' }}>
+                    <form action={approveBrief}>
+                      <input type="hidden" name="item_id" value={item.id} />
+                      <button type="submit" style={queueBtn('green')}>↻ Retry generation</button>
+                    </form>
+                    <form action={discardItem}>
+                      <input type="hidden" name="item_id" value={item.id} />
+                      <button type="submit" style={queueBtn('red')}>✕ Discard</button>
+                    </form>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* ──────────────────────────────────────────────────────────── */}
         {/* QUEUE 1 — Briefs awaiting review                             */}
