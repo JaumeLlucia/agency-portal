@@ -44,7 +44,7 @@ Verify against code, not the doc. Key real-state facts:
 | M1 | ROI / proof-of-service report export | Medium | 5h | ⬜ |
 | M2 | Finish Stripe subscription lifecycle / invoicing | Medium | 5h | ⬜ |
 | M3 | IG analytics ingestion (WF-14) | Medium | 6h | ⬜ |
-| M4 | `operator_notifications` cleanup (749 rows, unbounded) | Medium | 1h | ⬜ |
+| M4 | `operator_notifications` cleanup (749 rows, unbounded) | Medium | 1h | 🔶 opportunistic prune done (06-01); pg_cron SQL ready |
 | DOC | Rewrite `context.md` to v3.0 (reconcile with reality) | Medium | 2h | ⬜ |
 | L2 | Repo housekeeping: stray shell-artifact + mojibake `Ôé¼8` files | Low | 1h | ⬜ |
 
@@ -53,6 +53,7 @@ Verify against code, not the doc. Key real-state facts:
 ## Session log (auto-maintained — append newest at top, never delete history)
 
 ### 2026-06-01 — session 2
+- **M4 (part):** added opportunistic 30-day pruning of `operator_notifications` on ~10% of `notify` writes (`webhooks/notify/route.ts`) — bounds growth with no cron. Durable pg_cron SQL added below for the operator to run. (No list endpoint consumes these yet; all rows are `read:false`, so retention is time-based.)
 - **C5 done:** dashboard now has a "⚠ Needs attention" recovery queue (`dashboard/page.tsx`) surfacing `failed` items (any age) + mid-generation items stuck >15 min. Retry/Discard reuse the existing `approveBrief` server action — which already resets failed/stuck items and re-fires `run-generation` (no new backend needed).
 - **C2 done:** IG OAuth `state` is now HMAC-signed + time-limited (`src/lib/oauth-state.ts`, keyed on `WEBHOOK_SECRET`, 10-min TTL). Initiation (`auth/instagram/route.ts`) signs; callback verifies + rejects forged/expired state (closes OAuth CSRF). Note: in-flight old-format flows during deploy will need a re-click.
 - **B4 (part):** reconciled `extract-*` duplication. Verified `extract-learnings` is canonical (auth'd, writes `learned_preferences`+`approved_examples`, wired into 3 n8n workflows + brand page + approval trigger). Deleted orphaned, unauthenticated `extract-preferences/route.ts` (referenced by nothing; git-recoverable). Remaining B4: commit the n8n video-assembly workflow JSON (needs operator export from DO).
@@ -86,6 +87,19 @@ ALTER FUNCTION public.append_approved_example(uuid, uuid, text, text, text) SET 
 -- Stop public buckets being listable (public object URLs keep working — verify display after)
 DROP POLICY IF EXISTS allow_all_content_images ON storage.objects;
 DROP POLICY IF EXISTS allow_all_content_videos ON storage.objects;
+```
+
+### M4 — durable notification retention (optional; pg_cron)
+```sql
+-- One-time purge of old operator notifications
+DELETE FROM public.operator_notifications WHERE created_at < now() - interval '30 days';
+
+-- Durable daily retention (enable pg_cron: Dashboard > Database > Extensions)
+SELECT cron.schedule(
+  'purge-operator-notifications',
+  '0 4 * * *',
+  $$ DELETE FROM public.operator_notifications WHERE created_at < now() - interval '30 days' $$
+);
 ```
 
 ---

@@ -67,6 +67,15 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
 
+  // Opportunistic retention (M4): keep operator_notifications bounded without a
+  // cron dependency. Notifications are low-frequency, so pruning on ~10% of
+  // writes is enough to hold the table flat. A durable pg_cron job (see
+  // PRODUCTION_MVP_PLAN.md) can replace this once enabled.
+  if (Math.random() < 0.1) {
+    const cutoff = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString()
+    await supabase.from('operator_notifications').delete().lt('created_at', cutoff)
+  }
+
   return NextResponse.json({
     notification_id: notification?.id,
     type,
