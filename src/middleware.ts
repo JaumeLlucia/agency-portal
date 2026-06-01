@@ -87,10 +87,13 @@ const isWebhookRoute = createRouteMatcher(['/api/webhooks(.*)'])
 const isPublicRoute = createRouteMatcher([
   '/',
   '/signup(.*)',
+  '/privacy(.*)',
+  '/terms(.*)',
   '/api/health(.*)',
   '/api/auth/(.*)',
   '/api/csp-report(.*)',
   '/api/stripe/checkout-public(.*)',
+  '/api/contact(.*)',
 ])
 
 // ─── Middleware ─────────────────────────────────────────────────────────────

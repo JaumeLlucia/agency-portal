@@ -6,7 +6,7 @@
 >
 > Status legend: ✅ done · 🔶 in progress · ⬜ not started · 🔁 manual (operator action)
 
-**Last updated:** 2026-06-01 (session 9)
+**Last updated:** 2026-06-01 (session 10)
 **Launch platform (decided):** Instagram first
 **Data access model (decided):** Service-role-only + deny-anon RLS
 **Live DB:** `agency-prod` / `wfkfeekblyihgwzhjhrg` (eu-central-1)
@@ -32,6 +32,18 @@ approved, and publishes to Instagram automatically — proven live on 2026-06-01
 - All publish routes now fire a client confirmation email on success.
 - Content item API (GET/PATCH/DELETE) is now auth-gated via identifyActor.
 - deleteClient no longer silently fails when client has calendars.
+
+**Session 10 landing page redesign (Skapa visual identity, 21st.dev, framer-motion):**
+- Complete landing page rebuild: `LandingPage.tsx` (framer-motion character stagger, sticky pipeline sequence, asymmetric grid)
+- Design system: Fraunces display font + Bricolage Grotesque body, OKLCH colour tokens, `landing.module.css`
+- Pipeline sequence: sticky 500vh scroll scrubber with SVG phone mockup showing 4 phases (Brief → Generate → Review → Published)
+- Pricing: corrected factual data from tier-config.ts (Starter 10 posts, Growth 25 posts + 2 platforms + Reels, Pro 50 posts + all 4 platforms)
+- Contact section: working form with Resend (POST /api/contact), name/company/email/message/preference
+- GDPR cookie banner: adapted from 21st.dev CookiePanel, localStorage-persisted, customisable preferences
+- Legal pages: `/privacy` (full GDPR privacy policy, Spain/LOPDGDD) and `/terms` (full terms of service)
+- framer-motion added to package.json (installed v12)
+- 21st.dev Magic MCP added to user config for future sessions (query their component library)
+- OG metadata added to page.tsx
 
 **Session 9 additions (Skapa landing + self-service + onboarding):**
 - Public Skapa landing page at `/` with pricing cards and self-service signup

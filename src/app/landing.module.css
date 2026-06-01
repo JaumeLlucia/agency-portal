@@ -1,0 +1,284 @@
+/*
+ * Skapa landing page — CSS module
+ * Design system: Swiss Modernism 2.0 + Storytelling-Driven (ui-ux-pro-max)
+ * Typography: Fraunces (display) + Bricolage Grotesque (body)
+ * Color space: OKLCH for perceptual uniformity
+ */
+
+/* ── Keyframes ─────────────────────────────────────────────────────────── */
+
+@keyframes charReveal {
+  from {
+    transform: translateY(72px) rotate(2deg);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0) rotate(0deg);
+    opacity: 1;
+  }
+}
+
+@keyframes fadeUp {
+  from { opacity: 0; transform: translateY(28px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to   { opacity: 1; }
+}
+
+@keyframes marquee {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+
+@keyframes phoneFloat {
+  0%, 100% { transform: translateY(0px) rotate(-1deg); }
+  50%       { transform: translateY(-12px) rotate(1deg); }
+}
+
+@keyframes screenPulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.85; }
+}
+
+@keyframes dotBlink {
+  0%, 80%, 100% { opacity: 0.2; transform: scale(0.8); }
+  40%           { opacity: 1;   transform: scale(1); }
+}
+
+@keyframes progressFill {
+  from { width: 0%; }
+  to   { width: 68%; }
+}
+
+@keyframes countUp {
+  from { transform: translateY(12px); opacity: 0; }
+  to   { transform: translateY(0); opacity: 1; }
+}
+
+/* ── Character animation ───────────────────────────────────────────────── */
+
+.char {
+  display: inline-block;
+  animation: charReveal 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: transform, opacity;
+}
+
+/* ── Scroll reveal ─────────────────────────────────────────────────────── */
+
+.reveal {
+  opacity: 0;
+  transform: translateY(32px);
+  transition:
+    opacity 0.7s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.7s cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform, opacity;
+}
+
+.revealed {
+  opacity: 1;
+  transform: none;
+}
+
+/* ── Nav morphing ──────────────────────────────────────────────────────── */
+
+.nav {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 100;
+  padding: 0 40px;
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  transition: background 0.3s, border-color 0.3s, backdrop-filter 0.3s;
+  border-bottom: 1px solid transparent;
+}
+
+.navScrolled {
+  background: oklch(97% 0.008 75 / 0.9);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-bottom-color: oklch(84% 0.012 75);
+}
+
+/* ── Phone mockup ──────────────────────────────────────────────────────── */
+
+.phone {
+  animation: phoneFloat 5s ease-in-out infinite;
+  transform-origin: center;
+}
+
+/* ── Sequence phases ───────────────────────────────────────────────────── */
+
+.seqPhase {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transform: translateX(24px);
+  transition:
+    opacity 0.45s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.45s cubic-bezier(0.16, 1, 0.3, 1);
+  pointer-events: none;
+}
+
+.seqPhaseActive {
+  opacity: 1;
+  transform: none;
+  pointer-events: auto;
+}
+
+/* ── Feature rows (editorial list) ────────────────────────────────────── */
+
+.featureRow {
+  border-top: 1px solid oklch(84% 0.012 75);
+  padding: 28px 0;
+  cursor: default;
+  transition: border-top-color 0.2s;
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 0 24px;
+  align-items: start;
+}
+
+.featureRow:hover {
+  border-top-color: oklch(52% 0.14 35);
+}
+
+.featureRow:hover .featureNum {
+  color: oklch(52% 0.14 35);
+}
+
+.featureNum {
+  font-variant-numeric: tabular-nums;
+  transition: color 0.2s;
+}
+
+/* ── Pricing cards ─────────────────────────────────────────────────────── */
+
+.pricingCard {
+  transition:
+    transform 0.25s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pricingCard:hover {
+  transform: translateY(-6px);
+  box-shadow: 0 24px 60px oklch(14% 0.008 60 / 0.1);
+}
+
+/* ── Accordion ─────────────────────────────────────────────────────────── */
+
+.faqItem {
+  border-bottom: 1px solid oklch(84% 0.012 75);
+  overflow: hidden;
+}
+
+.faqAnswer {
+  max-height: 0;
+  overflow: hidden;
+  transition: max-height 0.42s cubic-bezier(0.16, 1, 0.3, 1),
+              padding 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+  padding-bottom: 0;
+}
+
+.faqAnswerOpen {
+  max-height: 320px;
+  padding-bottom: 24px;
+}
+
+/* ── Marquee ───────────────────────────────────────────────────────────── */
+
+.marqueeTrack {
+  display: flex;
+  gap: 48px;
+  animation: marquee 22s linear infinite;
+  will-change: transform;
+}
+
+.marqueeTrack:hover {
+  animation-play-state: paused;
+}
+
+/* ── Buttons ───────────────────────────────────────────────────────────── */
+
+.btn {
+  transition:
+    background 0.18s,
+    color 0.18s,
+    border-color 0.18s,
+    transform 0.18s cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 0.18s;
+}
+
+.btnPrimary {
+  composes: btn;
+  background: oklch(14% 0.008 60);
+  color: oklch(97% 0.008 75);
+  border: 1px solid oklch(14% 0.008 60);
+}
+
+.btnPrimary:hover {
+  background: oklch(22% 0.01 60);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px oklch(14% 0.008 60 / 0.2);
+}
+
+.btnSecondary {
+  composes: btn;
+  background: transparent;
+  color: oklch(14% 0.008 60);
+  border: 1px solid oklch(14% 0.008 60);
+}
+
+.btnSecondary:hover {
+  background: oklch(14% 0.008 60);
+  color: oklch(97% 0.008 75);
+}
+
+.btnAccent {
+  composes: btn;
+  background: oklch(52% 0.14 35);
+  color: #fff;
+  border: 1px solid oklch(52% 0.14 35);
+}
+
+.btnAccent:hover {
+  background: oklch(46% 0.14 35);
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px oklch(52% 0.14 35 / 0.3);
+}
+
+/* ── Form inputs ───────────────────────────────────────────────────────── */
+
+.input {
+  transition: border-color 0.18s, box-shadow 0.18s;
+  outline: none;
+}
+
+.input:focus {
+  border-color: oklch(52% 0.14 35);
+  box-shadow: 0 0 0 3px oklch(52% 0.14 35 / 0.12);
+}
+
+/* ── Reduced motion override ───────────────────────────────────────────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .char       { animation: none; opacity: 1; transform: none; }
+  .reveal     { opacity: 1; transform: none; transition: none; }
+  .seqPhase   { transition: none; }
+  .pricingCard { transition: none; }
+  .phone      { animation: none; }
+  .marqueeTrack { animation: none; }
+}
+
+/* ── Mobile responsive ─────────────────────────────────────────────────── */
+
+@media (max-width: 768px) {
+  .nav { padding: 0 20px; }
+  .featureRow { grid-template-columns: 36px 1fr; gap: 0 12px; }
+}
