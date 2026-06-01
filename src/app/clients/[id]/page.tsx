@@ -229,6 +229,12 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
           }}>
             Calendar
           </Link>
+          <Link href={`/clients/${id}/report`} style={{
+            fontSize: '12px', color: '#666', textDecoration: 'none',
+            padding: '7px 14px', border: '1px solid #2a2a2a', borderRadius: '6px',
+          }}>
+            Report
+          </Link>
           <Link href={`/clients/${id}/content/new`} style={{
             fontSize: '12px', color: '#0f0f0f', textDecoration: 'none',
             padding: '7px 14px', background: '#f0ede6', borderRadius: '6px', fontWeight: '500',

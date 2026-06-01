@@ -6,7 +6,7 @@
 >
 > Status legend: ✅ done · 🔶 in progress · ⬜ not started · 🔁 manual (operator action)
 
-**Last updated:** 2026-06-01 (session 4)
+**Last updated:** 2026-06-01 (session 5)
 **Launch platform (decided):** Instagram first
 **Data access model (decided):** Service-role-only + deny-anon RLS
 **Live DB:** `agency-prod` / `wfkfeekblyihgwzhjhrg` (eu-central-1)
@@ -60,20 +60,25 @@ Verify against code, not the doc. Key real-state facts:
 | C4 | Restrict public storage buckets from listing | Critical | 1h | ✅ done (06-01, advisor clear) |
 | C5 | Failure-path UX: surface `status=failed` + retry generation | Critical | 4h | ✅ done (06-01) |
 | C6 | Authenticate `/api/publish/*` (currently only rate-limited, no auth) | Critical | 2h | ✅ done (06-01) — runtime verify after deploy |
-| H1 | Reconcile + verify brand-learning loop end to end | High | 4h | 🔶 built + wired; needs a real test run |
+| H1 | Verify brand-learning loop end to end | High | 1h | 🔶 code-verified complete (session 5 audit); needs live test run from UI |
 | H2 | Token-refresh job before IG 60-day / LinkedIn expiry | High | 3h | ✅ done (session 4) — `/api/cron/token-refresh` + WF-15 |
 | H3 | Wire provider fallback into image/caption routes | High | 6h | ⬜ |
-| M1 | ROI / proof-of-service report export | Medium | 5h | ⬜ |
+| M1 | ROI / proof-of-service report export | Medium | 5h | ✅ done (session 5) — `/api/clients/[id]/roi-report` + `/clients/[id]/report` printable page |
 | M2 | Finish Stripe subscription lifecycle / invoicing | Medium | 5h | ✅ done (plan was stale — checkout + webhook + portal all built) |
 | M3 | IG analytics ingestion (WF-14) | Medium | 6h | ⬜ |
 | M4 | `operator_notifications` cleanup (749 rows, unbounded) | Medium | 1h | 🔶 opportunistic prune done (06-01); pg_cron SQL ready |
-| DOC | Rewrite `context.md` to v3.0 (reconcile with reality) | Medium | 2h | ⬜ |
+| DOC | Rewrite `context.md` to v3.0 (reconcile with reality) | Medium | 2h | ✅ done (session 5) — reflects Clerk/Stripe/Sentry, live IG, RLS, encryption, all new endpoints |
 | L2 | Repo housekeeping: stray shell-artifact + mojibake `Ôé¼8` files | Low | 1h | ⬜ |
 | L3 | Flip CSP from Report-Only to enforcement (next.config.ts:39) | Low | 0.5h | ⬜ — wait 1 week from deploy; check Sentry/console for violations first |
 
 ---
 
 ## Session log (auto-maintained — append newest at top, never delete history)
+
+### 2026-06-01 — session 5
+- **H1 code-audited:** `extract-learnings` route fully verified — fetches approved+rejected items, runs Claude analysis, writes `learned_preferences` + `approved_examples` + `last_learning_extraction` to DB. Triggered every 5 approvals in PATCH handler, weekly via WF-13, and manually from brand UI. Brand-prompt.ts injects results into every generation. Marked 🔶 (built + wired); only needs a live test run to close.
+- **M1 done:** created `/api/clients/[id]/roi-report` (JSON endpoint: published counts, platform/format breakdown, engagement stats, ROI savings estimate vs €200/post traditional agency) + `/clients/[id]/report` (printable server-side page with Stat cards, content mix table, ROI savings section). Added "Report" link to client nav bar.
+- **DOC done:** `context.md` rewritten to v3.0 — fixes Clerk (not magic link), RLS enabled (not disabled), Stripe/Sentry complete (not "not started"), IG publishing live (not blocked), WF-12 live, WF-15 new, all new security files documented. Schema section updated with social_accounts + operator_notifications + new columns.
 
 ### 2026-06-01 — session 4
 - **Sentry client init done:** created `sentry.client.config.ts` — browser-side errors (React crashes, unhandled rejections) now tracked. Closes the Sentry launch gate item. Operator must set `SENTRY_DSN` in Vercel to activate.
@@ -146,11 +151,11 @@ SELECT cron.schedule(
 
 ## Next critical-path steps (recommended order)
 
-1. **H1 — run brand-learning loop end to end** — trigger from the brand profile UI for Goiko; verify `learned_preferences` and `approved_examples` are written to DB.
-2. **DOC — rewrite `context.md` to v3.0** — reconcile stale doc with reality (Clerk/Stripe/Sentry, real pipeline).
-3. **M1 — ROI / proof-of-service report export** — thesis evidence + sales artifact.
-4. **L3 — flip CSP to enforcement** — check Sentry/console for violations first; then change `Content-Security-Policy-Report-Only` → `Content-Security-Policy` in next.config.ts:39.
-5. **Operator: set `SENTRY_DSN`** in Vercel to activate client + server error tracking.
+1. **H1 — live test run** — trigger extract-learnings from the Goiko brand profile page (UI button); verify `learned_preferences` + `approved_examples` are written in Supabase. Mark ✅ when confirmed.
+2. **M3 — IG analytics ingestion (WF-14)** — connect Instagram Insights API scope; WF-14 workflow is already built and waiting.
+3. **H3 — provider fallback** — wire cross-provider fallback (e.g. fal.ai → another provider) for image/caption routes. Defense against single-provider outages.
+4. **L3 — flip CSP to enforcement** — check Sentry/browser console for violations first; then change `Content-Security-Policy-Report-Only` → `Content-Security-Policy` in next.config.ts.
+5. **Operator: set `SENTRY_DSN`** in Vercel — activates both server and client error tracking (configs are built and deployed).
 
 ---
 
