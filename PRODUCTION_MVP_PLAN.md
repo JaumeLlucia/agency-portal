@@ -6,7 +6,7 @@
 >
 > Status legend: ✅ done · 🔶 in progress · ⬜ not started · 🔁 manual (operator action)
 
-**Last updated:** 2026-06-01 (session 6)
+**Last updated:** 2026-06-01 (session 7)
 **Launch platform (decided):** Instagram first
 **Data access model (decided):** Service-role-only + deny-anon RLS
 **Live DB:** `agency-prod` / `wfkfeekblyihgwzhjhrg` (eu-central-1)
@@ -71,11 +71,26 @@ Verify against code, not the doc. Key real-state facts:
 | L2 | Repo housekeeping: stray shell-artifact + mojibake `Ôé¼8` files | Low | 1h | ✅ done (session 6) — deleted 4 empty root-level artifact files |
 | L3 | Flip CSP from Report-Only to enforcement (next.config.ts:39) | Low | 0.5h | ⬜ — wait 1 week from deploy; check Sentry/console for violations first |
 | N1 | Client portal invite: Clerk invitation API + InviteButton component | Medium | 1h | ✅ done (session 6) — `/api/clients/invite` + `InviteButton.tsx`; button on client detail page |
-| N2 | Client review notification: email client when content forwarded for review | Medium | 3h | ⬜ — needs email provider (Resend); no client-facing notification exists today |
+| N2 | Client review notification: email client when content forwarded for review | Medium | 3h | ✅ done (session 7) — Resend installed, `src/lib/email.ts`, wired into `forward-to-client`; set `RESEND_API_KEY` + `RESEND_FROM_EMAIL` in Vercel to activate |
+| S1 | Auth on all operator API routes (Stripe, clients CRUD, brand, calendars, connections) | Critical | 4h | ✅ done (session 7) — verifyOperatorAccess added to 20+ routes; TypeScript clean |
+| S2 | Dead Supabase auth.admin.inviteUserByEmail in clients/create (was using wrong auth system) | High | 0.5h | ✅ done (session 7) — removed stale Supabase invite code, now Clerk-only |
+| S3 | Stale .next/types ghost reference to deleted extract-preferences route (tsc error) | Low | 0.1h | ✅ done (session 7) — deleted .next/types |
+| S4 | Content generation routes (generate, generate-image, etc.) still rate-limited-only, no Clerk/webhook auth | Medium | 2h | ⬜ — low risk (n8n calls them; rate limited at 10 req/min); flag for post-launch |
 
 ---
 
 ## Session log (auto-maintained — append newest at top, never delete history)
+
+### 2026-06-01 — session 7
+- **N2 done:** installed Resend; created `src/lib/email.ts` with `sendClientReviewEmail` and `sendPublishConfirmationEmail`. Wired into `forward-to-client/route.ts` (fire-and-forget, never blocks). Activate by setting `RESEND_API_KEY` and optionally `RESEND_FROM_EMAIL` in Vercel.
+- **Security audit (hard-tester sweep):** full codebase review found 20+ API routes reachable without authentication. Fixed all of them:
+  - Stripe checkout + portal: added Clerk `auth()` guard
+  - All `clients/`, `brand/`, `calendars/`, `connections/` routes: added `verifyOperatorAccess` (webhook-secret OR Clerk session)
+  - Replaced 4 copy-pasted local `verifyWebhookSecret` functions with the canonical `verifyOperatorAccess`
+  - Created `verifyOperatorAccess` alias in `publish-auth.ts` (same logic as `verifyPublishAccess`)
+- **Dead code removed:** `clients/create` was calling Supabase `auth.admin.inviteUserByEmail` (Supabase auth was replaced by Clerk months ago). Removed + fixed `NEXT_PUBLIC_SITE_URL` → `NEXT_PUBLIC_APP_URL`.
+- **TypeScript:** cleared stale `.next/types` ghost reference to deleted `extract-preferences` route. `tsc --noEmit` now returns clean.
+- **Remaining gap (S4):** content generation routes (`/api/content/generate*`) are still rate-limited-only (no Clerk/webhook auth). Low risk since n8n calls them and rate limit is 10 req/min. Deferred to post-launch.
 
 ### 2026-06-01 — session 6
 - **L2 done:** deleted 4 stray empty root-level files (`15`, `Status`, `Extensions),+SELECT`, `console.log(n.name`) — all were shell command artifacts with zero bytes.
@@ -127,6 +142,8 @@ Verify against code, not the doc. Key real-state facts:
 - [x] Set `TOKEN_ENCRYPTION_KEY`, push, run RLS migration SQL (done before 06-01)
 - [x] Re-run Supabase security advisor → zero ERROR lints (verified 06-01)
 - [ ] Set `SENTRY_DSN` in Vercel environment variables — activates both server and client error tracking
+- [ ] Set `RESEND_API_KEY` in Vercel — activates client review notification emails (N2 is built, just needs the key)
+- [ ] Set `RESEND_FROM_EMAIL` in Vercel (optional) — defaults to `noreply@agency.app`; use a verified Resend domain
 - [ ] Import `n8n/wf-15-token-refresh.json` and configure `x-webhook-secret` credential
 - [ ] Dashboard toggles: leaked-password protection (Auth) + daily backups/PITR (Database) — still WARN
 - [ ] Run remaining-WARN hardening SQL below (optional, clears the rest of the advisor)
