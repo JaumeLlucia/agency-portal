@@ -223,7 +223,7 @@ export default function OnboardingPage() {
                     <button key={v} onClick={() => toggleVoice(v)} style={{
                       padding: '7px 14px', fontSize: '13px', borderRadius: '20px', cursor: 'pointer',
                       border: `1px solid ${selected ? S.accent : S.border}`,
-                      background: selected ? `${S.accent}15` : S.white,
+                      background: selected ? `${S.accent}15` : S.card,
                       color: selected ? S.accent : S.muted,
                       transition: 'all 0.15s',
                     }}>
@@ -259,7 +259,7 @@ export default function OnboardingPage() {
                     <button key={p} onClick={() => togglePillar(p)} style={{
                       padding: '7px 14px', fontSize: '13px', borderRadius: '20px', cursor: 'pointer',
                       border: `1px solid ${selected ? S.accent : S.border}`,
-                      background: selected ? `${S.accent}15` : S.white,
+                      background: selected ? `${S.accent}15` : S.card,
                       color: selected ? S.accent : S.muted,
                       transition: 'all 0.15s',
                     }}>
@@ -280,7 +280,7 @@ export default function OnboardingPage() {
                       padding: '12px 16px', fontSize: '13px', borderRadius: '8px', cursor: 'pointer',
                       textAlign: 'left',
                       border: `1px solid ${selected ? S.accent : S.border}`,
-                      background: selected ? `${S.accent}15` : S.white,
+                      background: selected ? `${S.accent}15` : S.card,
                       color: selected ? S.accent : S.muted,
                       transition: 'all 0.15s',
                     }}>
