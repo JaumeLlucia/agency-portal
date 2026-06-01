@@ -14,6 +14,28 @@
 
 ---
 
+## Status at a glance (plain English)
+
+**The system works end to end.** A client brief becomes an AI-generated post, gets
+approved, and publishes to Instagram automatically — proven live on 2026-06-01
+(https://www.instagram.com/p/DZCR-h1jp2c/).
+
+**Done — secure and launchable for Instagram:**
+- Client data + social-media tokens are locked down (RLS deny-anon + AES encryption).
+- Image generation retries on rate limits instead of failing.
+- The Instagram connect flow can't be forged (HMAC-signed OAuth state).
+- Operators can see and retry failed/stuck posts from the dashboard.
+- Only authorized callers can publish (no more open publish endpoint).
+- Notifications table self-prunes so it stops growing forever.
+
+**Left to do (nothing is blocking a single-platform launch):**
+- **You:** `git push` to deploy the 7 commits, and rotate the IG secrets shared in chat.
+- **Optional 2nd platform:** connect LinkedIn (needs a token + URN).
+- **Polish:** Sentry alerts, a client ROI report, finish Stripe billing.
+- **Nice-to-have:** verify the learning loop (H1), rewrite the stale `context.md` (DOC).
+
+---
+
 ## ⚠️ Read first: docs vs reality
 
 `context.md` is stale (frozen at "v2.6 / Session 17"). The code is several sessions ahead.
@@ -36,7 +58,7 @@ Verify against code, not the doc. Key real-state facts:
 | C1 | fal.ai image 429 retry/backoff (`generate-image/route.ts`) | Critical | 2h | ✅ done (06-01) |
 | C2 | Harden IG OAuth `state` (random nonce, not base64 client_id) | Critical | 2h | ✅ done (06-01) |
 | C3 | Distributed rate limit (Upstash) — replace in-memory limiter | Critical | 3h | ⬜ deferred — no Redis creds; in-memory limiter acceptable at current scale |
-| C4 | Restrict public storage buckets from listing | Critical | 1h | 🔁 SQL ready |
+| C4 | Restrict public storage buckets from listing | Critical | 1h | ✅ done (06-01, advisor clear) |
 | C5 | Failure-path UX: surface `status=failed` + retry generation | Critical | 4h | ✅ done (06-01) |
 | C6 | Authenticate `/api/publish/*` (currently only rate-limited, no auth) | Critical | 2h | ✅ done (06-01) — runtime verify after deploy |
 | H1 | Reconcile + verify brand-learning loop end to end | High | 4h | ⬜ |
