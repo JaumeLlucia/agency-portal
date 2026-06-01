@@ -31,11 +31,11 @@ Verify against code, not the doc. Key real-state facts:
 |---|---|---|---|---|
 | B1 | Enable RLS deny-all on 11 tables; lock `social_accounts` | Blocker | 8h | ✅ done (verified 06-01, 0 ERROR lints) |
 | B2 | Encrypt OAuth tokens at rest (AES-256-GCM) | Blocker | 4h | ✅ done |
-| B3 | Connect 1 real IG Business token; run full brief→published test | Blocker | 4h | ⬜ |
-| B4 | Version-control n8n video-assembly workflow + reconcile `extract-*` dup | Blocker | 3h | 🔶 `extract-*` done (06-01); assembly JSON pending operator n8n export |
+| B3 | Connect 1 real IG Business token; run full brief→published test | Blocker | 4h | 🔶 token valid + connected (goikogrill.tfg BUSINESS); 1 approved item ready; pending live-publish confirm |
+| B4 | Version-control n8n video-assembly workflow + reconcile `extract-*` dup | Blocker | 3h | ✅ done — `extract-*` removed; video-assembly **dropped** (reels are now a single 15s video, no clip assembly) |
 | C1 | fal.ai image 429 retry/backoff (`generate-image/route.ts`) | Critical | 2h | ✅ done (06-01) |
 | C2 | Harden IG OAuth `state` (random nonce, not base64 client_id) | Critical | 2h | ✅ done (06-01) |
-| C3 | Distributed rate limit (Upstash) — replace in-memory limiter | Critical | 3h | ⬜ |
+| C3 | Distributed rate limit (Upstash) — replace in-memory limiter | Critical | 3h | ⬜ deferred — no Redis creds; in-memory limiter acceptable at current scale |
 | C4 | Restrict public storage buckets from listing | Critical | 1h | 🔁 SQL ready |
 | C5 | Failure-path UX: surface `status=failed` + retry generation | Critical | 4h | ✅ done (06-01) |
 | H1 | Reconcile + verify brand-learning loop end to end | High | 4h | ⬜ |
@@ -51,6 +51,12 @@ Verify against code, not the doc. Key real-state facts:
 ---
 
 ## Session log (auto-maintained — append newest at top, never delete history)
+
+### 2026-06-01 — session 3
+- **B3 prep verified.** Goiko token valid (graph.instagram.com `/me`): `goikogrill.tfg`, BUSINESS, user_id `17841433295013988`, 19 posts. Generic `INSTAGRAM_ACCESS_TOKEN` is **dead** (error 190, password change) — use the Goiko token only. Confirmed `17841433295013988` is the right publishing ID (media list returns). Goiko client `466b3276-2ae3-47cd-9240-a24f3176ae37` already has the encrypted token in `social_accounts` (expires 2026-07-04) and **1 approved item with image** ready (`861ece3c-…`). Image URL returns HTTP 200. → Only the live publish remains (awaiting operator confirm — posts publicly).
+- **B4 dropped:** video-assembly obsolete (reels now single 15s video). C3 deferred (no Redis).
+- **Security fully hardened:** advisor now shows only 2 low WARNs (`vector` ext in public — leave; leaked-password protection — dashboard toggle). The function search_path / bucket-listing / SECURITY DEFINER warnings cleared (operator ran the remaining-WARN SQL).
+- ⚠️ Live secrets were pasted in chat — rotate IG app secret + tokens after testing.
 
 ### 2026-06-01 — session 2
 - **M4 (part):** added opportunistic 30-day pruning of `operator_notifications` on ~10% of `notify` writes (`webhooks/notify/route.ts`) — bounds growth with no cron. Durable pg_cron SQL added below for the operator to run. (No list endpoint consumes these yet; all rows are `read:false`, so retention is time-based.)
