@@ -1,6 +1,7 @@
 import { createServiceClient } from '@/lib/supabase-server'
 import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
+import { identifyActor, loadItemForActor } from '@/lib/item-auth'
 
 function getSupabase() { return createServiceClient() }
 
@@ -19,12 +20,19 @@ const ALLOWED_STATUSES = [
   'discarded',          // either party killed the item; UI treats same as 'rejected'
 ]
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ item_id: string }> }
 ) {
   const { item_id } = await params
-  const supabase = getSupabase()
+  const auth = await identifyActor(req)
+  if (!auth.ok || !auth.actor) {
+    return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: auth.status || 401 })
+  }
+  if (auth.actor.kind === 'client') {
+    return NextResponse.json({ error: 'Clients cannot delete content items' }, { status: 403 })
+  }
 
+  const supabase = getSupabase()
   const { error } = await supabase
     .from('content_items')
     .delete()
@@ -38,23 +46,21 @@ export async function DELETE(
 }
 
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ item_id: string }> }
 ) {
   const { item_id } = await params
-  const supabase = getSupabase()
-
-  const { data: item, error } = await supabase
-    .from('content_items')
-    .select('*')
-    .eq('id', item_id)
-    .single()
-
-  if (error || !item) {
-    return NextResponse.json({ error: 'Not found' }, { status: 404 })
+  const auth = await identifyActor(req)
+  if (!auth.ok || !auth.actor) {
+    return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: auth.status || 401 })
   }
 
-  return NextResponse.json({ item })
+  const itemRes = await loadItemForActor(auth.actor, item_id)
+  if (!itemRes.ok || !itemRes.item) {
+    return NextResponse.json({ error: itemRes.error || 'Not found' }, { status: itemRes.status || 404 })
+  }
+
+  return NextResponse.json({ item: itemRes.item })
 }
 
 export async function PATCH(
@@ -62,8 +68,21 @@ export async function PATCH(
   { params }: { params: Promise<{ item_id: string }> }
 ) {
   const { item_id } = await params
+  const auth = await identifyActor(req)
+  if (!auth.ok || !auth.actor) {
+    return NextResponse.json({ error: auth.error || 'Unauthorized' }, { status: auth.status || 401 })
+  }
+
   const supabase = getSupabase()
   const body = await req.json()
+
+  // Clients can only update their own items and only the review-safe fields
+  if (auth.actor.kind === 'client') {
+    const itemRes = await loadItemForActor(auth.actor, item_id)
+    if (!itemRes.ok) {
+      return NextResponse.json({ error: itemRes.error || 'Not found' }, { status: itemRes.status || 404 })
+    }
+  }
 
   const updates: Record<string, any> = { updated_at: new Date().toISOString() }
 

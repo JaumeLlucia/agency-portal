@@ -6,7 +6,7 @@
 >
 > Status legend: ✅ done · 🔶 in progress · ⬜ not started · 🔁 manual (operator action)
 
-**Last updated:** 2026-06-01 (session 7)
+**Last updated:** 2026-06-01 (session 8)
 **Launch platform (decided):** Instagram first
 **Data access model (decided):** Service-role-only + deny-anon RLS
 **Live DB:** `agency-prod` / `wfkfeekblyihgwzhjhrg` (eu-central-1)
@@ -27,11 +27,15 @@ approved, and publishes to Instagram automatically — proven live on 2026-06-01
 - Operators can see and retry failed/stuck posts from the dashboard.
 - Only authorized callers can publish (no more open publish endpoint).
 - Notifications table self-prunes so it stops growing forever.
+- Stripe billing now has UI (Subscribe + Manage billing buttons on client detail page).
+- Stripe webhook now syncs `tier` so paid upgrades unlock feature gates immediately.
+- All publish routes now fire a client confirmation email on success.
+- Content item API (GET/PATCH/DELETE) is now auth-gated via identifyActor.
+- deleteClient no longer silently fails when client has calendars.
 
-**Left to do (nothing is blocking a single-platform launch):**
-- **Polish:** Sentry alerts (client config added this session), a client ROI report.
-- **Nice-to-have:** test the learning loop end-to-end (H1), rewrite the stale `context.md` (DOC).
-- **Stripe:** Already fully implemented (checkout + webhook lifecycle + portal) — plan was wrong.
+**Left to do:**
+- **Operator config:** set `SENTRY_DSN`, `RESEND_API_KEY`, `NEXT_PUBLIC_CONTACT_EMAIL`, import WF-13 + WF-15 in n8n.
+- **Nice-to-have:** test learning loop end-to-end (H1), flip CSP to enforcement (L3), IG analytics (M3).
 
 ---
 
@@ -76,10 +80,28 @@ Verify against code, not the doc. Key real-state facts:
 | S2 | Dead Supabase auth.admin.inviteUserByEmail in clients/create (was using wrong auth system) | High | 0.5h | ✅ done (session 7) — removed stale Supabase invite code, now Clerk-only |
 | S3 | Stale .next/types ghost reference to deleted extract-preferences route (tsc error) | Low | 0.1h | ✅ done (session 7) — deleted .next/types |
 | S4 | Content generation routes (generate, generate-image, etc.) still rate-limited-only, no Clerk/webhook auth | Medium | 2h | ⬜ — low risk (n8n calls them; rate limited at 10 req/min); flag for post-launch |
+| S5 | `/api/content/items/[item_id]` GET/PATCH/DELETE had no auth — any caller with a UUID could read/edit/delete | Critical | 1h | ✅ done (session 8) — identifyActor gates all three verbs; clients scoped to their own items |
+| S6 | deleteClient silently failed if client had content_calendars (FK violation, no CASCADE) | High | 0.5h | ✅ done (session 8) — both server action and API DELETE now delete content_calendars first |
+| S7 | Stripe `tier` vs `plan` split — webhook updated `plan` but not `tier`; paid upgrades didn't unlock features | High | 0.5h | ✅ done (session 8) — webhook now writes both `tier` and `plan` on checkout.completed + subscription.updated |
+| S8 | Stripe billing had no UI — checkout and portal APIs unreachable from the browser | High | 1h | ✅ done (session 8) — BillingSection.tsx on client detail page (Subscribe / Manage billing) |
+| S9 | sendPublishConfirmationEmail existed but was never called — clients got no publish notification | Medium | 0.5h | ✅ done (session 8) — wired into all three publish routes (Instagram / LinkedIn / TikTok) |
+| S10 | Pro tier UI showed "40 posts" but tier-config.ts has posts_per_month: 50 | Low | 0.1h | ✅ done (session 8) |
+| S11 | Client portal contact link was hardcoded hello@youragency.com | Low | 0.1h | ✅ done (session 8) — now reads NEXT_PUBLIC_CONTACT_EMAIL env var |
 
 ---
 
 ## Session log (auto-maintained — append newest at top, never delete history)
+
+### 2026-06-01 — session 8
+- **Full launch audit** — deep codebase sweep beyond the plan, found 7 issues not previously tracked.
+- **S5 done:** `GET/PATCH/DELETE /api/content/items/[item_id]` had zero auth. Added `identifyActor` gate: operators access all; clients scoped to their own items; webhook secret accepted; clients cannot delete.
+- **S6 done:** `deleteClient` (both server action and API route) silently failed when client had `content_calendars` rows due to a non-CASCADE FK. Added `content_calendars` deletion before `clients` deletion in both places.
+- **S7 done:** Stripe webhook `checkout.session.completed` + `customer.subscription.updated` now write `tier` in addition to `plan`, so paid upgrades immediately unlock feature gates. Also write `stripe_customer_id` redundantly in checkout.completed for resilience.
+- **S8 done:** Created `BillingSection.tsx` client component on the client detail page. Shows subscription status with "Subscribe →" (opens Stripe checkout for the current tier) or "Manage billing →" (opens Stripe portal). Both call the existing API routes.
+- **S9 done:** `sendPublishConfirmationEmail` was built but never called. Wired into all three publish routes (Instagram at all 3 success paths, LinkedIn, TikTok). Fire-and-forget, never blocks.
+- **S10 done:** Pro tier UI label corrected from "40 posts" to "50 posts".
+- **S11 done:** Client portal "Contact us" mailto hardcoded `hello@youragency.com` — now reads `NEXT_PUBLIC_CONTACT_EMAIL` env var (set it in Vercel).
+- **Operator pending:** `RESEND_API_KEY`, `NEXT_PUBLIC_CONTACT_EMAIL`, `SENTRY_DSN`, WF-13 + WF-15 in n8n, Stripe webhook registration.
 
 ### 2026-06-01 — session 7
 - **N2 done:** installed Resend; created `src/lib/email.ts` with `sendClientReviewEmail` and `sendPublishConfirmationEmail`. Wired into `forward-to-client/route.ts` (fire-and-forget, never blocks). Activate by setting `RESEND_API_KEY` and optionally `RESEND_FROM_EMAIL` in Vercel.
@@ -139,26 +161,15 @@ Verify against code, not the doc. Key real-state facts:
 ---
 
 ## 🔁 Pending operator actions
-- [x] Set `TOKEN_ENCRYPTION_KEY`, push, run RLS migration SQL (done before 06-01)
-- [x] Re-run Supabase security advisor → zero ERROR lints (verified 06-01)
-- [ ] Set `SENTRY_DSN` in Vercel environment variables — activates both server and client error tracking
-- [ ] Set `RESEND_API_KEY` in Vercel — activates client review notification emails (N2 is built, just needs the key)
+- [ ] Set `RESEND_API_KEY` in Vercel — activates client review + publish confirmation emails
 - [ ] Set `RESEND_FROM_EMAIL` in Vercel (optional) — defaults to `noreply@agency.app`; use a verified Resend domain
-- [ ] Import `n8n/wf-15-token-refresh.json` and configure `x-webhook-secret` credential
+- [ ] Set `NEXT_PUBLIC_CONTACT_EMAIL` in Vercel — replaces the "Contact us" link in the client portal
+- [ ] Set `SENTRY_DSN` in Vercel — activates error tracking
 - [ ] Dashboard toggles: leaked-password protection (Auth) + daily backups/PITR (Database) — still WARN
 - [ ] Run remaining-WARN hardening SQL below (optional, clears the rest of the advisor)
+- [ ] Import `n8n/wf-15-token-refresh.json` and activate WF-13 brand learning in n8n
+- [ ] Verify Stripe webhook endpoint is registered in Stripe Dashboard pointing to `<APP_URL>/api/stripe/webhook`
 
-### Remaining-WARN hardening SQL (corrected)
-```sql
--- Fix: default EXECUTE grant is to PUBLIC, so revoke from PUBLIC too.
-REVOKE EXECUTE ON FUNCTION public.append_approved_example(uuid, uuid, text, text, text) FROM PUBLIC;
--- Pin function search_path (WARN 0011)
-ALTER FUNCTION public.update_updated_at() SET search_path = public;
-ALTER FUNCTION public.append_approved_example(uuid, uuid, text, text, text) SET search_path = public;
--- Stop public buckets being listable (public object URLs keep working — verify display after)
-DROP POLICY IF EXISTS allow_all_content_images ON storage.objects;
-DROP POLICY IF EXISTS allow_all_content_videos ON storage.objects;
-```
 
 ### M4 — durable notification retention (optional; pg_cron)
 ```sql

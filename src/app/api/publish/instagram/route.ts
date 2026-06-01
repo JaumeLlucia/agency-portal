@@ -3,6 +3,7 @@ import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import { decryptToken } from '@/lib/crypto-tokens'
 import { verifyPublishAccess } from '@/lib/publish-auth'
+import { sendPublishConfirmationEmail } from '@/lib/email'
 
 export const maxDuration = 60
 
@@ -26,6 +27,16 @@ async function waitForContainer(containerId: string, accessToken: string): Promi
 }
 
 function getSupabase() { return createServiceClient() }
+
+function firePublishEmail(client: { name: string; email: string | null } | null, contentType: string) {
+  if (!client?.email) return
+  sendPublishConfirmationEmail({
+    clientName: client.name || 'Your Brand',
+    clientEmail: client.email,
+    platform: 'instagram',
+    contentType: contentType || 'post',
+  }).catch(() => {})
+}
 
 export async function POST(req: NextRequest) {
   if (!await verifyPublishAccess(req)) {
@@ -59,7 +70,7 @@ export async function POST(req: NextRequest) {
   // Fetch client OAuth token
   const { data: client } = await supabase
     .from('clients')
-    .select('id, name')
+    .select('id, name, email')
     .eq('id', item.client_id)
     .single()
 
@@ -226,6 +237,7 @@ export async function POST(req: NextRequest) {
           })
           .eq('id', item_id)
 
+        firePublishEmail(client, item.content_type)
         return NextResponse.json({
           success: true,
           instagram_id: published.id,
@@ -271,6 +283,7 @@ export async function POST(req: NextRequest) {
         .eq('id', item_id)
 
       console.log(`Successfully published carousel with ${mediaIds.length} slides to Instagram post ${published.id}`)
+      firePublishEmail(client, item.content_type)
       return NextResponse.json({ success: true, instagram_id: published.id, carousel_slides: mediaIds.length })
     }
 
@@ -348,6 +361,7 @@ export async function POST(req: NextRequest) {
       })
       .eq('id', item_id)
 
+    firePublishEmail(client, item.content_type)
     return NextResponse.json({ success: true, instagram_id: published.id })
 
   } catch (err: any) {

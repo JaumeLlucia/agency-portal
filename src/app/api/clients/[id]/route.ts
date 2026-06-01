@@ -36,8 +36,10 @@ export async function DELETE(
   const { id } = await params
   const supabase = getSupabase()
 
-  // Delete related content_items and brand_profiles first to avoid FK errors
+  // Delete child rows in dependency order to avoid FK constraint violations.
+  // content_calendars has no CASCADE, so it must be deleted before clients.
   await supabase.from('content_items').delete().eq('client_id', id)
+  await supabase.from('content_calendars').delete().eq('client_id', id)
   await supabase.from('brand_profiles').delete().eq('client_id', id)
 
   const { error } = await supabase

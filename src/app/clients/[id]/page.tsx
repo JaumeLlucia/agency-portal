@@ -1,6 +1,7 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import InviteButton from './InviteButton'
+import BillingSection from './BillingSection'
 import {
   TIER_CONFIG,
   ALL_PLATFORMS,
@@ -70,6 +71,7 @@ async function deleteClient(formData: FormData) {
   if (!id) return
   const supabase = createServiceClient()
   await supabase.from('content_items').delete().eq('client_id', id)
+  await supabase.from('content_calendars').delete().eq('client_id', id)
   await supabase.from('brand_profiles').delete().eq('client_id', id)
   await supabase.from('clients').delete().eq('id', id)
   redirect('/dashboard')
@@ -516,6 +518,14 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
               {/* Invite button — can invite any email, pre-filled with stored one */}
               <InviteButton clientId={id} defaultEmail={client.email || ''} />
 
+              {/* Stripe billing */}
+              <BillingSection
+                clientId={id}
+                tier={client.tier || 'starter'}
+                subscriptionStatus={client.subscription_status || null}
+                hasStripeCustomer={!!client.stripe_customer_id}
+              />
+
               {/* Tier selector */}
               <form action={changeTier} style={{ marginBottom: '10px' }}>
                 <input type="hidden" name="client_id" value={id} />
@@ -533,7 +543,7 @@ export default async function ClientDetailPage({ params }: { params: Promise<{ i
                   >
                     <option value="starter">Starter — €299/mo · 10 posts</option>
                     <option value="growth">Growth — €599/mo · 25 posts</option>
-                    <option value="pro">Pro — €999/mo · 40 posts</option>
+                    <option value="pro">Pro — €999/mo · 50 posts</option>
                   </select>
                   <button
                     type="submit"

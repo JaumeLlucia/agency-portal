@@ -50,14 +50,16 @@ export async function POST(req: NextRequest) {
     case 'checkout.session.completed': {
       const session = event.data.object as Stripe.Checkout.Session
       const clientId = session.metadata?.client_id
-      const tier = session.metadata?.tier
+      const tier = session.metadata?.tier || 'starter'
 
       if (clientId && session.subscription) {
         await supabase
           .from('clients')
           .update({
             stripe_subscription_id: session.subscription as string,
-            plan: tier || 'starter',
+            stripe_customer_id: session.customer as string,
+            plan: tier,
+            tier,               // sync tier so feature gates reflect the paid plan
             subscription_status: 'active',
             updated_at: new Date().toISOString(),
           })
@@ -85,6 +87,7 @@ export async function POST(req: NextRequest) {
           .from('clients')
           .update({
             plan: tier,
+            tier,               // sync tier so feature gates reflect the paid plan
             subscription_status: subscription.status,
             current_period_end: new Date(subscription.items.data[0].current_period_end * 1000).toISOString(),
             updated_at: new Date().toISOString(),

@@ -257,7 +257,7 @@ export default function ClientPortalPage() {
         <p style={{ fontSize: '13px', color: '#555', margin: '0 0 12px' }}>
           Need to flag something or share feedback? Send a note to your content manager.
         </p>
-        <a href="mailto:hello@youragency.com" style={{
+        <a href={`mailto:${process.env.NEXT_PUBLIC_CONTACT_EMAIL || 'hello@youragency.com'}`} style={{
           display: 'inline-block', padding: '10px 20px',
           background: '#1a1a1a', border: '1px solid #2a2a2a',
           borderRadius: '8px', color: '#888', fontSize: '13px', textDecoration: 'none',

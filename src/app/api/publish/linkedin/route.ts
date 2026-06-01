@@ -3,6 +3,7 @@ import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
 import { decryptToken } from '@/lib/crypto-tokens'
 import { verifyPublishAccess } from '@/lib/publish-auth'
+import { sendPublishConfirmationEmail } from '@/lib/email'
 
 function getSupabase() { return createServiceClient() }
 
@@ -167,6 +168,21 @@ export async function POST(req: NextRequest) {
         updated_at: new Date().toISOString(),
       })
       .eq('id', item_id)
+
+    // Notify client — fire-and-forget
+    ;(async () => {
+      try {
+        const { data: clientRow } = await supabase.from('clients').select('email, name').eq('id', item.client_id).single()
+        if (clientRow?.email) {
+          await sendPublishConfirmationEmail({
+            clientName: clientRow.name || 'Your Brand',
+            clientEmail: clientRow.email,
+            platform: 'linkedin',
+            contentType: item.content_type || 'post',
+          })
+        }
+      } catch {}
+    })()
 
     return NextResponse.json({ success: true, linkedin_post_id: linkedinPostId })
 
