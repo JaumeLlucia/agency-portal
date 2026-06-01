@@ -1,7 +1,7 @@
 import { Fraunces, Bricolage_Grotesque } from 'next/font/google'
 
-const fraunces   = Fraunces({ subsets: ['latin'], variable: '--font-fraunces', display: 'swap' })
-const bricolage  = Bricolage_Grotesque({ subsets: ['latin'], variable: '--font-bricolage', display: 'swap' })
+const fraunces  = Fraunces({ subsets: ['latin'], variable: '--font-fraunces', display: 'swap', weight: 'variable' })
+const bricolage = Bricolage_Grotesque({ subsets: ['latin'], variable: '--font-bricolage', display: 'swap', weight: 'variable' })
 
 const FD = "var(--font-fraunces, Georgia, serif)"
 const FB = "var(--font-bricolage, system-ui, sans-serif)"

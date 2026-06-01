@@ -5,18 +5,20 @@ import { Fraunces, Bricolage_Grotesque } from 'next/font/google'
 import LandingPage from './_components/LandingPage'
 
 // Fonts scoped to the landing page only — not loaded app-wide
+// Fraunces is a variable font — axes (SOFT, WONK) require weight: 'variable', not a discrete array
 const fraunces = Fraunces({
   subsets: ['latin'],
   variable: '--font-fraunces',
   display: 'swap',
-  weight: ['300', '400', '500', '700', '900'],
+  weight: 'variable',
   axes: ['SOFT', 'WONK'],
 })
+// Bricolage Grotesque is also variable — load as variable weight
 const bricolage = Bricolage_Grotesque({
   subsets: ['latin'],
   variable: '--font-bricolage',
   display: 'swap',
-  weight: ['300', '400', '500', '600', '700'],
+  weight: 'variable',
 })
 
 export const metadata = {
