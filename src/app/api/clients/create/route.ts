@@ -1,12 +1,25 @@
 import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
-import { auth } from '@clerk/nextjs/server'
+import { currentUser } from '@clerk/nextjs/server'
 import { getDefaultPlatforms } from '@/lib/tier-config'
 import { parseBody, ClientCreateSchema } from '@/lib/validate'
 
 export async function POST(request: NextRequest) {
-  const { userId } = await auth()
-  if (!userId) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  const user = await currentUser()
+  if (!user) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+
+  // Only operators may create clients. If the caller's email exists in the
+  // clients table they are a client user and must not be able to add others.
+  const email = user.emailAddresses[0]?.emailAddress
+  if (email) {
+    const supabase = createServiceClient()
+    const { data: existing } = await supabase
+      .from('clients')
+      .select('id')
+      .eq('email', email)
+      .maybeSingle()
+    if (existing) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
 
   const { data: body, error: validationError } = await parseBody(request, ClientCreateSchema)
   if (validationError) return validationError

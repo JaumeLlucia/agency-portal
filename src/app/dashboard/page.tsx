@@ -13,6 +13,26 @@ function appUrl() {
   return process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app'
 }
 
+/**
+ * Verifies the current Clerk session belongs to an operator (not a client).
+ * Server Actions call item endpoints with the webhook secret, so without this
+ * guard a client session could bypass normal auth on those routes.
+ */
+async function assertOperator(): Promise<boolean> {
+  const user = await currentUser()
+  if (!user) return false
+  const email = user.emailAddresses[0]?.emailAddress
+  if (!email) return false
+  const supabase = createServiceClient()
+  const { data: clientRow } = await supabase
+    .from('clients')
+    .select('id')
+    .eq('email', email)
+    .maybeSingle()
+  // If the user exists in clients table they are a client, not an operator.
+  return !clientRow
+}
+
 async function callItemEndpoint(itemId: string, suffix: string, body: Record<string, any> = {}) {
   await fetch(`${appUrl()}/api/content/items/${itemId}/${suffix}`, {
     method: 'POST',
@@ -26,6 +46,7 @@ async function callItemEndpoint(itemId: string, suffix: string, body: Record<str
 
 async function approveBrief(formData: FormData) {
   'use server'
+  if (!await assertOperator()) return
   const itemId = formData.get('item_id') as string
   if (!itemId) return
   await callItemEndpoint(itemId, 'approve-brief')
@@ -34,6 +55,7 @@ async function approveBrief(formData: FormData) {
 
 async function discardItem(formData: FormData) {
   'use server'
+  if (!await assertOperator()) return
   const itemId = formData.get('item_id') as string
   if (!itemId) return
   await callItemEndpoint(itemId, 'discard')
@@ -42,6 +64,7 @@ async function discardItem(formData: FormData) {
 
 async function forwardToClient(formData: FormData) {
   'use server'
+  if (!await assertOperator()) return
   const itemId = formData.get('item_id') as string
   if (!itemId) return
   await callItemEndpoint(itemId, 'forward-to-client')
@@ -50,6 +73,7 @@ async function forwardToClient(formData: FormData) {
 
 async function finalizeItem(formData: FormData) {
   'use server'
+  if (!await assertOperator()) return
   const itemId = formData.get('item_id') as string
   if (!itemId) return
   await callItemEndpoint(itemId, 'finalize')
@@ -58,6 +82,7 @@ async function finalizeItem(formData: FormData) {
 
 async function reviseBrief(formData: FormData) {
   'use server'
+  if (!await assertOperator()) return
   const itemId = formData.get('item_id') as string
   const notes = formData.get('notes') as string
   if (!itemId || !notes?.trim()) return

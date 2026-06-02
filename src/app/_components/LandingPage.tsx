@@ -168,7 +168,7 @@ function PhoneScreen({ phase }: { phase: number }) {
 }
 
 // ── Nav ──────────────────────────────────────────────────────────────────
-function Nav() {
+function Nav({ dashboardUrl }: { dashboardUrl?: string | null }) {
   const [scrolled, setScrolled] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
   useEffect(() => {
@@ -200,24 +200,41 @@ function Nav() {
             {label}
           </a>
         ))}
-        <a href="/login" style={{
-          fontSize: '14px', color: T.fg, textDecoration: 'none',
-          padding: '8px 20px', border: `1px solid ${T.border}`, borderRadius: '8px',
-          transition: 'background 0.18s, color 0.18s, border-color 0.18s',
-        }}
-          onMouseEnter={e => { e.currentTarget.style.background = T.fg; e.currentTarget.style.color = T.bg }}
-          onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = T.fg }}>
-          Log in
-        </a>
-        <a href="#pricing" style={{
-          fontSize: '14px', fontWeight: '500', color: T.white, textDecoration: 'none',
-          padding: '8px 20px', background: T.accent, borderRadius: '8px',
-          transition: 'opacity 0.18s',
-        }}
-          onMouseEnter={e => (e.currentTarget.style.opacity = '0.88')}
-          onMouseLeave={e => (e.currentTarget.style.opacity = '1')}>
-          Get started
-        </a>
+
+        {dashboardUrl ? (
+          // Logged-in: show a single "Open dashboard" CTA
+          <a href={dashboardUrl} style={{
+            fontSize: '14px', fontWeight: '500', color: T.white, textDecoration: 'none',
+            padding: '8px 20px', background: T.accent, borderRadius: '8px',
+            transition: 'opacity 0.18s',
+          }}
+            onMouseEnter={e => (e.currentTarget.style.opacity = '0.88')}
+            onMouseLeave={e => (e.currentTarget.style.opacity = '1')}>
+            Open dashboard →
+          </a>
+        ) : (
+          // Logged-out: Log in + Get started
+          <>
+            <a href="/login" style={{
+              fontSize: '14px', color: T.fg, textDecoration: 'none',
+              padding: '8px 20px', border: `1px solid ${T.border}`, borderRadius: '8px',
+              transition: 'background 0.18s, color 0.18s, border-color 0.18s',
+            }}
+              onMouseEnter={e => { e.currentTarget.style.background = T.fg; e.currentTarget.style.color = T.bg }}
+              onMouseLeave={e => { e.currentTarget.style.background = 'transparent'; e.currentTarget.style.color = T.fg }}>
+              Log in
+            </a>
+            <a href="#pricing" style={{
+              fontSize: '14px', fontWeight: '500', color: T.white, textDecoration: 'none',
+              padding: '8px 20px', background: T.accent, borderRadius: '8px',
+              transition: 'opacity 0.18s',
+            }}
+              onMouseEnter={e => (e.currentTarget.style.opacity = '0.88')}
+              onMouseLeave={e => (e.currentTarget.style.opacity = '1')}>
+              Get started
+            </a>
+          </>
+        )}
       </div>
 
       {/* Mobile hamburger */}
@@ -230,9 +247,7 @@ function Nav() {
           {menuOpen ? (
             <path d="M4 4l12 12M16 4L4 16" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
           ) : (
-            <>
-              <path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            </>
+            <path d="M3 6h14M3 10h14M3 14h14" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
           )}
         </svg>
       </button>
@@ -251,14 +266,25 @@ function Nav() {
             </a>
           ))}
           <div style={{ display: 'flex', gap: '12px', paddingTop: '20px' }}>
-            <a href="/login" style={{
-              flex: 1, textAlign: 'center', fontSize: '14px', color: T.fg,
-              padding: '12px', border: `1px solid ${T.border}`, borderRadius: '8px', textDecoration: 'none',
-            }}>Log in</a>
-            <a href="#pricing" onClick={() => setMenuOpen(false)} style={{
-              flex: 1, textAlign: 'center', fontSize: '14px', fontWeight: '500', color: T.white,
-              padding: '12px', background: T.accent, borderRadius: '8px', textDecoration: 'none',
-            }}>Get started</a>
+            {dashboardUrl ? (
+              <a href={dashboardUrl} style={{
+                flex: 1, textAlign: 'center', fontSize: '14px', fontWeight: '500', color: T.white,
+                padding: '12px', background: T.accent, borderRadius: '8px', textDecoration: 'none',
+              }}>
+                Open dashboard →
+              </a>
+            ) : (
+              <>
+                <a href="/login" style={{
+                  flex: 1, textAlign: 'center', fontSize: '14px', color: T.fg,
+                  padding: '12px', border: `1px solid ${T.border}`, borderRadius: '8px', textDecoration: 'none',
+                }}>Log in</a>
+                <a href="#pricing" onClick={() => setMenuOpen(false)} style={{
+                  flex: 1, textAlign: 'center', fontSize: '14px', fontWeight: '500', color: T.white,
+                  padding: '12px', background: T.accent, borderRadius: '8px', textDecoration: 'none',
+                }}>Get started</a>
+              </>
+            )}
           </div>
         </div>
       )}
@@ -1036,12 +1062,11 @@ function Footer() {
 }
 
 // ── Main export ───────────────────────────────────────────────────────────
-export default function LandingPage() {
+export default function LandingPage({ dashboardUrl }: { dashboardUrl?: string | null }) {
   return (
-    // KEY FIX: overflow-x: clip instead of hidden — clip doesn't break position:sticky
     <div style={{ overflowX: 'clip' }}>
       <LandingCookieBanner />
-      <Nav />
+      <Nav dashboardUrl={dashboardUrl} />
       <Hero />
       <PlatformBar />
       <PipelineSequence />

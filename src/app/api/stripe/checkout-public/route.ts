@@ -21,7 +21,9 @@ export async function POST(req: NextRequest) {
 
   const priceId = getTierPrices()[tier]
   if (!priceId) {
-    return NextResponse.json({ error: `Price not configured for tier "${tier}". Set STRIPE_PRICE_${tier.toUpperCase()} in Vercel.` }, { status: 500 })
+    // Don't leak env var names to the client
+    console.error(`[checkout-public] STRIPE_PRICE_${tier.toUpperCase()} is not configured`)
+    return NextResponse.json({ error: 'Checkout is temporarily unavailable. Please contact us at hello@skapa.agency.' }, { status: 503 })
   }
 
   const stripe = new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-03-25.dahlia' })
