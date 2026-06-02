@@ -276,9 +276,75 @@
   .marqueeTrack { animation: none; }
 }
 
+/* ── Desktop nav / Mobile menu button ──────────────────────────────────── */
+
+.desktopNav {
+  display: flex;
+}
+
+.mobileMenuBtn {
+  display: none;
+}
+
+/* ── Pricing grid ──────────────────────────────────────────────────────── */
+
+.pricingGrid {
+  grid-template-columns: repeat(3, 1fr);
+}
+
 /* ── Mobile responsive ─────────────────────────────────────────────────── */
+
+@media (max-width: 900px) {
+  .heroSection {
+    grid-template-columns: 1fr !important;
+    padding-top: 64px !important;
+  }
+
+  .heroRight {
+    min-height: 480px !important;
+    padding: 40px 24px !important;
+  }
+
+  .pipelineSticky {
+    grid-template-columns: 1fr !important;
+    overflow-y: auto !important;
+  }
+
+  .featureHeader {
+    grid-template-columns: 1fr !important;
+    gap: 16px !important;
+  }
+
+  .pricingGrid {
+    grid-template-columns: 1fr !important;
+    max-width: 420px;
+    margin: 0 auto;
+  }
+
+  .mathGrid {
+    grid-template-columns: 1fr !important;
+    gap: 48px !important;
+  }
+
+  .contactGrid {
+    grid-template-columns: 1fr !important;
+    gap: 40px !important;
+  }
+
+  .formRow {
+    grid-template-columns: 1fr !important;
+  }
+
+  .footerGrid {
+    grid-template-columns: 1fr 1fr !important;
+    gap: 32px !important;
+  }
+}
 
 @media (max-width: 768px) {
   .nav { padding: 0 20px; }
   .featureRow { grid-template-columns: 36px 1fr; gap: 0 12px; }
+  .desktopNav { display: none !important; }
+  .mobileMenuBtn { display: flex !important; }
+  .footerGrid { grid-template-columns: 1fr !important; }
 }
