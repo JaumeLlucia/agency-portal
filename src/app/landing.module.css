@@ -1,8 +1,7 @@
 /*
  * Skapa landing page — CSS module
- * Design system: Swiss Modernism 2.0 + Storytelling-Driven (ui-ux-pro-max)
- * Typography: Fraunces (display) + Bricolage Grotesque (body)
- * Color space: OKLCH for perceptual uniformity
+ * Design system: Nordic editorial — Cormorant Garamond + Inter
+ * Color system: Forest #2D4530 · Linen #E1DBC9 · Charcoal #3C3C3C
  */
 
 /* ── Keyframes ─────────────────────────────────────────────────────────── */
@@ -34,8 +33,18 @@
 }
 
 @keyframes phoneFloat {
-  0%, 100% { transform: translateY(0px) rotate(-1deg); }
-  50%       { transform: translateY(-12px) rotate(1deg); }
+  0%, 100% { transform: translateY(0px) rotate(-0.8deg); }
+  50%       { transform: translateY(-10px) rotate(0.8deg); }
+}
+
+@keyframes floatCardA {
+  0%, 100% { transform: translateY(0px) rotate(1.5deg); }
+  50%       { transform: translateY(-8px) rotate(0.5deg); }
+}
+
+@keyframes floatCardB {
+  0%, 100% { transform: translateY(0px) rotate(-1.2deg); }
+  50%       { transform: translateY(-6px) rotate(-0.4deg); }
 }
 
 @keyframes screenPulse {
@@ -43,19 +52,9 @@
   50%       { opacity: 0.85; }
 }
 
-@keyframes dotBlink {
-  0%, 80%, 100% { opacity: 0.2; transform: scale(0.8); }
-  40%           { opacity: 1;   transform: scale(1); }
-}
-
 @keyframes progressFill {
   from { width: 0%; }
   to   { width: 68%; }
-}
-
-@keyframes countUp {
-  from { transform: translateY(12px); opacity: 0; }
-  to   { transform: translateY(0); opacity: 1; }
 }
 
 /* ── Character animation ───────────────────────────────────────────────── */
@@ -100,17 +99,33 @@
 }
 
 .navScrolled {
-  background: oklch(97% 0.008 75 / 0.9);
+  background: rgba(245, 242, 235, 0.92);
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);
-  border-bottom-color: oklch(84% 0.012 75);
+  border-bottom-color: #CEC8B5;
 }
 
 /* ── Phone mockup ──────────────────────────────────────────────────────── */
 
 .phone {
-  animation: phoneFloat 5s ease-in-out infinite;
+  animation: phoneFloat 5.5s ease-in-out infinite;
   transform-origin: center;
+}
+
+/* ── Floating content preview cards ───────────────────────────────────── */
+
+.floatCard {
+  animation: floatCardA 6s ease-in-out infinite;
+}
+
+.floatCardAlt {
+  animation: floatCardB 7s ease-in-out 0.5s infinite;
+}
+
+/* ── Stats grid ────────────────────────────────────────────────────────── */
+
+.statsGrid {
+  grid-template-columns: repeat(3, 1fr);
 }
 
 /* ── Sequence phases ───────────────────────────────────────────────────── */
@@ -135,7 +150,7 @@
 /* ── Feature rows (editorial list) ────────────────────────────────────── */
 
 .featureRow {
-  border-top: 1px solid oklch(84% 0.012 75);
+  border-top: 1px solid #CEC8B5;
   padding: 28px 0;
   cursor: default;
   transition: border-top-color 0.2s;
@@ -146,11 +161,11 @@
 }
 
 .featureRow:hover {
-  border-top-color: oklch(52% 0.14 35);
+  border-top-color: #2D4530;
 }
 
 .featureRow:hover .featureNum {
-  color: oklch(52% 0.14 35);
+  color: #2D4530;
 }
 
 .featureNum {
@@ -168,13 +183,13 @@
 
 .pricingCard:hover {
   transform: translateY(-6px);
-  box-shadow: 0 24px 60px oklch(14% 0.008 60 / 0.1);
+  box-shadow: 0 24px 60px rgba(44, 69, 48, 0.12);
 }
 
 /* ── Accordion ─────────────────────────────────────────────────────────── */
 
 .faqItem {
-  border-bottom: 1px solid oklch(84% 0.012 75);
+  border-bottom: 1px solid #CEC8B5;
   overflow: hidden;
 }
 
@@ -196,7 +211,7 @@
 .marqueeTrack {
   display: flex;
   gap: 48px;
-  animation: marquee 22s linear infinite;
+  animation: marquee 24s linear infinite;
   will-change: transform;
 }
 
@@ -217,40 +232,28 @@
 
 .btnPrimary {
   composes: btn;
-  background: oklch(14% 0.008 60);
-  color: oklch(97% 0.008 75);
-  border: 1px solid oklch(14% 0.008 60);
+  background: #3C3C3C;
+  color: #F5F2EB;
+  border: 1px solid #3C3C3C;
 }
 
 .btnPrimary:hover {
-  background: oklch(22% 0.01 60);
+  background: #2a2a2a;
   transform: translateY(-1px);
-  box-shadow: 0 6px 20px oklch(14% 0.008 60 / 0.2);
-}
-
-.btnSecondary {
-  composes: btn;
-  background: transparent;
-  color: oklch(14% 0.008 60);
-  border: 1px solid oklch(14% 0.008 60);
-}
-
-.btnSecondary:hover {
-  background: oklch(14% 0.008 60);
-  color: oklch(97% 0.008 75);
+  box-shadow: 0 6px 20px rgba(60, 60, 60, 0.2);
 }
 
 .btnAccent {
   composes: btn;
-  background: oklch(52% 0.14 35);
+  background: #2D4530;
   color: #fff;
-  border: 1px solid oklch(52% 0.14 35);
+  border: 1px solid #2D4530;
 }
 
 .btnAccent:hover {
-  background: oklch(46% 0.14 35);
+  background: #243a27;
   transform: translateY(-1px);
-  box-shadow: 0 6px 20px oklch(52% 0.14 35 / 0.3);
+  box-shadow: 0 6px 20px rgba(45, 69, 48, 0.28);
 }
 
 /* ── Form inputs ───────────────────────────────────────────────────────── */
@@ -261,19 +264,21 @@
 }
 
 .input:focus {
-  border-color: oklch(52% 0.14 35);
-  box-shadow: 0 0 0 3px oklch(52% 0.14 35 / 0.12);
+  border-color: #2D4530;
+  box-shadow: 0 0 0 3px rgba(45, 69, 48, 0.12);
 }
 
 /* ── Reduced motion override ───────────────────────────────────────────── */
 
 @media (prefers-reduced-motion: reduce) {
-  .char       { animation: none; opacity: 1; transform: none; }
-  .reveal     { opacity: 1; transform: none; transition: none; }
-  .seqPhase   { transition: none; }
-  .pricingCard { transition: none; }
-  .phone      { animation: none; }
-  .marqueeTrack { animation: none; }
+  .char          { animation: none; opacity: 1; transform: none; }
+  .reveal        { opacity: 1; transform: none; transition: none; }
+  .seqPhase      { transition: none; }
+  .pricingCard   { transition: none; }
+  .phone         { animation: none; }
+  .floatCard     { animation: none; }
+  .floatCardAlt  { animation: none; }
+  .marqueeTrack  { animation: none; }
 }
 
 /* ── Desktop nav / Mobile menu button ──────────────────────────────────── */
@@ -301,8 +306,8 @@
   }
 
   .heroRight {
-    min-height: 480px !important;
-    padding: 40px 24px !important;
+    min-height: 520px !important;
+    padding: 48px 24px !important;
   }
 
   .pipelineSticky {
@@ -339,6 +344,16 @@
     grid-template-columns: 1fr 1fr !important;
     gap: 32px !important;
   }
+
+  .statsGrid {
+    grid-template-columns: 1fr 1fr !important;
+  }
+
+  /* Float cards need to be repositioned on mobile */
+  .floatCard,
+  .floatCardAlt {
+    display: none;
+  }
 }
 
 @media (max-width: 768px) {
@@ -347,4 +362,5 @@
   .desktopNav { display: none !important; }
   .mobileMenuBtn { display: flex !important; }
   .footerGrid { grid-template-columns: 1fr !important; }
+  .statsGrid { grid-template-columns: 1fr !important; }
 }

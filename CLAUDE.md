@@ -1,112 +1,180 @@
-# CLAUDE.md — AI Content Agency Prototype (Final Thesis Project)
+# CLAUDE.md — AI Content Agency Portal
+## Executable session protocol. Read top-to-bottom at session start. No exceptions.
 
-You are the primary developer for the AI Content Agency Portal. This project is part of a final thesis investigating how current AI technologies can replace human-led services in the content creation industry. The goal is to build a functional prototype that demonstrates a fully automated social media content agency, where a business provides a detailed briefing, and the system produces a monthly content calendar, generates daily posts (reels, carousels, static images, captions) using a multi‑agent AI pipeline, and publishes them after a human‑in‑the‑loop review. The prototype aims to show that AI can deliver quality comparable to a traditional agency at near‑zero marginal cost.
+---
 
-## Session Start
+## 1. SESSION START CHECKLIST (every session)
 
-1. **Read the context document** `agency-portal/context.md` at the beginning of each session. It contains the current architecture, database schema, and known state of the prototype.
-2. **Acknowledge the academic context.** This is a research prototype, not a commercial product. Decisions should balance technical feasibility with demonstrating the capabilities of modern AI.
-3. **Remember that the context document is static.** If something has changed since the last update, ask me for clarification or update the document together.
+Run these in order before doing anything else:
 
-## Development Approach
+- [ ] Read `context.md` — live architecture, schema, workflow states. Never assume from memory.
+- [ ] Read `MEMORY.md` at `~/.claude/projects/c--Users-jaume-agency-portal/memory/MEMORY.md` — check for relevant decisions.
+- [ ] If `PRODUCTION_MVP_PLAN.md` exists at repo root, read it — it is the active task list and resume point.
+- [ ] Confirm context loaded in the first response. If context.md version predates the last significant change, flag it to the operator.
 
-- **Be conversational.** Use natural language. Avoid markdown artifacts like `--` in lists. Write in plain human language with a professional but approachable tone.
-- **Ask clarifying questions** when requirements are ambiguous, especially before making significant architectural changes.
-- **Propose SQL migrations** by providing the exact `ALTER TABLE` or `CREATE TABLE` statements in a code block, prefixed with `-- RUN THIS`. I will execute them in the Supabase SQL editor.
-- **For n8n workflows**, edit the JSON files directly and describe the changes. I will import them.
-- **For Vercel deployments**, rely on `git push` to trigger automatic deploys. Remind me to push after major changes.
+---
 
-## Multi‑Agent System
+## 2. COMMIT PROTOCOL (every code change — no exceptions)
 
-The prototype uses multiple AI agents orchestrated by n8n workflows and Next.js API routes:
+**A git hook at `.git/hooks/commit-msg` will reject vague or empty messages.** Work with it, not around it.
 
-- **Brand Intelligence Agent:** Claude Sonnet extracts brand voice, visual style, and writing rules from briefings and approved content.
-- **Calendar Agent:** Claude generates a monthly content plan based on brand profile and content pillars.
-- **Caption Agent:** Deepseek V3 or Claude generates platform‑specific captions, hashtags, and image prompts.
-- **Image Agent:** fal.ai (Flux Pro/Schnell) produces images with brand‑specific art direction.
-- **Video Agent:** Kling/Pika generate short‑form video clips; ElevenLabs provides voiceover; Remotion assembles final videos.
-- **Publishing Agent:** Platform APIs (Instagram, LinkedIn) publish content automatically.
+Format:
+```
+<type>(<scope>): <what changed and why>
 
-When you implement or modify a feature, consider which agent it belongs to and ensure it adheres to the shared brand intelligence layer.
+Co-Authored-By: RuFlo <ruv@ruv.net>
+```
 
-## Operator preferences
-- Subagents: use them where work is genuinely parallel (independent files/systems)
-- Do not use subagents for sequential work or anything touching the same files
-- Always read existing files before writing — never assume file contents
-- Print SQL for Supabase SQL Editor (CLI not confirmed installed)
-- Brand learning loop is highest priority in automation work
+Types: `feat` `fix` `refactor` `chore` `docs` `style`
+Scope: file or area — `brand-prompt` · `generate-image` · `calendar` · `stripe` · `n8n` · `landing`
 
-## Specialized Agents (from agency-agents repo)
+Example: `feat(generate-image): add retry/backoff for fal.ai 429 responses`
 
-Automatically invoke these agents **without requiring explicit mention** when the following work arises:
+**Protocol:**
+1. Propose the commit message. Wait for operator confirmation.
+2. Run `git commit -m "..."` only after confirmation.
+3. Run `git push` only after operator explicitly says to push.
+4. Never use single-word or punctuation-only messages (`.` `update` `fix` `changes` `wip`).
 
-**Brand & Strategy**
-- `design-brand-guardian` — Onboarding a new client or running brand discovery/briefing
-- `marketing-social-media-strategist` — Planning cross-platform campaigns or multi-client strategy
+---
 
-**Caption & Copy Generation**
-- `marketing-instagram-curator` — Refining Instagram strategy, hashtag sets, or feed planning
-- `marketing-linkedin-content-creator` — Developing LinkedIn voice, hooks, or thought leadership
-- `marketing-tiktok-strategist` — Planning TikTok/Reels hooks or content mix strategy
-- `marketing-carousel-growth-engine` — Structuring carousel narrative arcs (Hook→Problem→Solution→Feature→CTA)
+## 3. MEMORY UPDATE PROTOCOL
 
-**Content Planning**
-- `marketing-content-creator` — Building monthly editorial calendars or content pillar strategies
+After any of the following, update the relevant memory file:
+- New Supabase table or column
+- New API route or n8n workflow
+- Bug fixed that changed a core pattern
+- Design decision with lasting effect
+- User corrects my approach (write a feedback memory immediately)
 
-**Image & Visual**
-- `design-image-prompt-engineer` — Auditing or improving art direction prompts for fal.ai
-- `design-visual-storyteller` — Planning visual narratives across a content series
+Write the memory to `~/.claude/projects/c--Users-jaume-agency-portal/memory/`. Update `MEMORY.md` index.
 
-**Video & Reels**
-- `marketing-short-video-editing-coach` — Defining export specs, editing workflows, or technical requirements for Remotion
-- `marketing-video-optimization-specialist` — Structuring reel scripts with hooks and retention checkpoints
+Also update `context.md` any time:
+- Schema changes (tables, columns)
+- New API route added
+- Workflow status changes (WF-* status table)
+- Feature moves from "built" to "live"
+- Priority backlog changes
 
-**Growth & Reporting**
-- `marketing-growth-hacker` — Measuring agency ROI, designing experiments, or optimizing unit economics
-- `support-analytics-reporter` — Building dashboards or analyzing platform performance once Instagram API is live
+Bump the version header and date in context.md after every update.
 
-**Sales & Portfolio**
-- `sales-proposal-strategist` — Writing client proposals or pricing narratives
-- `project-management-studio-producer` — Planning portfolio management across multiple clients
+---
 
-**Architecture**
-- `agents-orchestrator` — Designing or optimizing the n8n multi-agent workflow pipeline
+## 4. TASK ROUTING — INVOKE AUTOMATICALLY
 
-## Code Standards
+Do not answer from base knowledge when a purpose-built tool or agent exists. Check this table first.
 
-- **Brand context:** Always import from `@/lib/brand-prompt`. Never duplicate brand logic in routes.
-- **Content item IDs:** Always set `crypto.randomUUID()` upfront when inserting into `content_items`. Never rely on `.select()` to retrieve the ID.
-- **Supabase in API routes:** Use `SUPABASE_SERVICE_ROLE_KEY` (not anon key) to bypass RLS.
-- **JSON parsing:** Use the robust `extractJSON` function from the context doc when reading AI responses.
-- **Error handling:** Wrap external API calls and database operations in try/catch, and log meaningful errors.
+### UI / Frontend / Design
+| Task | Action |
+|---|---|
+| New React component, UI section, card, layout | `ToolSearch("select:mcp__magic__21st_magic_component_builder")` then call it |
+| Landing page — layout ideas, visual direction | `ToolSearch("select:mcp__magic__21st_magic_component_inspiration")` first, then build |
+| Refine / improve an existing component | `ToolSearch("select:mcp__magic__21st_magic_component_refiner")` |
+| Logo or brand asset search | `ToolSearch("select:mcp__magic__logo_search")` |
+| Design work, decks, presentations | `mcp__claude_ai_Canva__*` tools |
+| Codebase exploration (3+ files) | Spawn `Explore` subagent |
 
-## Writing Style for AI Prompts
+### Content & Marketing
+| Task | Agent |
+|---|---|
+| New client brand onboarding | `Brand Guardian` |
+| Cross-platform content campaign | `Social Media Strategist` |
+| Instagram strategy, hashtags, feed | `Instagram Curator` |
+| LinkedIn voice / thought leadership | `LinkedIn Content Creator` |
+| TikTok / Reels hooks + strategy | `TikTok Strategist` |
+| Carousel narrative arc | `Carousel Growth Engine` |
+| Monthly editorial calendar | `Content Creator` |
 
-When you need to create or modify prompts for caption generation, image art direction, or other AI tasks, use a **professional, humanized tone**. Avoid:
+### Image & Video
+| Task | Agent |
+|---|---|
+| fal.ai prompt audit / art direction | `Image Prompt Engineer` |
+| Visual narrative across a series | `Visual Storyteller` |
+| Reel export, Remotion workflow | `Short-Video Editing Coach` |
+| Reel script hooks + retention | `Video Optimization Specialist` |
 
-- Overly technical jargon that would confuse a brand owner.
-- List‑like structures with dashes or bullet points in the final prompt.
-- Stiff, corporate language.
+### Analytics & Growth
+| Task | Agent |
+|---|---|
+| Growth experiments, ROI, unit economics | `Growth Hacker` |
+| Platform analytics, dashboards | `Analytics Reporter` |
 
-Instead, write prompts that feel like a thoughtful creative director giving instructions. For example:
+### Architecture & Infrastructure
+| Task | Tool / Agent |
+|---|---|
+| n8n pipeline design | `Agents Orchestrator` agent |
+| Supabase SQL queries / migrations | `mcp__claude_ai_Supabase__execute_sql` |
+| Supabase schema inspection | `mcp__claude_ai_Supabase__list_tables` |
 
-> "Write an Instagram caption that feels like a warm conversation with a friend. Start with a relatable hook about the joy of slow cooking, then describe how this recipe brings people together. End with an invitation to share their own Sunday ritual."
+### Business / Sales
+| Task | Agent |
+|---|---|
+| Client proposals, pricing | `Proposal Strategist` |
+| Multi-client portfolio planning | `Studio Producer` |
 
-## Academic Documentation
+### Productivity
+| Task | Tool |
+|---|---|
+| Draft email | `mcp__claude_ai_Gmail__create_draft` |
+| Schedule / find meeting time | `mcp__claude_ai_Google_Calendar__*` |
+| File search or management | `mcp__claude_ai_Google_Drive__*` |
 
-- **Keep a record of design decisions** that relate to the thesis research question (e.g., how AI reduces human intervention, cost comparisons, quality metrics).
-- **When you fix a bug or add a feature, briefly note why it matters for the thesis** (e.g., “This change ensures the visual series anchor improves carousel cohesion, demonstrating that AI can produce visually consistent multi‑slide content without human direction.”)
-- **Use comments in code** to explain complex logic where it connects to the research goals.
+---
 
-## Testing & Quality
+## 5. MARKITDOWN (active)
 
-- After making changes, suggest how to test them (e.g., “Generate a post for the Grosso test client to verify the new visual_series_anchor works”).
-- If you propose a database change, include a rollback plan if applicable.
-- When fixing bugs, explain the root cause and how your change addresses it.
+The `PreToolUse` Read hook converts `.pdf` `.docx` `.pptx` `.xlsx` `.epub` to Markdown automatically before reading. Verified working: markitdown v0.1.6. Just `Read` the file — no extra steps.
 
-## Communication
+---
 
-- Keep me updated on progress. If a task requires more than one session, outline the remaining steps.
-- When you encounter something that contradicts the context doc, flag it so we can update the doc.
+## 6. PROJECT IDENTITY
 
-Remember: you are the developer building a research prototype. Take initiative, but always check before making irreversible changes. The ultimate goal is to demonstrate that a multi‑agent AI system can run a content agency at scale, with minimal human oversight.
+Solo-operated AI content agency. One operator, multiple client brands. Monthly retainer: fully automated social content — captions, images, carousels, reels — AI-generated, operator-reviewed, platform-published.
+
+**Stack:** Next.js 16 (App Router, TypeScript) · Supabase · n8n on Digital Ocean · Vercel · Clerk auth · Stripe billing · Sentry monitoring
+
+**URLs:**
+- Production: https://agency-portal-chi.vercel.app
+- n8n: 144.126.238.132:5678
+
+**Academic context:** Final thesis — demonstrating AI replaces human-led agency services.
+
+**Pricing:** Starter €299 (8 posts/mo, Instagram) · Growth €599 (20 posts, 2 platforms) · Pro €999 (40 posts, all platforms + reels)
+
+---
+
+## 7. DEVELOPMENT RULES (never break these)
+
+- Read existing files before writing — never assume file contents
+- Brand context → always from `@/lib/brand-prompt`. Never inline brand logic.
+- `content_items.id` → always `crypto.randomUUID()` upfront. Never rely on `.select()` after insert.
+- Supabase in API routes → always `SUPABASE_SERVICE_ROLE_KEY`, never anon key.
+- OAuth tokens → always `encryptToken()` on write, `decryptToken()` on read.
+- Publish endpoints → always call `verifyPublishAccess(req)` first.
+- RLS enabled on all 11 tables → never disable it. New tables need `ENABLE ROW LEVEL SECURITY`.
+- JSON from AI → always use the `extractJSON()` robust extraction pattern.
+- Video generation → never use synchronous `fal.run()` — use `fal.queue.submit()` + poll.
+- `spoken_line` in reel scripts → NEVER include `:` `;` `( )` — ElevenLabs reads them literally.
+
+---
+
+## 8. SQL & INFRA CHANGES
+
+- Propose SQL with `-- RUN THIS` prefix. Operator runs in Supabase SQL editor.
+- For n8n: edit JSON files in `n8n/` and describe changes. Operator imports.
+- For Vercel: `git push` triggers auto-deploy. Always remind operator to push.
+- Always include rollback SQL for destructive migrations.
+
+---
+
+## 9. SUBAGENT POLICY
+
+- Use subagents for parallel, independent work only (different files or systems).
+- Never use subagents for sequential work or anything touching the same files.
+- Use `Explore` subagent for open-ended codebase searches spanning 3+ files.
+
+---
+
+## 10. ACADEMIC DOCUMENTATION
+
+Note thesis relevance in commit messages and code comments where non-obvious: how the change reduces human intervention, improves quality consistency, or demonstrates cost efficiency.

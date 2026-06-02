@@ -1,29 +1,28 @@
 import { auth, currentUser } from '@clerk/nextjs/server'
 import { createClient } from '@supabase/supabase-js'
-import { Fraunces, Bricolage_Grotesque } from 'next/font/google'
+import { Cormorant_Garamond, Inter } from 'next/font/google'
 import LandingPage from './_components/LandingPage'
 
-const fraunces = Fraunces({
+const cormorant = Cormorant_Garamond({
   subsets: ['latin'],
-  variable: '--font-fraunces',
+  variable: '--font-cormorant',
   display: 'swap',
-  weight: 'variable',
-  axes: ['SOFT', 'WONK'],
+  weight: ['300', '400', '600'],
 })
-const bricolage = Bricolage_Grotesque({
+const inter = Inter({
   subsets: ['latin'],
-  variable: '--font-bricolage',
+  variable: '--font-inter',
   display: 'swap',
-  weight: 'variable',
+  weight: ['400', '500', '600'],
 })
 
 export const metadata = {
-  title: 'Skapa — Your brand, published daily',
+  title: 'Skapa — Built to create.',
   description:
     'AI-powered social media content agency. Posts, carousels, reels, and images — planned, created, and published for your brand automatically.',
   openGraph: {
-    title: 'Skapa — Your brand, published daily',
-    description: 'AI-powered social media content agency for small and medium businesses.',
+    title: 'Skapa — Built to create.',
+    description: 'Professional social media content management through AI-optimized pipelines.',
     type: 'website',
   },
 }
@@ -62,7 +61,7 @@ export default async function Page() {
   const dashboardUrl = userId ? await resolveDashboardUrl(userId) : null
 
   return (
-    <div className={`${fraunces.variable} ${bricolage.variable}`}>
+    <div className={`${cormorant.variable} ${inter.variable}`}>
       <LandingPage dashboardUrl={dashboardUrl} />
     </div>
   )
