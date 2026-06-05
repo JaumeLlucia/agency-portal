@@ -1,26 +1,122 @@
 @import "tailwindcss";
 
+/*
+ * ════════════════════════════════════════════════════════════════════════
+ *  SKAPA — Brand design system (global tokens)
+ *  Nordic editorial · natural palette · Cormorant Garamond + Inter
+ *  Used across the landing AND the client-facing app shell.
+ * ════════════════════════════════════════════════════════════════════════
+ */
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* ── Core palette ───────────────────────────────────────────────── */
+  --skapa-bg:      #F5F2EB; /* warm off-white base */
+  --skapa-linen:   #E1DBC9; /* linen — alt surfaces */
+  --skapa-slate:   #6B7B84; /* slate — secondary / muted */
+  --skapa-bark:    #5E4B3B; /* bark — warm subtext */
+  --skapa-fg:      #3C3C3C; /* charcoal — primary text */
+  --skapa-forest:  #2D4530; /* forest — brand hero / CTA */
+  --skapa-dark:    #1C2420; /* deep dark for contrast sections */
+  --skapa-border:  #CEC8B5; /* subtle linen border */
+  --skapa-white:   #FFFFFF;
+
+  /* tints / supporting */
+  --skapa-forest-12: rgba(45, 69, 48, 0.12);
+  --skapa-forest-20: rgba(45, 69, 48, 0.20);
+  --skapa-sage:    #9DAE9F; /* light sage for dark-mode accents */
+
+  /* ── Type ───────────────────────────────────────────────────────── */
+  --font-display: var(--font-cormorant), Georgia, "Times New Roman", serif;
+  --font-body:    var(--font-inter), system-ui, -apple-system, sans-serif;
+
+  /* ── Radius / motion ────────────────────────────────────────────── */
+  --r-sm: 8px;
+  --r-md: 14px;
+  --r-lg: 22px;
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+
+  /* Tailwind theme bridge (kept for existing utility usage) */
+  --background: var(--skapa-bg);
+  --foreground: var(--skapa-fg);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-linen: var(--skapa-linen);
+  --color-forest: var(--skapa-forest);
+  --color-bark: var(--skapa-bark);
+  --color-slate: var(--skapa-slate);
+  --color-dark: var(--skapa-dark);
+  --font-sans: var(--font-inter);
+  --font-display: var(--font-cormorant);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+* {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+html {
+  /* Lenis controls scroll; keep native smooth off to avoid double-easing */
+  scroll-behavior: auto;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--skapa-bg);
+  color: var(--skapa-fg);
+  font-family: var(--font-body);
+  line-height: 1.6;
+  text-rendering: optimizeLegibility;
+}
+
+/* Lenis momentum scroll wiring */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+/* Selection in brand colour */
+::selection {
+  background: var(--skapa-forest);
+  color: var(--skapa-bg);
+}
+
+/* Display helper */
+.font-display { font-family: var(--font-display); }
+
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; }
+}
+
+/* ── Landing responsive helpers ─────────────────────────────────────────── */
+@media (max-width: 900px) {
+  .luxe-grid { grid-template-columns: 1fr !important; gap: 36px !important; padding-top: 12px; padding-bottom: 24px; }
+  .luxe-grid > div:last-child { height: min(64vh, 480px) !important; }
+}
+@media (max-width: 680px) {
+  .hide-sm { display: none !important; }
+  .show-sm { display: flex !important; }
+}
+@media (max-width: 860px) {
+  .pipe-grid { grid-template-columns: 1fr !important; gap: 32px !important; }
+  .pipe-grid > div:last-child { order: -1; } /* phone on top */
+  .price-grid { grid-template-columns: 1fr !important; max-width: 440px; margin: 0 auto; }
+  .price-grid > div { transform: none !important; }
+  .contact-grid { grid-template-columns: 1fr !important; }
+  .footer-grid { grid-template-columns: 1fr 1fr !important; }
+}
+@media (max-width: 520px) {
+  .form-row { grid-template-columns: 1fr !important; }
+  .footer-grid { grid-template-columns: 1fr !important; }
 }

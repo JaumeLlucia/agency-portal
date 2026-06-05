@@ -1,20 +1,6 @@
 import { auth, currentUser } from '@clerk/nextjs/server'
 import { createClient } from '@supabase/supabase-js'
-import { Cormorant_Garamond, Inter } from 'next/font/google'
 import LandingPage from './_components/LandingPage'
-
-const cormorant = Cormorant_Garamond({
-  subsets: ['latin'],
-  variable: '--font-cormorant',
-  display: 'swap',
-  weight: ['300', '400', '600'],
-})
-const inter = Inter({
-  subsets: ['latin'],
-  variable: '--font-inter',
-  display: 'swap',
-  weight: ['400', '500', '600'],
-})
 
 export const metadata = {
   title: 'Skapa — Built to create.',
@@ -60,9 +46,5 @@ export default async function Page() {
   // The Nav will show "Open dashboard" instead of "Log in" when dashboardUrl is set.
   const dashboardUrl = userId ? await resolveDashboardUrl(userId) : null
 
-  return (
-    <div className={`${cormorant.variable} ${inter.variable}`}>
-      <LandingPage dashboardUrl={dashboardUrl} />
-    </div>
-  )
+  return <LandingPage dashboardUrl={dashboardUrl} />
 }

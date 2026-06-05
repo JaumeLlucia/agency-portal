@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skapa — Logomark System Test · Round 3</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5/300.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5/500.css">
+<style>
+  :root{--linen:#E1DBC9;--bg:#F5F2EB;--slate:#6B7B84;--bark:#5E4B3B;--fg:#3C3C3C;--forest:#2D4530;--dark:#1C2420;--border:#CEC8B5}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--fg);font-family:'Inter',system-ui,sans-serif;line-height:1.55;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:1180px;margin:0 auto;padding:52px 28px 96px}
+  .lbl{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--slate);font-weight:500}
+  header{margin-bottom:36px;border-bottom:1px solid var(--border);padding-bottom:26px}
+  header h1{font-family:'Cormorant Garamond',serif;font-weight:300;font-size:58px;color:var(--forest);line-height:1;margin:12px 0 12px}
+  header p{max-width:700px;color:var(--bark);font-size:14.5px}
+  .legend{display:flex;gap:18px;margin-top:14px;flex-wrap:wrap;font-size:12px;color:var(--slate)}
+  .legend b{color:var(--fg);font-weight:500}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:22px}
+  .card{background:#fff;border:1px solid var(--border);border-radius:16px;padding:18px 20px 20px}
+  .card.pick{border:2px solid var(--forest);box-shadow:0 8px 30px rgba(45,69,48,.08)}
+  .chead{display:flex;align-items:baseline;gap:10px;margin-bottom:14px}
+  .chead .no{font-family:'Cormorant Garamond',serif;font-size:24px;color:var(--forest);font-weight:500;line-height:1}
+  .chead h2{font-size:15px;font-weight:500}
+  .chead .verdict{margin-left:auto;font-size:10px;letter-spacing:.09em;text-transform:uppercase;padding:4px 10px;border-radius:100px}
+  .v-dev{background:var(--forest);color:var(--linen)}
+  .v-maybe{background:var(--linen);color:var(--bark)}
+  .v-kill{background:#fff;border:1px solid var(--border);color:var(--slate)}
+  .tests{display:flex;align-items:flex-end;gap:18px;flex-wrap:wrap}
+  .big{width:120px;height:120px;border-radius:10px;background:var(--bg);display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .big img{width:118px;height:118px;object-fit:contain}
+  .ramp{display:flex;align-items:flex-end;gap:12px}
+  .ramp .s{display:flex;flex-direction:column;align-items:center;gap:4px}
+  .ramp .s span{font-size:9px;color:var(--slate)}
+  .ramp .px{background:var(--bg);border-radius:5px;display:flex;align-items:center;justify-content:center;overflow:hidden}
+  .ramp .px img{object-fit:contain;width:100%;height:100%}
+  .mono{filter:grayscale(1) brightness(.55) contrast(1.4)}
+  .p64{width:64px;height:64px}.p32{width:32px;height:32px}.p16{width:16px;height:16px}.p48{width:48px;height:48px}
+  .meta{font-size:12.5px;color:var(--bark);margin-top:14px;border-top:1px solid #ECE8DC;padding-top:12px}
+  .note{font-size:12.5px;color:var(--slate);margin:34px auto 0;text-align:center;max-width:660px}
+  @media(max-width:760px){.grid{grid-template-columns:1fr}header h1{font-size:42px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <p class="lbl">Skapa · Identity — Logomark system test · Round 3</p>
+  <h1>The favicon test.</h1>
+  <p>Every mark is shown big, then shrunk to <b>64 · 32 · 16px</b> (the real favicon / app-icon sizes), then in <b>monochrome</b>. This is the honest brand test: if it survives 16px and one colour, it's a usable mark; if it muddies, it's an illustration. Judge <b>recognition</b> (could a client redraw it from memory?) and <b>flex</b> (does it work everywhere?).</p>
+  <div class="legend"><span><b>Big</b> = hero size</span><span><b>64/32/16</b> = scalability</span><span><b>Mono</b> = single-colour survival</span></div>
+</header>
+<div class="grid">
+
+  <!-- 02 sprout-S -->
+  <div class="card pick">
+    <div class="chead"><span class="no">02</span><h2>Sprout-S — letter + growth</h2><span class="verdict v-dev">Develop · #1</span></div>
+    <div class="tests">
+      <div class="big"><img src="logos-r3/r3-02-sprout-S.png"></div>
+      <div class="ramp">
+        <div class="s"><div class="px p64"><img src="logos-r3/r3-02-sprout-S.png"></div><span>64</span></div>
+        <div class="s"><div class="px p32"><img src="logos-r3/r3-02-sprout-S.png"></div><span>32</span></div>
+        <div class="s"><div class="px p16"><img src="logos-r3/r3-02-sprout-S.png"></div><span>16</span></div>
+        <div class="s"><div class="px p48"><img class="mono" src="logos-r3/r3-02-sprout-S.png"></div><span>mono</span></div>
+      </div>
+    </div>
+    <div class="meta"><b>Best brand recognition.</b> It IS the letter S, grown from a vine with leaves — name + metaphor fused. Ownable, distinctive, scales well. This is the one I'd build the system on. Refinement: simplify the lower curl so 16px stays crisp.</div>
+  </div>
+
+  <!-- 07 growth-arc -->
+  <div class="card pick">
+    <div class="chead"><span class="no">07</span><h2>Two leaves — growth arc</h2><span class="verdict v-dev">Develop · most flexible</span></div>
+    <div class="tests">
+      <div class="big"><img src="logos-r3/r3-07-growth-arc.png"></div>
+      <div class="ramp">
+        <div class="s"><div class="px p64"><img src="logos-r3/r3-07-growth-arc.png"></div><span>64</span></div>
+        <div class="s"><div class="px p32"><img src="logos-r3/r3-07-growth-arc.png"></div><span>32</span></div>
+        <div class="s"><div class="px p16"><img src="logos-r3/r3-07-growth-arc.png"></div><span>16</span></div>
+        <div class="s"><div class="px p48"><img class="mono" src="logos-r3/r3-07-growth-arc.png"></div><span>mono</span></div>
+      </div>
+    </div>
+    <div class="meta"><b>Most versatile silhouette.</b> Two leaves + negative-space curl — clean, dynamic, survives tiny. Animates gorgeously (leaves unfurl). Risk: "two leaves" is common in eco branding, so it needs a distinctive cut to feel like Skapa, not generic.</div>
+  </div>
+
+  <!-- 08 sprout-badge -->
+  <div class="card pick">
+    <div class="chead"><span class="no">08</span><h2>Sprout-S in a badge</h2><span class="verdict v-dev">Strong submark</span></div>
+    <div class="tests">
+      <div class="big"><img src="logos-r3/r3-08-sprout-badge.png"></div>
+      <div class="ramp">
+        <div class="s"><div class="px p64"><img src="logos-r3/r3-08-sprout-badge.png"></div><span>64</span></div>
+        <div class="s"><div class="px p32"><img src="logos-r3/r3-08-sprout-badge.png"></div><span>32</span></div>
+        <div class="s"><div class="px p16"><img src="logos-r3/r3-08-sprout-badge.png"></div><span>16</span></div>
+        <div class="s"><div class="px p48"><img class="mono" src="logos-r3/r3-08-sprout-badge.png"></div><span>mono</span></div>
+      </div>
+    </div>
+    <div class="meta"><b>Same S-sprout idea, enclosed.</b> The badge makes a ready-made avatar / app icon. Pairs with 02 as the "submark" in the system. The inner S could be simplified for 16px.</div>
+  </div>
+
+  <!-- 01 seed-sprout -->
+  <div class="card">
+    <div class="chead"><span class="no">01</span><h2>Seed + two leaves</h2><span class="verdict v-maybe">Maybe</span></div>
+    <div class="tests">
+      <div class="big"><img src="logos-r3/r3-01-seed-sprout.png"></div>
+      <div class="ramp">
+        <div class="s"><div class="px p64"><img src="logos-r3/r3-01-seed-sprout.png"></div><span>64</span></div>
+        <div class="s"><div class="px p32"><img src="logos-r3/r3-01-seed-sprout.png"></div><span>32</span></div>
+        <div class="s"><div class="px p16"><img src="logos-r3/r3-01-seed-sprout.png"></div><span>16</span></div>
+        <div class="s"><div class="px p48"><img class="mono" src="logos-r3/r3-01-seed-sprout.png"></div><span>mono</span></div>
+      </div>
+    </div>
+    <div class="meta">Clean, solid, scales fine. But the seed-teardrop reads "natural product / oil" and has no link to the name. Pleasant, less ownable.</div>
+  </div>
+
+  <!-- 04 bloom -->
+  <div class="card">
+    <div class="chead"><span class="no">04</span><h2>Four-petal bloom</h2><span class="verdict v-maybe">Maybe</span></div>
+    <div class="tests">
+      <div class="big"><img src="logos-r3/r3-04-bloom-petals.png"></div>
+      <div class="ramp">
+        <div class="s"><div class="px p64"><img src="logos-r3/r3-04-bloom-petals.png"></div><span>64</span></div>
+        <div class="s"><div class="px p32"><img src="logos-r3/r3-04-bloom-petals.png"></div><span>32</span></div>
+        <div class="s"><div class="px p16"><img src="logos-r3/r3-04-bloom-petals.png"></div><span>16</span></div>
+        <div class="s"><div class="px p48"><img class="mono" src="logos-r3/r3-04-bloom-petals.png"></div><span>mono</span></div>
+      </div>
+    </div>
+    <div class="meta">Iconic and app-friendly, but reads "four-leaf clover", and the thin spark lines vanish at 16px. Would need the inner detail removed.</div>
+  </div>
+
+  <!-- 05 leaf-S -->
+  <div class="card">
+    <div class="chead"><span class="no">05</span><h2>Leaf w/ vein</h2><span class="verdict v-kill">Lean kill</span></div>
+    <div class="tests">
+      <div class="big"><img src="logos-r3/r3-05-leaf-S-negative.png"></div>
+      <div class="ramp">
+        <div class="s"><div class="px p64"><img src="logos-r3/r3-05-leaf-S-negative.png"></div><span>64</span></div>
+        <div class="s"><div class="px p32"><img src="logos-r3/r3-05-leaf-S-negative.png"></div><span>32</span></div>
+        <div class="s"><div class="px p16"><img src="logos-r3/r3-05-leaf-S-negative.png"></div><span>16</span></div>
+        <div class="s"><div class="px p48"><img class="mono" src="logos-r3/r3-05-leaf-S-negative.png"></div><span>mono</span></div>
+      </div>
+    </div>
+    <div class="meta">Just a leaf — the negative-space S didn't materialise; the vein disappears small. Generic.</div>
+  </div>
+
+  <!-- 03 koru -->
+  <div class="card">
+    <div class="chead"><span class="no">03</span><h2>Fern spiral</h2><span class="verdict v-kill">Lean kill</span></div>
+    <div class="tests">
+      <div class="big"><img src="logos-r3/r3-03-koru-frond.png"></div>
+      <div class="ramp">
+        <div class="s"><div class="px p64"><img src="logos-r3/r3-03-koru-frond.png"></div><span>64</span></div>
+        <div class="s"><div class="px p32"><img src="logos-r3/r3-03-koru-frond.png"></div><span>32</span></div>
+        <div class="s"><div class="px p16"><img src="logos-r3/r3-03-koru-frond.png"></div><span>16</span></div>
+        <div class="s"><div class="px p48"><img class="mono" src="logos-r3/r3-03-koru-frond.png"></div><span>mono</span></div>
+      </div>
+    </div>
+    <div class="meta">The comb-fronds muddy into a blob by 32px. Fails the favicon test.</div>
+  </div>
+
+  <!-- 06 seed-split -->
+  <div class="card">
+    <div class="chead"><span class="no">06</span><h2>Seed splitting</h2><span class="verdict v-kill">Lean kill</span></div>
+    <div class="tests">
+      <div class="big"><img src="logos-r3/r3-06-seed-split.png"></div>
+      <div class="ramp">
+        <div class="s"><div class="px p64"><img src="logos-r3/r3-06-seed-split.png"></div><span>64</span></div>
+        <div class="s"><div class="px p32"><img src="logos-r3/r3-06-seed-split.png"></div><span>32</span></div>
+        <div class="s"><div class="px p16"><img src="logos-r3/r3-06-seed-split.png"></div><span>16</span></div>
+        <div class="s"><div class="px p48"><img class="mono" src="logos-r3/r3-06-seed-split.png"></div><span>mono</span></div>
+      </div>
+    </div>
+    <div class="meta">Has texture/gradient (not flat) and an onion-like body. Off-brief on simplicity.</div>
+  </div>
+
+</div>
+<p class="note">My recommendation: build the system on <b>02 (Sprout-S)</b> as the primary logomark — it fuses the letter and the growth story, which is exactly what drives recognition — with <b>08</b> as its badge/avatar and <b>07</b> kept as a backup. Tell me your pick and I'll <b>redraw it as clean vector</b> and show the full system: lockup, app icon, favicon, on dark, monochrome, watermark.</p>
+</div>
+</body>
+</html>

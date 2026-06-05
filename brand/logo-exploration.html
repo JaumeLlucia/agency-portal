@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skapa — Logo Exploration · Round 1</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5/300.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5/500.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/cormorant-garamond@5/600.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/inter@5/500.css">
+<style>
+  :root{
+    --linen:#E1DBC9; --bg:#F5F2EB; --slate:#6B7B84; --bark:#5E4B3B;
+    --fg:#3C3C3C; --forest:#2D4530; --dark:#1C2420; --border:#CEC8B5; --white:#fff;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--fg);font-family:'Inter',system-ui,sans-serif;line-height:1.6;-webkit-font-smoothing:antialiased}
+  .serif{font-family:'Cormorant Garamond',Georgia,serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:56px 28px 96px}
+  .lbl{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--slate);font-weight:500}
+  header{margin-bottom:48px;border-bottom:1px solid var(--border);padding-bottom:32px}
+  header h1{font-weight:300;font-size:64px;color:var(--forest);line-height:1;letter-spacing:-.01em;margin:14px 0 10px}
+  header p{max-width:600px;color:var(--bark);font-size:15px}
+  header .meta{margin-top:18px;font-size:13px;color:var(--slate)}
+  .card{background:var(--white);border:1px solid var(--border);border-radius:16px;overflow:hidden;margin-bottom:30px;box-shadow:0 1px 0 rgba(60,60,60,.03)}
+  .card-head{padding:22px 26px 18px;display:flex;align-items:baseline;gap:14px;border-bottom:1px solid #ECE8DC}
+  .card-head .no{font-family:'Cormorant Garamond',serif;font-size:30px;color:var(--forest);font-weight:500;line-height:1}
+  .card-head h2{font-size:18px;font-weight:500;color:var(--fg);letter-spacing:-.01em}
+  .card-head .tag{margin-left:auto;font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--slate);border:1px solid var(--border);border-radius:100px;padding:5px 12px}
+  .stage{display:grid;grid-template-columns:1fr 1fr;min-height:240px}
+  .stage>div{display:flex;align-items:center;justify-content:center;padding:40px 30px;position:relative}
+  .on-linen{background:var(--bg)}
+  .on-dark{background:var(--dark)}
+  .micro{position:absolute;bottom:12px;left:16px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.5}
+  .on-linen .micro{color:var(--bark)}
+  .on-dark .micro{color:#9DAE9F}
+  .strip{display:flex;align-items:center;gap:26px;padding:20px 26px;border-top:1px solid #ECE8DC;flex-wrap:wrap;background:#FBFAF6}
+  .fav{display:flex;align-items:center;gap:10px}
+  .fav .chip{width:44px;height:44px;border-radius:10px;display:flex;align-items:center;justify-content:center}
+  .fav .chip.lin{background:var(--bg);border:1px solid var(--border)}
+  .fav .chip.frt{background:var(--forest)}
+  .fav small{font-size:10px;color:var(--slate);letter-spacing:.08em;text-transform:uppercase}
+  .why{padding:20px 26px 24px;font-size:13.5px;color:var(--bark)}
+  .why b{color:var(--fg);font-weight:500}
+  .why .says{margin-top:8px;color:var(--slate);font-size:12.5px}
+  .lockup{display:flex;align-items:center;gap:16px}
+  .wm{font-family:'Cormorant Garamond',serif;font-weight:300;letter-spacing:.01em;line-height:1}
+  .note{font-size:12px;color:var(--slate);margin:38px 0 10px;text-align:center}
+  @media(max-width:680px){.stage{grid-template-columns:1fr}header h1{font-size:46px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <p class="lbl">Skapa · Identity — Logo exploration · Round 1</p>
+  <h1 class="serif">Six directions.</h1>
+  <p>Each is a distinct hypothesis for the mark — from a pure custom wordmark to a systemic glyph. They are deliberately spread out so you can <b>discard hard</b> and point me toward the territory that feels like Skapa. None are final; spacing, weight and curve tuning come after you pick a direction.</p>
+  <p class="meta">How to give direction → tell me: which 1–2 to <b>develop</b>, which to <b>kill</b>, and any cross-breeding (“B's mark with A's wordmark”). I'll refine the survivor into a full lockup set.</p>
+</header>
+
+<!-- ░░ CONCEPT A — Custom wordmark ░░ -->
+<div class="card">
+  <div class="card-head"><span class="no serif">01</span><h2>The Wordmark</h2><span class="tag">Wordmark · no symbol</span></div>
+  <div class="stage">
+    <div class="on-linen">
+      <svg width="300" height="120" viewBox="0 0 300 120" role="img" aria-label="Skapa wordmark">
+        <text x="150" y="78" text-anchor="middle" font-family="Cormorant Garamond, serif" font-weight="400" font-size="86" letter-spacing="2" fill="#2D4530">Skapa</text>
+        <line x1="92" y1="92" x2="208" y2="92" stroke="#5E4B3B" stroke-width="1.4"/>
+        <circle cx="218" cy="92" r="2.4" fill="#5E4B3B"/>
+      </svg>
+      <span class="micro">on linen</span>
+    </div>
+    <div class="on-dark">
+      <svg width="300" height="120" viewBox="0 0 300 120">
+        <text x="150" y="78" text-anchor="middle" font-family="Cormorant Garamond, serif" font-weight="300" font-size="86" letter-spacing="2" fill="#F5F2EB">Skapa</text>
+        <line x1="92" y1="92" x2="208" y2="92" stroke="#9DAE9F" stroke-width="1.4"/>
+        <circle cx="218" cy="92" r="2.4" fill="#9DAE9F"/>
+      </svg>
+      <span class="micro">reversed</span>
+    </div>
+  </div>
+  <div class="strip">
+    <div class="fav"><div class="chip lin"><svg width="26" height="26" viewBox="0 0 26 26"><text x="13" y="20" text-anchor="middle" font-family="Cormorant Garamond,serif" font-weight="500" font-size="24" fill="#2D4530">S</text></svg></div><small>favicon — linen</small></div>
+    <div class="fav"><div class="chip frt"><svg width="26" height="26" viewBox="0 0 26 26"><text x="13" y="20" text-anchor="middle" font-family="Cormorant Garamond,serif" font-weight="400" font-size="24" fill="#E1DBC9">S</text></svg></div><small>favicon — forest</small></div>
+  </div>
+  <div class="why"><b>Pure typographic confidence.</b> No symbol — the name carries everything, set in Cormorant with a fine underscore-and-dot accent that reads like an editorial byline. The favicon is the cut 'S'. Most timeless, most "design studio"; least ownable as a standalone icon.
+  <div class="says">Says: editorial · premium · quiet authority. Refinement: custom-draw the k→a join so it's not just a typed font.</div></div>
+</div>
+
+<!-- ░░ CONCEPT B — The Spark ░░ -->
+<div class="card">
+  <div class="card-head"><span class="no serif">02</span><h2>The Spark</h2><span class="tag">Symbol + wordmark</span></div>
+  <div class="stage">
+    <div class="on-linen">
+      <div class="lockup">
+        <svg width="80" height="80" viewBox="0 0 120 120" aria-label="Spark mark">
+          <g stroke="#2D4530" stroke-width="7" stroke-linecap="round">
+            <line x1="26" y1="60" x2="94" y2="60"/>
+            <line x1="43" y1="30.6" x2="77" y2="89.4"/>
+            <line x1="77" y1="30.6" x2="43" y2="89.4"/>
+          </g>
+          <circle cx="60" cy="60" r="5.5" fill="#5E4B3B"/>
+        </svg>
+        <span class="wm serif" style="font-size:60px;color:#2D4530">Skapa</span>
+      </div>
+      <span class="micro">on linen</span>
+    </div>
+    <div class="on-dark">
+      <div class="lockup">
+        <svg width="80" height="80" viewBox="0 0 120 120">
+          <g stroke="#E1DBC9" stroke-width="7" stroke-linecap="round">
+            <line x1="26" y1="60" x2="94" y2="60"/>
+            <line x1="43" y1="30.6" x2="77" y2="89.4"/>
+            <line x1="77" y1="30.6" x2="43" y2="89.4"/>
+          </g>
+          <circle cx="60" cy="60" r="5.5" fill="#9DAE9F"/>
+        </svg>
+        <span class="wm serif" style="font-size:60px;color:#F5F2EB">Skapa</span>
+      </div>
+      <span class="micro">reversed</span>
+    </div>
+  </div>
+  <div class="strip">
+    <div class="fav"><div class="chip lin"><svg width="28" height="28" viewBox="0 0 120 120"><g stroke="#2D4530" stroke-width="9" stroke-linecap="round"><line x1="26" y1="60" x2="94" y2="60"/><line x1="43" y1="30.6" x2="77" y2="89.4"/><line x1="77" y1="30.6" x2="43" y2="89.4"/></g></svg></div><small>favicon</small></div>
+    <div class="fav"><div class="chip frt"><svg width="28" height="28" viewBox="0 0 120 120"><g stroke="#E1DBC9" stroke-width="9" stroke-linecap="round"><line x1="26" y1="60" x2="94" y2="60"/><line x1="43" y1="30.6" x2="77" y2="89.4"/><line x1="77" y1="30.6" x2="43" y2="89.4"/></g></svg></div><small>forest</small></div>
+  </div>
+  <div class="why"><b>The moment of creation, abstracted.</b> An editorial asterisk / spark — the universal mark of a footnote, a new idea, a "made thing." It's a content-world symbol, animates beautifully (rotation, draw-on), and stands alone as an app icon. Warm, not techy.
+  <div class="says">Says: ideas · craft · the spark behind every post. Strong system motif (the spark can punctuate the whole site).</div></div>
+</div>
+
+<!-- ░░ CONCEPT C — Continuous stroke S ░░ -->
+<div class="card">
+  <div class="card-head"><span class="no serif">03</span><h2>The Gesture</h2><span class="tag">Monogram · single stroke</span></div>
+  <div class="stage">
+    <div class="on-linen">
+      <div class="lockup">
+        <svg width="88" height="88" viewBox="0 0 120 120" aria-label="Single-stroke S">
+          <path d="M86,36 C86,23 74,17 60,17 C45,17 35,25 35,37 C35,50 49,54 61,57 C74,60 86,64 86,77 C86,90 74,97 58,97 C45,97 34,91 32,80"
+                fill="none" stroke="#2D4530" stroke-width="9.5" stroke-linecap="round"/>
+          <path d="M86,36 q11,-9 17,-3 q-2,10 -17,3 z" fill="#5E4B3B"/>
+        </svg>
+        <span class="wm serif" style="font-size:58px;color:#2D4530">Skapa</span>
+      </div>
+      <span class="micro">on linen</span>
+    </div>
+    <div class="on-dark">
+      <div class="lockup">
+        <svg width="88" height="88" viewBox="0 0 120 120">
+          <path d="M86,36 C86,23 74,17 60,17 C45,17 35,25 35,37 C35,50 49,54 61,57 C74,60 86,64 86,77 C86,90 74,97 58,97 C45,97 34,91 32,80"
+                fill="none" stroke="#E1DBC9" stroke-width="9.5" stroke-linecap="round"/>
+          <path d="M86,36 q11,-9 17,-3 q-2,10 -17,3 z" fill="#9DAE9F"/>
+        </svg>
+        <span class="wm serif" style="font-size:58px;color:#F5F2EB">Skapa</span>
+      </div>
+      <span class="micro">reversed</span>
+    </div>
+  </div>
+  <div class="strip">
+    <div class="fav"><div class="chip lin"><svg width="30" height="30" viewBox="0 0 120 120"><path d="M86,36 C86,23 74,17 60,17 C45,17 35,25 35,37 C35,50 49,54 61,57 C74,60 86,64 86,77 C86,90 74,97 58,97 C45,97 34,91 32,80" fill="none" stroke="#2D4530" stroke-width="11" stroke-linecap="round"/></svg></div><small>favicon</small></div>
+    <div class="fav"><div class="chip frt"><svg width="30" height="30" viewBox="0 0 120 120"><path d="M86,36 C86,23 74,17 60,17 C45,17 35,25 35,37 C35,50 49,54 61,57 C74,60 86,64 86,77 C86,90 74,97 58,97 C45,97 34,91 32,80" fill="none" stroke="#E1DBC9" stroke-width="11" stroke-linecap="round"/></svg></div><small>forest</small></div>
+  </div>
+  <div class="why"><b>One unbroken gesture — the act of making.</b> A single pen-stroke 'S' with a small leaf terminal (a sprout — <i>att skapa</i>, to grow / build). The continuous line is gorgeous to animate as a self-drawing path on load. Organic, hand-made, Nordic.
+  <div class="says">Says: growth · craft by hand · one fluid process. The leaf can be dialled up (organic) or removed (pure gesture).</div></div>
+</div>
+
+<!-- ░░ CONCEPT D — Dot-matrix S ░░ -->
+<div class="card">
+  <div class="card-head"><span class="no serif">04</span><h2>The System</h2><span class="tag">Monogram · modular</span></div>
+  <div class="stage">
+    <div class="on-linen">
+      <div class="lockup">
+        <svg width="80" height="80" viewBox="0 0 120 120" aria-label="Dot-matrix S" id="dotsA"></svg>
+        <span class="wm serif" style="font-size:58px;color:#2D4530">Skapa</span>
+      </div>
+      <span class="micro">on linen</span>
+    </div>
+    <div class="on-dark">
+      <div class="lockup">
+        <svg width="80" height="80" viewBox="0 0 120 120" id="dotsB"></svg>
+        <span class="wm serif" style="font-size:58px;color:#F5F2EB">Skapa</span>
+      </div>
+      <span class="micro">reversed</span>
+    </div>
+  </div>
+  <div class="strip">
+    <div class="fav"><div class="chip lin"><svg width="30" height="30" viewBox="0 0 120 120" id="dotsC"></svg></div><small>favicon</small></div>
+    <div class="fav"><div class="chip frt"><svg width="30" height="30" viewBox="0 0 120 120" id="dotsD"></svg></div><small>forest</small></div>
+  </div>
+  <div class="why"><b>An 'S' assembled from a grid of points.</b> The one nod to the engine underneath — a system building order out of units — but rendered as warm dots, not circuitry. Each dot can animate in sequence (the pipeline "composing" the letter). Honest about the AI without the cliché.
+  <div class="says">Says: precision · process · many parts, one brand. Dial: circles (soft) vs rounded squares (architectural).</div></div>
+</div>
+
+<!-- ░░ CONCEPT E — Interlocking forms ░░ -->
+<div class="card">
+  <div class="card-head"><span class="no serif">05</span><h2>The Assembly</h2><span class="tag">Abstract glyph</span></div>
+  <div class="stage">
+    <div class="on-linen">
+      <div class="lockup">
+        <svg width="84" height="84" viewBox="0 0 120 120" aria-label="Interlocking forms">
+          <rect x="22" y="28" width="50" height="50" rx="14" fill="none" stroke="#2D4530" stroke-width="7"/>
+          <rect x="48" y="42" width="50" height="50" rx="14" fill="none" stroke="#5E4B3B" stroke-width="7"/>
+        </svg>
+        <span class="wm serif" style="font-size:58px;color:#2D4530">Skapa</span>
+      </div>
+      <span class="micro">on linen</span>
+    </div>
+    <div class="on-dark">
+      <div class="lockup">
+        <svg width="84" height="84" viewBox="0 0 120 120">
+          <rect x="22" y="28" width="50" height="50" rx="14" fill="none" stroke="#E1DBC9" stroke-width="7"/>
+          <rect x="48" y="42" width="50" height="50" rx="14" fill="none" stroke="#9DAE9F" stroke-width="7"/>
+        </svg>
+        <span class="wm serif" style="font-size:58px;color:#F5F2EB">Skapa</span>
+      </div>
+      <span class="micro">reversed</span>
+    </div>
+  </div>
+  <div class="strip">
+    <div class="fav"><div class="chip lin"><svg width="30" height="30" viewBox="0 0 120 120"><rect x="22" y="28" width="50" height="50" rx="14" fill="none" stroke="#2D4530" stroke-width="9"/><rect x="48" y="42" width="50" height="50" rx="14" fill="none" stroke="#5E4B3B" stroke-width="9"/></svg></div><small>favicon</small></div>
+    <div class="fav"><div class="chip frt"><svg width="30" height="30" viewBox="0 0 120 120"><rect x="22" y="28" width="50" height="50" rx="14" fill="none" stroke="#E1DBC9" stroke-width="9"/><rect x="48" y="42" width="50" height="50" rx="14" fill="none" stroke="#9DAE9F" stroke-width="9"/></svg></div><small>forest</small></div>
+  </div>
+  <div class="why"><b>Two forms locking into one.</b> Brand + technology, strategy + execution, two platforms into one voice — the overlap is where Skapa works. Calm, architectural, Nordic. Reads as "build / combine" without any literal tool icon.
+  <div class="says">Says: integration · structure · partnership. Most abstract — flexible but needs the wordmark to anchor meaning.</div></div>
+</div>
+
+<!-- ░░ CONCEPT F — The Seal ░░ -->
+<div class="card">
+  <div class="card-head"><span class="no serif">06</span><h2>The Seal</h2><span class="tag">Emblem lockup</span></div>
+  <div class="stage">
+    <div class="on-linen">
+      <svg width="170" height="170" viewBox="0 0 170 170" aria-label="Skapa seal">
+        <defs><path id="cArc" d="M85,85 m-58,0 a58,58 0 1,1 116,0 a58,58 0 1,1 -116,0"/></defs>
+        <circle cx="85" cy="85" r="70" fill="none" stroke="#2D4530" stroke-width="1.2"/>
+        <circle cx="85" cy="85" r="58" fill="none" stroke="#2D4530" stroke-width="1.2"/>
+        <text font-family="Inter,sans-serif" font-size="8.5" letter-spacing="3.4" fill="#5E4B3B" font-weight="500">
+          <textPath href="#cArc" startOffset="0%">BUILT TO CREATE · AI CONTENT STUDIO · </textPath></text>
+        <text x="85" y="80" text-anchor="middle" font-family="Cormorant Garamond,serif" font-weight="500" font-size="34" fill="#2D4530">Skapa</text>
+        <g stroke="#5E4B3B" stroke-width="2.4" stroke-linecap="round"><line x1="73" y1="98" x2="97" y2="98"/><line x1="79" y1="92" x2="91" y2="104"/><line x1="91" y1="92" x2="79" y2="104"/></g>
+      </svg>
+      <span class="micro">on linen</span>
+    </div>
+    <div class="on-dark">
+      <svg width="170" height="170" viewBox="0 0 170 170">
+        <defs><path id="cArc2" d="M85,85 m-58,0 a58,58 0 1,1 116,0 a58,58 0 1,1 -116,0"/></defs>
+        <circle cx="85" cy="85" r="70" fill="none" stroke="#9DAE9F" stroke-width="1.2"/>
+        <circle cx="85" cy="85" r="58" fill="none" stroke="#9DAE9F" stroke-width="1.2"/>
+        <text font-family="Inter,sans-serif" font-size="8.5" letter-spacing="3.4" fill="#9DAE9F" font-weight="500">
+          <textPath href="#cArc2" startOffset="0%">BUILT TO CREATE · AI CONTENT STUDIO · </textPath></text>
+        <text x="85" y="80" text-anchor="middle" font-family="Cormorant Garamond,serif" font-weight="400" font-size="34" fill="#F5F2EB">Skapa</text>
+        <g stroke="#E1DBC9" stroke-width="2.4" stroke-linecap="round"><line x1="73" y1="98" x2="97" y2="98"/><line x1="79" y1="92" x2="91" y2="104"/><line x1="91" y1="92" x2="79" y2="104"/></g>
+      </svg>
+      <span class="micro">reversed</span>
+    </div>
+  </div>
+  <div class="strip">
+    <div class="fav"><div class="chip lin"><svg width="32" height="32" viewBox="0 0 170 170"><circle cx="85" cy="85" r="70" fill="none" stroke="#2D4530" stroke-width="4"/><g stroke="#2D4530" stroke-width="7" stroke-linecap="round"><line x1="63" y1="85" x2="107" y2="85"/><line x1="74" y1="74" x2="96" y2="96"/><line x1="96" y1="74" x2="74" y2="96"/></g></svg></div><small>favicon</small></div>
+    <div class="fav"><div class="chip frt"><svg width="32" height="32" viewBox="0 0 170 170"><circle cx="85" cy="85" r="70" fill="none" stroke="#E1DBC9" stroke-width="4"/><g stroke="#E1DBC9" stroke-width="7" stroke-linecap="round"><line x1="63" y1="85" x2="107" y2="85"/><line x1="74" y1="74" x2="96" y2="96"/><line x1="96" y1="74" x2="74" y2="96"/></g></svg></div><small>forest</small></div>
+  </div>
+  <div class="why"><b>A studio crest.</b> Combines the spark with a wordmark inside a stamped seal — heritage, trust, "a real house with standards." Excellent for a client portal header, certificates, ROI reports, email sign-offs. Pairs naturally with any of the marks above as its centre.
+  <div class="says">Says: established · trustworthy · craft guild. Best as a secondary/formal mark rather than the everyday logo.</div></div>
+</div>
+
+<p class="note serif" style="font-size:22px;color:var(--forest)">Tell me what to develop, what to kill, and any cross-breeds.</p>
+
+<script>
+  // Dot-matrix S generator (Concept 04)
+  function dotS(svg, color){
+    const rows=[[0,1,2,3,4],[0],[0,1,2,3,4],[4],[0,1,2,3,4]];
+    const x0=24,y0=18,step=18,r=5.4;
+    let out='';
+    rows.forEach((cols,ri)=>cols.forEach(ci=>{
+      out+=`<circle cx="${x0+ci*step}" cy="${y0+ri*step}" r="${r}" fill="${color}"/>`;
+    }));
+    document.getElementById(svg).innerHTML=out;
+  }
+  dotS('dotsA','#2D4530'); dotS('dotsB','#E1DBC9'); dotS('dotsC','#2D4530'); dotS('dotsD','#E1DBC9');
+</script>
+
+</div>
+</body>
+</html>

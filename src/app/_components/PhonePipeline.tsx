@@ -1,0 +1,211 @@
+'use client'
+
+/*
+ * PhonePipeline — the explanatory centerpiece.
+ * A sticky phone scrubs through Skapa's real workflow as you scroll:
+ *   Brief → Plan → Create → Review → Publish
+ * Step copy advances in sync. This is what tells the visitor WHAT WE DO and
+ * HOW HANDS-OFF it is — the core of what Skapa sells.
+ */
+
+import { useRef, useState } from 'react'
+import Image from 'next/image'
+import { motion, AnimatePresence, useScroll, useMotionValueEvent } from 'framer-motion'
+
+const EASE = [0.16, 1, 0.3, 1] as const
+
+const STEPS = [
+  { k: '01', t: 'Hand us your brand.', d: 'One conversation. Your voice, your audience, your look — and you never write a brief again.' },
+  { k: '02', t: 'We map your month.', d: 'A full calendar, plotted across your platforms. Themes, formats, timing — engineered for reach.' },
+  { k: '03', t: 'We make all of it.', d: 'Posts, carousels, reels. Written, designed, shot and scripted — in your world, not a template.' },
+  { k: '04', t: 'You just say yes.', d: 'It all lands in one queue. Tap approve. Skapa studies every call and sharpens with each one.' },
+  { k: '05', t: 'It posts itself.', d: 'On schedule. On brand. On every platform. You run the business — Skapa runs the feed.' },
+]
+
+// ── Phone frame ──────────────────────────────────────────────────────────────
+function Phone({ children }: { children: React.ReactNode }) {
+  return (
+    <div style={{ position: 'relative', width: 'min(80vw, 300px)', aspectRatio: '300/620', filter: 'drop-shadow(0 40px 80px rgba(28,36,32,0.32))' }}>
+      <div style={{ position: 'absolute', inset: 0, background: 'var(--skapa-dark)', borderRadius: 40, padding: 12 }}>
+        <div style={{ position: 'relative', width: '100%', height: '100%', background: 'var(--skapa-bg)', borderRadius: 30, overflow: 'hidden' }}>
+          {/* notch */}
+          <div style={{ position: 'absolute', top: 8, left: '50%', transform: 'translateX(-50%)', width: 86, height: 20, background: 'var(--skapa-dark)', borderRadius: 20, zIndex: 20 }} />
+          {children}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+const screenWrap: React.CSSProperties = { position: 'absolute', inset: 0, padding: '40px 16px 18px', display: 'flex', flexDirection: 'column', fontFamily: 'var(--font-body)' }
+const enter = { initial: { opacity: 0, x: 24 }, animate: { opacity: 1, x: 0 }, exit: { opacity: 0, x: -24 }, transition: { duration: 0.38, ease: EASE } }
+const rise = (i: number) => ({ initial: { opacity: 0, y: 12 }, animate: { opacity: 1, y: 0 }, transition: { duration: 0.4, ease: EASE, delay: 0.06 + i * 0.07 } })
+
+function Header({ children, accent }: { children: React.ReactNode; accent?: boolean }) {
+  return <div style={{ fontSize: 13, fontWeight: 600, color: accent ? 'var(--skapa-forest)' : 'var(--skapa-fg)', marginBottom: 12 }}>{children}</div>
+}
+
+// ── Screens ──────────────────────────────────────────────────────────────────
+function ScreenBrief() {
+  const rows = [['Brand voice', 'Warm · Confident · Direct'], ['Audience', 'Founders & SMEs, 28–45'], ['Platforms', 'Instagram · TikTok'], ['Pillars', 'Craft · Behind-the-scenes']]
+  return (
+    <motion.div {...enter} style={screenWrap}>
+      <Header>Brand setup</Header>
+      <div style={{ fontFamily: 'var(--font-display)', fontSize: 22, color: 'var(--skapa-forest)', lineHeight: 1.15, marginBottom: 14 }}>Tell us about your brand</div>
+      {rows.map((r, i) => (
+        <motion.div key={r[0]} {...rise(i)} style={{ background: '#fff', border: '1px solid var(--skapa-border)', borderRadius: 12, padding: '10px 12px', marginBottom: 8 }}>
+          <div style={{ fontSize: 9, letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--skapa-slate)' }}>{r[0]}</div>
+          <div style={{ fontSize: 12.5, color: 'var(--skapa-fg)', marginTop: 2 }}>{r[1]}</div>
+        </motion.div>
+      ))}
+      <motion.div {...rise(4)} style={{ marginTop: 'auto', background: 'var(--skapa-forest)', color: 'var(--skapa-bg)', textAlign: 'center', borderRadius: 12, padding: '11px', fontSize: 12.5, fontWeight: 500 }}>Build my brand brain</motion.div>
+    </motion.div>
+  )
+}
+
+function ScreenPlan() {
+  const cells = Array.from({ length: 21 })
+  return (
+    <motion.div {...enter} style={screenWrap}>
+      <Header>June · content plan</Header>
+      <div style={{ fontFamily: 'var(--font-display)', fontSize: 22, color: 'var(--skapa-forest)', lineHeight: 1.15, marginBottom: 14 }}>20 posts, scheduled</div>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 6 }}>
+        {cells.map((_, i) => {
+          const filled = [1, 3, 4, 7, 9, 11, 14, 16, 18, 20].includes(i)
+          return <motion.div key={i} initial={{ opacity: 0, scale: 0.6 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.3, delay: 0.04 + i * 0.016, ease: EASE }}
+            style={{ aspectRatio: '1', borderRadius: 6, background: filled ? 'var(--skapa-forest)' : 'var(--skapa-linen)' }} />
+        })}
+      </div>
+      <div style={{ display: 'flex', gap: 8, marginTop: 14, fontSize: 10.5, color: 'var(--skapa-slate)' }}>
+        <span style={{ display: 'flex', alignItems: 'center', gap: 5 }}><span style={{ width: 9, height: 9, borderRadius: 3, background: 'var(--skapa-forest)' }} />Post day</span>
+      </div>
+      <motion.div {...rise(3)} style={{ marginTop: 'auto', background: '#fff', border: '1px solid var(--skapa-border)', borderRadius: 12, padding: '10px 12px', fontSize: 11.5, color: 'var(--skapa-bark)' }}>Reels on Tue · Carousels on Fri · balanced for reach</motion.div>
+    </motion.div>
+  )
+}
+
+function PostBlock() {
+  return (
+    <div style={{ background: '#fff', border: '1px solid var(--skapa-border)', borderRadius: 14, overflow: 'hidden' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 10px' }}>
+        <div style={{ width: 20, height: 20, borderRadius: '50%', background: 'var(--skapa-forest)' }} />
+        <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--skapa-fg)' }}>yourbrand</span>
+      </div>
+      <div style={{ position: 'relative', width: '100%', aspectRatio: '1' }}>
+        <Image src="/brand/hero-still.jpg" alt="Generated post" fill sizes="280px" style={{ objectFit: 'cover' }} />
+      </div>
+    </div>
+  )
+}
+
+function ScreenCreate() {
+  return (
+    <motion.div {...enter} style={screenWrap}>
+      <Header>Creating post 04</Header>
+      <PostBlock />
+      <motion.div {...rise(1)} style={{ marginTop: 10 }}>
+        <div style={{ fontSize: 11.5, color: 'var(--skapa-fg)', lineHeight: 1.5 }}>Slow mornings, considered work. The new collection is here. 🌿</div>
+        <div style={{ fontSize: 11, color: 'var(--skapa-forest)', marginTop: 4 }}>#craft #slowliving #design</div>
+      </motion.div>
+      <motion.div {...rise(2)} style={{ marginTop: 'auto' }}>
+        <div style={{ height: 4, borderRadius: 3, background: 'var(--skapa-linen)', overflow: 'hidden' }}>
+          <motion.div initial={{ width: '6%' }} animate={{ width: '88%' }} transition={{ duration: 0.8, ease: EASE, delay: 0.2 }} style={{ height: '100%', background: 'var(--skapa-forest)' }} />
+        </div>
+        <div style={{ fontSize: 10.5, color: 'var(--skapa-slate)', marginTop: 6 }}>Generating image · caption · hashtags…</div>
+      </motion.div>
+    </motion.div>
+  )
+}
+
+function ScreenReview() {
+  return (
+    <motion.div {...enter} style={screenWrap}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <Header>Ready for review</Header>
+        <span style={{ fontSize: 10, background: 'var(--skapa-forest)', color: 'var(--skapa-bg)', borderRadius: 100, padding: '3px 9px' }}>3 ready</span>
+      </div>
+      <PostBlock />
+      <motion.div {...rise(2)} style={{ marginTop: 12, display: 'flex', gap: 8 }}>
+        <div style={{ flex: 1, background: 'var(--skapa-forest)', color: 'var(--skapa-bg)', textAlign: 'center', borderRadius: 10, padding: '10px', fontSize: 12, fontWeight: 500 }}>✓ Approve</div>
+        <div style={{ background: '#fff', border: '1px solid var(--skapa-border)', color: 'var(--skapa-bark)', textAlign: 'center', borderRadius: 10, padding: '10px 12px', fontSize: 12 }}>Revise</div>
+      </motion.div>
+      <motion.div {...rise(3)} style={{ marginTop: 'auto', fontSize: 10.5, color: 'var(--skapa-slate)', textAlign: 'center' }}>Skapa learns from every approval ↑</motion.div>
+    </motion.div>
+  )
+}
+
+function ScreenPublish() {
+  return (
+    <motion.div {...enter} style={screenWrap}>
+      <Header accent>✓ Published automatically</Header>
+      <PostBlock />
+      <motion.div {...rise(1)} style={{ marginTop: 10, display: 'flex', alignItems: 'center', gap: 14, fontSize: 12, color: 'var(--skapa-fg)' }}>
+        <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.5 }}>❤ 412</motion.span>
+        <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.7 }}>💬 31</motion.span>
+        <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: 0.9 }}>↗ 3,840</motion.span>
+      </motion.div>
+      <motion.div {...rise(2)} style={{ marginTop: 'auto', background: 'var(--skapa-forest)', color: 'var(--skapa-bg)', textAlign: 'center', borderRadius: 12, padding: '11px', fontSize: 12, fontWeight: 500, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+        <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--skapa-sage)' }} />Live on Instagram · 09:00
+      </motion.div>
+    </motion.div>
+  )
+}
+
+const SCREENS = [ScreenBrief, ScreenPlan, ScreenCreate, ScreenReview, ScreenPublish]
+
+// ── Main ─────────────────────────────────────────────────────────────────────
+export default function PhonePipeline() {
+  const ref = useRef<HTMLDivElement>(null)
+  const [step, setStep] = useState(0)
+  const { scrollYProgress } = useScroll({ target: ref, offset: ['start start', 'end end'] })
+
+  useMotionValueEvent(scrollYProgress, 'change', (v) => {
+    const i = Math.min(STEPS.length - 1, Math.max(0, Math.floor(v * STEPS.length * 0.999)))
+    if (i !== step) setStep(i)
+  })
+
+  const Screen = SCREENS[step]
+
+  return (
+    <section ref={ref} id="how" style={{ position: 'relative', height: `${STEPS.length * 62}vh`, background: 'var(--skapa-bg)' }}>
+      <div style={{ position: 'sticky', top: 0, height: '100vh', display: 'flex', alignItems: 'center', overflow: 'hidden' }}>
+        <div className="pipe-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', alignItems: 'center', gap: 'clamp(24px,5vw,80px)', maxWidth: 1240, width: '100%', margin: '0 auto', padding: '0 clamp(20px,5vw,56px)' }}>
+          {/* copy side */}
+          <div>
+            <span style={{ display: 'inline-flex', alignItems: 'center', gap: 10, fontFamily: 'var(--font-body)', fontSize: 12, letterSpacing: '0.2em', textTransform: 'uppercase', color: 'var(--skapa-slate)', fontWeight: 500 }}>
+              <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--skapa-forest)' }} />How Skapa works
+            </span>
+
+            <div style={{ position: 'relative', minHeight: 220, marginTop: 22 }}>
+              <AnimatePresence mode="wait">
+                <motion.div key={step} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -18 }} transition={{ duration: 0.45, ease: EASE }}>
+                  <div style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(13px,2vw,16px)', color: 'var(--skapa-bark)' }}>Step {STEPS[step].k}</div>
+                  <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 300, fontSize: 'clamp(32px,4.6vw,64px)', lineHeight: 1.02, letterSpacing: '-0.02em', color: 'var(--skapa-forest)', margin: '6px 0 18px' }}>{STEPS[step].t}</h2>
+                  <p style={{ fontFamily: 'var(--font-body)', fontSize: 'clamp(14px,1.5vw,17px)', lineHeight: 1.65, color: 'var(--skapa-fg)', maxWidth: 420 }}>{STEPS[step].d}</p>
+                </motion.div>
+              </AnimatePresence>
+            </div>
+
+            {/* step rail */}
+            <div style={{ display: 'flex', gap: 10, marginTop: 30 }}>
+              {STEPS.map((s, i) => (
+                <div key={s.k} style={{ flex: 1, maxWidth: 60 }}>
+                  <div style={{ height: 3, borderRadius: 3, background: i <= step ? 'var(--skapa-forest)' : 'var(--skapa-border)', transition: 'background 0.4s' }} />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* phone side */}
+          <div style={{ display: 'flex', justifyContent: 'center' }}>
+            <Phone>
+              <AnimatePresence mode="wait">
+                <Screen key={step} />
+              </AnimatePresence>
+            </Phone>
+          </div>
+        </div>
+      </div>
+    </section>
+  )
+}
