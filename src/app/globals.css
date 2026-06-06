@@ -26,8 +26,10 @@
   --skapa-sage:    #9DAE9F; /* light sage for dark-mode accents */
 
   /* ── Type ───────────────────────────────────────────────────────── */
-  --font-display: var(--font-cormorant), Georgia, "Times New Roman", serif;
+  /* Display/headings = Bricolage Grotesque (characterful, visual, NOT a generic serif). */
+  --font-display: var(--font-bricolage), system-ui, sans-serif;
   --font-body:    var(--font-inter), system-ui, -apple-system, sans-serif;
+  --font-serif:   var(--font-cormorant), Georgia, serif; /* logotype only */
 
   /* ── Radius / motion ────────────────────────────────────────────── */
   --r-sm: 8px;
@@ -50,7 +52,7 @@
   --color-slate: var(--skapa-slate);
   --color-dark: var(--skapa-dark);
   --font-sans: var(--font-inter);
-  --font-display: var(--font-cormorant);
+  --font-display: var(--font-bricolage);
 }
 
 * {
@@ -119,4 +121,7 @@ html.lenis body {
 @media (max-width: 520px) {
   .form-row { grid-template-columns: 1fr !important; }
   .footer-grid { grid-template-columns: 1fr !important; }
+}
+@media (max-width: 760px) {
+  .pillar-row { grid-template-columns: 1fr !important; gap: 8px !important; }
 }

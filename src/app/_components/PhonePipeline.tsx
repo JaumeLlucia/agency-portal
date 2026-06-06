@@ -176,12 +176,16 @@ export default function PhonePipeline() {
               <span style={{ width: 7, height: 7, borderRadius: '50%', background: 'var(--skapa-forest)' }} />How Skapa works
             </span>
 
-            <div style={{ position: 'relative', minHeight: 220, marginTop: 22 }}>
+            <div style={{ position: 'relative', minHeight: 260, marginTop: 18 }}>
               <AnimatePresence mode="wait">
                 <motion.div key={step} initial={{ opacity: 0, y: 24 }} animate={{ opacity: 1, y: 0 }} exit={{ opacity: 0, y: -18 }} transition={{ duration: 0.45, ease: EASE }}>
-                  <div style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(13px,2vw,16px)', color: 'var(--skapa-bark)' }}>Step {STEPS[step].k}</div>
-                  <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 300, fontSize: 'clamp(32px,4.6vw,64px)', lineHeight: 1.02, letterSpacing: '-0.02em', color: 'var(--skapa-forest)', margin: '6px 0 18px' }}>{STEPS[step].t}</h2>
-                  <p style={{ fontFamily: 'var(--font-body)', fontSize: 'clamp(14px,1.5vw,17px)', lineHeight: 1.65, color: 'var(--skapa-fg)', maxWidth: 420 }}>{STEPS[step].d}</p>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 'clamp(14px,2vw,26px)' }}>
+                    <span style={{ fontFamily: 'var(--font-display)', fontWeight: 700, fontSize: 'clamp(54px,8vw,120px)', lineHeight: 0.8, color: 'var(--skapa-forest)', opacity: 0.16, letterSpacing: '-0.04em' }}>{STEPS[step].k}</span>
+                    <div style={{ paddingTop: 6 }}>
+                      <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 'clamp(30px,4.4vw,60px)', lineHeight: 0.98, letterSpacing: '-0.035em', color: 'var(--skapa-forest)', margin: '0 0 16px' }}>{STEPS[step].t}</h2>
+                      <p style={{ fontFamily: 'var(--font-body)', fontSize: 'clamp(14px,1.5vw,17px)', lineHeight: 1.65, color: 'var(--skapa-fg)', maxWidth: 400 }}>{STEPS[step].d}</p>
+                    </div>
+                  </div>
                 </motion.div>
               </AnimatePresence>
             </div>

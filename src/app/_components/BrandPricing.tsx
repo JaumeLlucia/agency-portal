@@ -7,12 +7,12 @@ import Magnetic from './brand/Magnetic'
 const EASE = [0.16, 1, 0.3, 1] as const
 
 const PLANS = [
-  { tier: 'starter', name: 'Starter', price: 299, line: 'Instagram presence.',
-    feats: ['8 feed posts / month', 'Up to 10 stories / month', 'Instagram', 'Captions + hashtag strategy', 'Monthly content calendar'] },
-  { tier: 'growth', name: 'Growth', price: 599, line: 'Multi-platform + video.', featured: true,
-    feats: ['20 feed posts / month', 'Up to 15 stories / month', '2 platforms', 'Video reels', 'Captions + hashtag strategy', 'Monthly content calendar'] },
-  { tier: 'pro', name: 'Pro', price: 999, line: 'Full social management.',
-    feats: ['40 feed posts / month', 'Up to 20 stories / month', 'All platforms', 'Video reels', 'Captions + hashtag strategy', 'Monthly content calendar'] },
+  { tier: 'starter', name: 'Starter', price: 299, line: 'Find your feet.',
+    feats: ['8 polished posts + up to 10 stories every month', '1 platform of your choice', 'Captions written in your brand voice', 'A planned monthly content calendar', 'You approve — we publish, on schedule'] },
+  { tier: 'growth', name: 'Growth', price: 599, line: 'Hit your stride.', featured: true,
+    feats: ['20 posts + up to 15 stories every month', 'Any 2 platforms', 'Scroll-stopping video reels', 'Carousels built to get saved & shared', 'A brand that learns from every approval', 'Priority in the content queue'] },
+  { tier: 'pro', name: 'Pro', price: 999, line: 'Go all in.',
+    feats: ['40 posts + up to 20 stories every month', 'Every platform you’re on', 'Full reels + video coverage', 'Everything in Growth, at scale', 'Hands-on account support'] },
 ]
 
 export default function BrandPricing() {
@@ -36,11 +36,11 @@ export default function BrandPricing() {
       <div style={{ maxWidth: 1180, margin: '0 auto' }}>
         <div style={{ textAlign: 'center', marginBottom: 'clamp(40px,6vh,72px)' }}>
           <span style={{ fontFamily: 'var(--font-body)', fontSize: 12, letterSpacing: '0.22em', textTransform: 'uppercase', color: 'var(--skapa-slate)', fontWeight: 500 }}>Plans</span>
-          <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 300, fontSize: 'clamp(34px,5.5vw,76px)', lineHeight: 1.02, letterSpacing: '-0.02em', color: 'var(--skapa-forest)', margin: '14px 0 14px' }}>
-            One retainer. <span style={{ fontStyle: 'italic', color: 'var(--skapa-bark)' }}>No agency.</span>
+          <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 'clamp(34px,5.5vw,76px)', lineHeight: 0.98, letterSpacing: '-0.035em', color: 'var(--skapa-forest)', margin: '14px 0 14px' }}>
+            One retainer. <span style={{ color: 'var(--skapa-bark)' }}>No agency.</span>
           </h2>
           <p style={{ fontFamily: 'var(--font-body)', fontSize: 16, color: 'var(--skapa-fg)', maxWidth: 520, margin: '0 auto' }}>
-            A fraction of an agency's cost. None of the meetings. Cancel anytime.
+            A fraction of an agency&apos;s cost. None of the meetings. Cancel anytime.
           </p>
         </div>
 
@@ -63,7 +63,7 @@ export default function BrandPricing() {
                   <span style={{ position: 'absolute', top: 18, right: 18, fontSize: 10, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--skapa-forest)', background: 'var(--skapa-sage)', borderRadius: 100, padding: '4px 11px', fontWeight: 600 }}>Most popular</span>
                 )}
                 <div style={{ fontFamily: 'var(--font-body)', fontSize: 12, letterSpacing: '0.14em', textTransform: 'uppercase', color: dark ? 'var(--skapa-sage)' : 'var(--skapa-slate)', fontWeight: 500 }}>{p.name}</div>
-                <div style={{ fontFamily: 'var(--font-display)', fontSize: 22, color: dark ? 'var(--skapa-bg)' : 'var(--skapa-bark)', marginTop: 6, fontStyle: 'italic' }}>{p.line}</div>
+                <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 26, letterSpacing: '-0.02em', color: dark ? 'var(--skapa-bg)' : 'var(--skapa-forest)', marginTop: 8 }}>{p.line}</div>
                 <div style={{ display: 'flex', alignItems: 'baseline', gap: 4, marginTop: 18 }}>
                   <span style={{ fontFamily: 'var(--font-display)', fontWeight: 400, fontSize: 56, lineHeight: 1, color: dark ? 'var(--skapa-bg)' : 'var(--skapa-forest)' }}>€{p.price}</span>
                   <span style={{ fontFamily: 'var(--font-body)', fontSize: 14, color: dark ? 'rgba(245,242,235,0.7)' : 'var(--skapa-slate)' }}>/mo</span>
@@ -95,8 +95,11 @@ export default function BrandPricing() {
             )
           })}
         </div>
-        <p style={{ textAlign: 'center', marginTop: 30, fontFamily: 'var(--font-body)', fontSize: 13, color: 'var(--skapa-slate)' }}>
-          Not sure which fits? <a href="#contact" style={{ color: 'var(--skapa-forest)', textDecoration: 'underline', textUnderlineOffset: 3 }}>Tell us about your brand</a> — we'll point you.
+        <p style={{ textAlign: 'center', marginTop: 36, fontFamily: 'var(--font-body)', fontSize: 13.5, color: 'var(--skapa-slate)' }}>
+          Pick from Instagram, TikTok, LinkedIn and Facebook — whichever fit your brand.
+        </p>
+        <p style={{ textAlign: 'center', marginTop: 8, fontFamily: 'var(--font-body)', fontSize: 13.5, color: 'var(--skapa-slate)' }}>
+          Not sure which plan fits? <a href="#contact" style={{ color: 'var(--skapa-forest)', textDecoration: 'underline', textUnderlineOffset: 3 }}>Tell us about your brand</a> — we&apos;ll point you.
         </p>
       </div>
     </section>

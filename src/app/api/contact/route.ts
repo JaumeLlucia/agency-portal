@@ -14,7 +14,8 @@ export async function POST(req: NextRequest) {
   }
 
   const resend = new Resend(process.env.RESEND_API_KEY)
-  const to = process.env.NEXT_PUBLIC_CONTACT_EMAIL || 'jaumellucia1@gmail.com'
+  // Server-only ADMIN_EMAIL preferred; falls back to the public contact var, then the operator inbox.
+  const to = process.env.ADMIN_EMAIL || process.env.NEXT_PUBLIC_CONTACT_EMAIL || 'jaumellucia1@gmail.com'
 
   const preferenceLabels: Record<string, string> = {
     email: 'Email first',

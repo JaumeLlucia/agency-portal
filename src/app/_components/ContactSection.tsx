@@ -32,22 +32,22 @@ export default function ContactSection() {
       <div className="contact-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'clamp(40px,6vw,90px)', maxWidth: 1180, margin: '0 auto', alignItems: 'start' }}>
         <div>
           <span style={{ fontFamily: 'var(--font-body)', fontSize: 12, letterSpacing: '0.22em', textTransform: 'uppercase', color: 'var(--skapa-slate)', fontWeight: 500 }}>Let's talk</span>
-          <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 300, fontSize: 'clamp(34px,5vw,68px)', lineHeight: 1.02, letterSpacing: '-0.02em', color: 'var(--skapa-forest)', margin: '16px 0 22px' }}>
+          <h2 style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 'clamp(34px,5vw,68px)', lineHeight: 0.98, letterSpacing: '-0.035em', color: 'var(--skapa-forest)', margin: '16px 0 22px' }}>
             Tell us about<br />your brand.
           </h2>
           <p style={{ fontFamily: 'var(--font-body)', fontSize: 16, lineHeight: 1.7, color: 'var(--skapa-bark)', maxWidth: 420 }}>
-            A short note is enough. We'll come back within a day with a plan, a price, and a first taste of what your feed could look like.
+            A short note is enough. We&apos;ll come back within a day with a plan, a price, and a first taste of what your feed could look like.
           </p>
-          <div style={{ marginTop: 32, fontFamily: 'var(--font-body)', fontSize: 14, color: 'var(--skapa-fg)' }}>
-            Prefer email? <a href="mailto:hello@skapa.agency" style={{ color: 'var(--skapa-forest)', textDecoration: 'underline', textUnderlineOffset: 3 }}>hello@skapa.agency</a>
-          </div>
+          <p style={{ marginTop: 28, fontFamily: 'var(--font-body)', fontSize: 13.5, color: 'var(--skapa-slate)' }}>
+            No account, no commitment — just a conversation.
+          </p>
         </div>
 
         {state === 'sent' ? (
           <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.6, ease: EASE }}
             style={{ background: '#fff', border: '1px solid var(--skapa-border)', borderRadius: 18, padding: 'clamp(32px,4vw,48px)', textAlign: 'center' }}>
             <div style={{ fontFamily: 'var(--font-display)', fontSize: 40, color: 'var(--skapa-forest)' }}>✓</div>
-            <h3 style={{ fontFamily: 'var(--font-display)', fontWeight: 400, fontSize: 26, color: 'var(--skapa-forest)', margin: '10px 0 8px' }}>Got it — thank you.</h3>
+            <h3 style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 28, letterSpacing: '-0.02em', color: 'var(--skapa-forest)', margin: '10px 0 8px' }}>Got it — thank you.</h3>
             <p style={{ fontFamily: 'var(--font-body)', fontSize: 15, color: 'var(--skapa-bark)' }}>We'll be in touch within one business day.</p>
           </motion.div>
         ) : (

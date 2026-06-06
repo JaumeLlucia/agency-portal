@@ -1,115 +1,95 @@
-import { Fraunces, Bricolage_Grotesque } from 'next/font/google'
+import Wordmark from '../_components/brand/Wordmark'
 
-const fraunces  = Fraunces({ subsets: ['latin'], variable: '--font-fraunces', display: 'swap', weight: 'variable' })
-const bricolage = Bricolage_Grotesque({ subsets: ['latin'], variable: '--font-bricolage', display: 'swap', weight: 'variable' })
-
-const FD = "var(--font-fraunces, Georgia, serif)"
-const FB = "var(--font-bricolage, system-ui, sans-serif)"
-const T = { bg: '#F8F5EF', fg: '#1C1C1A', muted: '#5A5855', accent: '#C05535', border: '#D8D4CC' }
+const CONTACT = 'jaumellucia1@gmail.com'
 
 export const metadata = {
   title: 'Terms of Service — Skapa',
-  description: 'Terms and conditions governing use of the Skapa content agency service.',
+  description: 'Terms and conditions governing use of the Skapa content service.',
 }
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    <section style={{ marginBottom: '40px' }}>
-      <h2 style={{ fontFamily: FD, fontSize: '22px', fontWeight: 400, color: T.fg, marginBottom: '14px', letterSpacing: '-0.3px' }}>{title}</h2>
-      <div style={{ fontSize: '15px', lineHeight: '1.75', color: T.muted }}>{children}</div>
+    <section style={{ marginBottom: 40 }}>
+      <h2 style={{ fontFamily: 'var(--font-display)', fontSize: 24, fontWeight: 600, color: 'var(--skapa-forest)', marginBottom: 14, letterSpacing: '-0.02em' }}>{title}</h2>
+      <div style={{ fontSize: 15, lineHeight: 1.75, color: 'var(--skapa-bark)' }}>{children}</div>
     </section>
   )
 }
 
+const link = { color: 'var(--skapa-forest)', textDecoration: 'underline', textUnderlineOffset: '3px' } as const
+
 export default function TermsPage() {
   return (
-    <div className={`${fraunces.variable} ${bricolage.variable}`}
-      style={{ background: T.bg, minHeight: '100vh', fontFamily: FB, color: T.fg }}>
-
-      {/* Nav */}
-      <div style={{ borderBottom: `1px solid ${T.border}`, padding: '0 40px', height: '60px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-        <a href="/" style={{ fontFamily: FD, fontSize: '20px', color: T.accent, textDecoration: 'none' }}>Skapa</a>
-        <a href="/" style={{ fontSize: '14px', color: T.muted, textDecoration: 'none' }}>← Back to home</a>
+    <div style={{ background: 'var(--skapa-bg)', minHeight: '100vh', fontFamily: 'var(--font-body)', color: 'var(--skapa-fg)' }}>
+      <div style={{ borderBottom: '1px solid var(--skapa-border)', padding: '0 clamp(20px,5vw,40px)', height: 64, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <a href="/" style={{ textDecoration: 'none' }}><Wordmark size={24} /></a>
+        <a href="/" style={{ fontSize: 14, color: 'var(--skapa-bark)', textDecoration: 'none' }}>← Back to home</a>
       </div>
 
-      <div style={{ maxWidth: '720px', margin: '0 auto', padding: '64px 24px 80px' }}>
-        <div style={{ fontSize: '11px', letterSpacing: '3px', textTransform: 'uppercase', color: T.muted, marginBottom: '16px' }}>Legal</div>
-        <h1 style={{ fontFamily: FD, fontSize: 'clamp(32px,4vw,48px)', fontWeight: 400, color: T.fg, marginBottom: '12px', letterSpacing: '-1px' }}>Terms of Service</h1>
-        <p style={{ fontSize: '14px', color: T.muted, marginBottom: '48px' }}>Last updated: 1 June 2026</p>
+      <div style={{ maxWidth: 740, margin: '0 auto', padding: '64px clamp(20px,5vw,24px) 80px' }}>
+        <div style={{ fontSize: 11, letterSpacing: '0.22em', textTransform: 'uppercase', color: 'var(--skapa-slate)', marginBottom: 16, fontWeight: 500 }}>Legal</div>
+        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(34px,5vw,56px)', fontWeight: 600, color: 'var(--skapa-forest)', marginBottom: 12, letterSpacing: '-0.035em' }}>Terms of Service</h1>
+        <p style={{ fontSize: 14, color: 'var(--skapa-slate)', marginBottom: 48 }}>Last updated: 6 June 2026</p>
 
         <Section title="1. Agreement">
-          <p>By subscribing to or using Skapa (&quot;Service&quot;), you agree to be bound by these Terms of Service. The Service is operated by Jaume Llucià (&quot;Skapa&quot;, &quot;we&quot;, &quot;us&quot;), based in Barcelona, Spain.</p>
-          <p style={{ marginTop: '12px' }}>If you do not agree to these Terms, you may not use the Service.</p>
+          <p>By subscribing to or using Skapa (the &quot;Service&quot;), you agree to these Terms of Service. The Service is operated by Jaume Llucià (&quot;Skapa&quot;, &quot;we&quot;, &quot;us&quot;), based in Barcelona, Spain. If you do not agree, you may not use the Service.</p>
         </Section>
 
         <Section title="2. Service description">
-          <p>Skapa is a subscription-based AI content agency. We generate social media content (captions, images, carousels, reels) for your brand, provide an approval workflow, and publish approved content to connected social platforms automatically.</p>
-          <p style={{ marginTop: '12px' }}>Content is generated by AI systems and reviewed by a human operator before being made available for your approval. You retain final approval over all content before it is published.</p>
+          <p>Skapa is a subscription service that plans, creates and publishes social media content for your brand — captions, images, carousels and reels — with an approval workflow before anything goes live.</p>
+          <p style={{ marginTop: 12 }}>Content is generated by AI systems and reviewed before being made available for your approval. You retain final approval over all content before it is published.</p>
         </Section>
 
         <Section title="3. Subscription and billing">
-          <p>Skapa offers three monthly subscription plans (Starter, Growth, Pro) as described on the pricing page. All prices are in EUR and include applicable taxes.</p>
-          <ul style={{ paddingLeft: '20px', marginTop: '12px' }}>
-            <li style={{ marginBottom: '8px' }}>Subscriptions are billed monthly in advance.</li>
-            <li style={{ marginBottom: '8px' }}>Payment is processed securely by Stripe. We do not store payment card details.</li>
-            <li style={{ marginBottom: '8px' }}>Subscriptions auto-renew until cancelled.</li>
-            <li style={{ marginBottom: '8px' }}>You may cancel at any time from your billing portal. Cancellation takes effect at the end of the current billing period — no partial refunds are issued.</li>
-            <li>Failed payments will result in service suspension after a grace period of 7 days.</li>
+          <p>Skapa offers monthly plans (Starter, Growth, Pro) as described on the pricing page. Prices are in EUR and include applicable taxes.</p>
+          <ul style={{ paddingLeft: 20, marginTop: 12 }}>
+            <li style={{ marginBottom: 8 }}>Subscriptions are billed monthly in advance and auto-renew until cancelled.</li>
+            <li style={{ marginBottom: 8 }}>Payment is processed securely by Stripe; we do not store card details.</li>
+            <li style={{ marginBottom: 8 }}>You may cancel anytime from your billing portal; cancellation takes effect at the end of the current period, with no partial refunds.</li>
+            <li>Failed payments may lead to suspension after a 7-day grace period.</li>
           </ul>
         </Section>
 
         <Section title="4. Acceptable use">
-          <p>You agree not to use the Service to create content that:</p>
-          <ul style={{ paddingLeft: '20px', marginTop: '12px' }}>
-            <li style={{ marginBottom: '8px' }}>Is unlawful, defamatory, harassing, or fraudulent;</li>
-            <li style={{ marginBottom: '8px' }}>Infringes the intellectual property rights of any third party;</li>
-            <li style={{ marginBottom: '8px' }}>Promotes illegal activity, violence, or discrimination;</li>
-            <li style={{ marginBottom: '8px' }}>Violates the terms of service of any connected social platform;</li>
-            <li>Contains spam, unsolicited commercial messaging, or misinformation.</li>
-          </ul>
-          <p style={{ marginTop: '14px' }}>We reserve the right to suspend accounts that violate this section without refund.</p>
+          <p>You agree not to use the Service to create content that is unlawful, defamatory, harassing or fraudulent; infringes third-party rights; promotes illegal activity, violence or discrimination; violates a connected platform&apos;s terms; or constitutes spam or misinformation. We may suspend accounts that breach this section without refund.</p>
         </Section>
 
         <Section title="5. Intellectual property">
-          <p>You retain ownership of all brand assets, briefs, and approved content that you provide. Content generated by Skapa on your behalf, once approved and paid for, is yours to use across your owned social channels.</p>
-          <p style={{ marginTop: '12px' }}>Skapa retains the right to use anonymised, non-attributable content statistics to improve the service. We do not use your brand content or identity in marketing without your explicit written consent.</p>
+          <p>You retain ownership of the brand assets and briefs you provide. Content created for you, once approved and paid for, is yours to use across your owned channels.</p>
+          <p style={{ marginTop: 12 }}>We may use anonymised, non-attributable statistics to improve the Service. We will not use your brand content or identity in our own marketing without your explicit written consent.</p>
         </Section>
 
-        <Section title="6. Social platform accounts">
-          <p>You are responsible for ensuring you have the right to connect your social media accounts. By connecting an account, you authorise Skapa to publish content on your behalf according to approved schedules.</p>
-          <p style={{ marginTop: '12px' }}>Skapa is not responsible for platform-side moderation, removal of posts, account bans, or algorithm changes on Instagram, TikTok, LinkedIn, or Facebook.</p>
+        <Section title="6. Connected platform accounts">
+          <p>You confirm you are authorised to connect the social accounts you link, and you authorise Skapa to publish approved content on your behalf on schedule. We are not responsible for platform-side moderation, post removal, account actions or algorithm changes on third-party platforms.</p>
         </Section>
 
         <Section title="7. AI-generated content">
-          <p>Content is generated using AI large language models and image generation systems. While we take every step to ensure quality and brand alignment, you are responsible for reviewing content before approving it for publication.</p>
-          <p style={{ marginTop: '12px' }}>Skapa does not guarantee that AI-generated content will be error-free or perfectly aligned with your expectations at all times. The revision workflow exists precisely for this reason.</p>
-          <p style={{ marginTop: '12px' }}>You are responsible for ensuring published content complies with applicable advertising regulations (including disclosure of sponsored content where required).</p>
+          <p>Content is produced using AI language and image models. While we work to ensure quality and brand alignment, you are responsible for reviewing content before approving it — the revision workflow exists for exactly this reason.</p>
+          <p style={{ marginTop: 12 }}>You are responsible for ensuring published content complies with applicable advertising rules, including disclosure of sponsored content where required.</p>
         </Section>
 
         <Section title="8. Limitation of liability">
-          <p>To the fullest extent permitted by law, Skapa shall not be liable for any indirect, incidental, special, or consequential damages arising from your use of the Service, including loss of followers, engagement, or business opportunity.</p>
-          <p style={{ marginTop: '12px' }}>Our total liability to you in any calendar month shall not exceed the subscription fee paid by you in that month.</p>
+          <p>To the fullest extent permitted by law, Skapa is not liable for indirect, incidental, special or consequential damages, including loss of followers, engagement or business. Our total liability in any month will not exceed the subscription fee you paid that month.</p>
         </Section>
 
         <Section title="9. Service availability">
-          <p>We aim for high availability but do not guarantee uninterrupted service. Planned maintenance will be communicated in advance. We are not liable for downtime caused by third-party providers (Supabase, Vercel, social platforms, AI providers).</p>
+          <p>We aim for high availability but do not guarantee uninterrupted service. Planned maintenance is communicated in advance. We are not liable for downtime caused by third-party providers.</p>
         </Section>
 
         <Section title="10. Termination">
-          <p>You may cancel your subscription at any time. We may terminate your account with 14 days&apos; notice for any reason, or immediately in the event of a violation of Section 4 (Acceptable use).</p>
-          <p style={{ marginTop: '12px' }}>Upon termination, your data will be retained for 90 days before permanent deletion, unless you request earlier deletion.</p>
+          <p>You may cancel anytime. We may terminate an account with 14 days&apos; notice, or immediately for a breach of Section 4. On termination, your data is retained for 90 days before permanent deletion, unless you request earlier deletion.</p>
         </Section>
 
         <Section title="11. Governing law">
-          <p>These Terms are governed by the laws of Spain. Any disputes shall be subject to the exclusive jurisdiction of the courts of Barcelona, Spain, unless otherwise required by applicable consumer protection law.</p>
+          <p>These Terms are governed by the laws of Spain. Disputes are subject to the courts of Barcelona, Spain, unless mandatory consumer-protection law provides otherwise.</p>
         </Section>
 
         <Section title="12. Changes to these Terms">
-          <p>We may update these Terms from time to time. We will notify you by email at least 14 days before material changes take effect. Continued use of the Service after the effective date constitutes acceptance of the updated Terms.</p>
+          <p>We may update these Terms from time to time and will notify you by email at least 14 days before material changes take effect. Continued use after the effective date constitutes acceptance.</p>
         </Section>
 
-        <div style={{ marginTop: '48px', paddingTop: '32px', borderTop: `1px solid ${T.border}`, fontSize: '14px', color: T.muted }}>
-          Questions? <a href="mailto:hello@skapa.agency" style={{ color: T.accent }}>hello@skapa.agency</a>
+        <div style={{ marginTop: 48, paddingTop: 32, borderTop: '1px solid var(--skapa-border)', fontSize: 14, color: 'var(--skapa-bark)' }}>
+          Questions? <a href={`mailto:${CONTACT}`} style={link}>{CONTACT}</a>
         </div>
       </div>
     </div>
