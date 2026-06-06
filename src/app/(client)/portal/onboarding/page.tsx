@@ -4,16 +4,18 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 
 const S = {
-  bg:      '#F8F5EF',
-  fg:      '#1C1C1A',
-  muted:   '#5A5855',
-  subtle:  '#8A8580',
-  accent:  '#C05535',
-  border:  '#D8D4CC',
+  bg:      '#F5F2EB',
+  fg:      '#3C3C3C',
+  muted:   '#5E4B3B',
+  subtle:  '#6B7B84',
+  accent:  '#2D4530',
+  border:  '#CEC8B5',
   borderHover: '#B0ACA6',
   card:    '#FFFFFF',
   input:   '#FFFFFF',
 }
+const FONT_DISPLAY = "var(--font-display), Georgia, serif"
+const FONT_BODY = "var(--font-body), system-ui, sans-serif"
 
 const VOICE_OPTIONS = ['Warm', 'Professional', 'Bold', 'Playful', 'Friendly', 'Authoritative', 'Inspiring', 'Educational', 'Casual', 'Elegant']
 const VISUAL_STYLES = ['Clean & minimal', 'Bold & vibrant', 'Natural & warm', 'Dark & moody', 'Corporate & polished', 'Artistic & creative']
@@ -36,7 +38,7 @@ interface FormState {
 const EMPTY: FormState = {
   company_name: '', website: '', tagline: '', mission: '',
   target_audience: '', brand_voice: [], content_pillars: [],
-  visual_style: '', primary_color: '#C05535', secondary_color: '#5A7B52',
+  visual_style: '', primary_color: '#2D4530', secondary_color: '#5E4B3B',
   competitors: '',
 }
 
@@ -93,7 +95,7 @@ export default function OnboardingPage() {
     width: '100%', padding: '12px 14px', fontSize: '14px',
     background: S.input, border: `1px solid ${S.border}`, borderRadius: '8px',
     color: S.fg, outline: 'none', boxSizing: 'border-box',
-    fontFamily: "system-ui, -apple-system, sans-serif",
+    fontFamily: FONT_BODY,
   }
   const labelStyle: React.CSSProperties = {
     fontSize: '13px', fontWeight: '500', color: S.fg,
@@ -105,12 +107,12 @@ export default function OnboardingPage() {
 
   if (done) {
     return (
-      <div style={{ minHeight: '100vh', background: S.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 24px', fontFamily: "system-ui, sans-serif" }}>
+      <div style={{ minHeight: '100vh', background: S.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 24px', fontFamily: FONT_BODY }}>
         <div style={{ textAlign: 'center', maxWidth: '480px' }}>
           <div style={{ width: '56px', height: '56px', borderRadius: '50%', border: `2px solid ${S.accent}`, display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 28px', color: S.accent, fontSize: '24px' }}>
             ✓
           </div>
-          <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '32px', fontWeight: '400', color: S.fg, marginBottom: '16px', letterSpacing: '-0.5px' }}>
+          <h1 style={{ fontFamily: FONT_DISPLAY, fontSize: '32px', fontWeight: '400', color: S.fg, marginBottom: '16px', letterSpacing: '-0.5px' }}>
             Brand profile submitted
           </h1>
           <p style={{ fontSize: '15px', lineHeight: '1.7', color: S.muted, marginBottom: '36px' }}>
@@ -127,7 +129,7 @@ export default function OnboardingPage() {
 
   if (skipped) {
     return (
-      <div style={{ minHeight: '100vh', background: S.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 24px', fontFamily: "system-ui, sans-serif" }}>
+      <div style={{ minHeight: '100vh', background: S.bg, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '40px 24px', fontFamily: FONT_BODY }}>
         <div style={{ textAlign: 'center', maxWidth: '400px', color: S.muted, fontSize: '15px' }}>
           Got it — your content manager will be in touch soon.
         </div>
@@ -136,13 +138,13 @@ export default function OnboardingPage() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: S.bg, fontFamily: "system-ui, -apple-system, sans-serif", color: S.fg, padding: '40px 24px' }}>
+    <div style={{ minHeight: '100vh', background: S.bg, fontFamily: FONT_BODY, color: S.fg, padding: '40px 24px' }}>
       <div style={{ maxWidth: '620px', margin: '0 auto' }}>
 
         {/* Header */}
         <div style={{ marginBottom: '40px' }}>
-          <div style={{ fontFamily: 'Georgia, serif', fontSize: '18px', color: S.accent, marginBottom: '32px' }}>Skapa</div>
-          <h1 style={{ fontFamily: 'Georgia, serif', fontSize: '28px', fontWeight: '400', marginBottom: '10px', letterSpacing: '-0.5px' }}>
+          <div style={{ fontFamily: FONT_DISPLAY, fontSize: '18px', color: S.accent, marginBottom: '32px' }}>Skapa</div>
+          <h1 style={{ fontFamily: FONT_DISPLAY, fontSize: '28px', fontWeight: '400', marginBottom: '10px', letterSpacing: '-0.5px' }}>
             Tell us about your brand
           </h1>
           <p style={{ fontSize: '14px', color: S.muted, lineHeight: '1.6' }}>

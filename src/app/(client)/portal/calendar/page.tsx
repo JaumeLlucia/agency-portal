@@ -4,44 +4,36 @@ import { useState, useEffect } from 'react'
 import Link from 'next/link'
 
 const PLATFORM_COLORS: Record<string, string> = {
-  instagram: '#C4956A',
-  tiktok:    '#8AA8D4',
-  linkedin:  '#8DB4A0',
-  facebook:  '#7B9CC2',
+  instagram: '#2D4530',
+  tiktok:    '#5E4B3B',
+  linkedin:  '#6B7B84',
+  facebook:  '#8DA08F',
 }
 
 const CONTENT_TYPE_ICONS: Record<string, string> = {
-  post:      '▪',
-  carousel:  '⊞',
-  reel:      '▶',
-  story:     '◎',
-  video:     '▶',
-  article:   '≡',
+  post: '▪', carousel: '⊞', reel: '▶', story: '◎', video: '▶', article: '≡',
 }
+
+const DISPLAY = 'var(--font-display)'
 
 function formatDate(iso: string) {
   return new Date(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
 export default function ClientCalendarPage() {
-  const [client, setClient] = useState<{ id: string } | null>(null)
+  const [, setClient] = useState<{ id: string } | null>(null)
   const [view, setView] = useState<'plan' | 'calendar'>('plan')
   const [currentMonth, setCurrentMonth] = useState(new Date().toISOString().slice(0, 7))
 
-  // Draft topic cards (awaiting pre-approval)
   const [draftItems, setDraftItems] = useState<any[]>([])
-  // Approved/scheduled/published items
   const [activeItems, setActiveItems] = useState<any[]>([])
-
   const [approving, setApproving] = useState<string | null>(null)
   const [bulkApproving, setBulkApproving] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [reviseOpenId, setReviseOpenId] = useState<string | null>(null)
   const [reviseNotes, setReviseNotes] = useState<Record<string, string>>({})
 
-  useEffect(() => {
-    loadData()
-  }, [currentMonth])
+  useEffect(() => { loadData() }, [currentMonth])
 
   async function loadData() {
     const res = await fetch('/api/portal/items')
@@ -50,7 +42,6 @@ export default function ClientCalendarPage() {
     if (!clientData) return
     setClient(clientData)
 
-    // Keep only items scheduled in the month being viewed, ascending by date.
     const [y, m] = currentMonth.split('-').map(Number)
     const inMonth = (items || [])
       .filter((i: any) => {
@@ -60,81 +51,44 @@ export default function ClientCalendarPage() {
       })
       .sort((a: any, b: any) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime())
 
-    const drafts  = inMonth.filter((i: any) => i.status === 'draft')
-    const actives = inMonth.filter((i: any) => i.status !== 'draft' && i.status !== 'rejected' && i.status !== 'discarded')
-
+    const drafts = inMonth.filter((i: any) => i.status === 'draft')
     setDraftItems(drafts)
-    setActiveItems(actives)
+    setActiveItems(inMonth.filter((i: any) => !['draft', 'rejected', 'discarded'].includes(i.status)))
     setLoaded(true)
-
-    // Show plan tab if there are drafts to review
     if (drafts.length > 0) setView('plan')
   }
 
   async function approveItem(item_id: string) {
     setApproving(item_id)
     try {
-      await fetch('/api/portal/calendar/approve', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ item_id, action: 'approve' }),
-      })
+      await fetch('/api/portal/calendar/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item_id, action: 'approve' }) })
       setDraftItems(prev => prev.filter(i => i.id !== item_id))
-    } finally {
-      setApproving(null)
-    }
+    } finally { setApproving(null) }
   }
-
   async function rejectItem(item_id: string) {
     setApproving(item_id + '_reject')
     try {
-      await fetch('/api/portal/calendar/approve', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ item_id, action: 'discard' }),
-      })
+      await fetch('/api/portal/calendar/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item_id, action: 'discard' }) })
       setDraftItems(prev => prev.filter(i => i.id !== item_id))
-    } finally {
-      setApproving(null)
-    }
+    } finally { setApproving(null) }
   }
-
   async function reviseItem(item_id: string) {
     const notes = (reviseNotes[item_id] || '').trim()
     if (!notes) return
     setApproving(item_id + '_revise')
     try {
-      const res = await fetch('/api/portal/calendar/approve', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ item_id, action: 'revise', notes }),
-      })
-      if (res.ok) {
-        setReviseOpenId(null)
-        setReviseNotes(prev => ({ ...prev, [item_id]: '' }))
-        // Reload to show the rewritten brief
-        await loadData()
-      }
-    } finally {
-      setApproving(null)
-    }
+      const res = await fetch('/api/portal/calendar/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ item_id, action: 'revise', notes }) })
+      if (res.ok) { setReviseOpenId(null); setReviseNotes(prev => ({ ...prev, [item_id]: '' })); await loadData() }
+    } finally { setApproving(null) }
   }
-
   async function approveAll() {
     setBulkApproving(true)
     try {
-      await fetch('/api/portal/calendar/approve', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ month: currentMonth }),
-      })
+      await fetch('/api/portal/calendar/approve', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ month: currentMonth }) })
       setDraftItems([])
-    } finally {
-      setBulkApproving(false)
-    }
+    } finally { setBulkApproving(false) }
   }
 
-  // Calendar grid
   const [y, m] = currentMonth.split('-').map(Number)
   const firstDay = new Date(y, m - 1, 1)
   const daysInMonth = new Date(y, m, 0).getDate()
@@ -148,297 +102,127 @@ export default function ClientCalendarPage() {
   activeItems.forEach(item => {
     if (!item.scheduled_at) return
     const d = new Date(item.scheduled_at).getDate()
-    if (!byDay[d]) byDay[d] = []
-    byDay[d].push(item)
+    ;(byDay[d] ||= []).push(item)
   })
-
   const monthName = firstDay.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })
 
-  return (
-    <div style={{ maxWidth: '1000px', margin: '0 auto', padding: '40px 24px' }}>
+  const navBtn: React.CSSProperties = { background: '#fff', border: '1px solid var(--skapa-border)', borderRadius: 8, color: 'var(--skapa-bark)', padding: '6px 12px', cursor: 'pointer', fontSize: 13 }
 
-      {/* Header */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '32px' }}>
+  return (
+    <div style={{ maxWidth: 1000, margin: '0 auto', padding: '48px clamp(20px,4vw,24px)' }}>
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 28, flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <h1 style={{ fontSize: '22px', fontWeight: '400', marginBottom: '4px' }}>{monthName}</h1>
+          <h1 style={{ fontFamily: DISPLAY, fontSize: 'clamp(26px,3.5vw,40px)', fontWeight: 300, color: 'var(--skapa-forest)', letterSpacing: '-0.02em', marginBottom: 4 }}>{monthName}</h1>
           {draftItems.length > 0 && (
-            <p style={{ fontSize: '13px', color: '#C4956A', margin: 0 }}>
-              {draftItems.length} topic{draftItems.length > 1 ? 's' : ''} awaiting your approval
-            </p>
+            <p style={{ fontSize: 13, color: 'var(--skapa-bark)', margin: 0 }}>{draftItems.length} topic{draftItems.length > 1 ? 's' : ''} awaiting your approval</p>
           )}
         </div>
-        {/* Month navigation */}
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          <button onClick={() => {
-            const d = new Date(y, m - 2, 1)
-            setCurrentMonth(d.toISOString().slice(0, 7))
-          }} style={{ background: '#1a1a1a', border: '1px solid #2a2a2a', borderRadius: '6px', color: '#666', padding: '6px 12px', cursor: 'pointer', fontSize: '13px' }}>←</button>
-          <button onClick={() => {
-            const d = new Date(y, m, 1)
-            setCurrentMonth(d.toISOString().slice(0, 7))
-          }} style={{ background: '#1a1a1a', border: '1px solid #2a2a2a', borderRadius: '6px', color: '#666', padding: '6px 12px', cursor: 'pointer', fontSize: '13px' }}>→</button>
+        <div style={{ display: 'flex', gap: 8 }}>
+          <button onClick={() => setCurrentMonth(new Date(y, m - 2, 1).toISOString().slice(0, 7))} style={navBtn}>←</button>
+          <button onClick={() => setCurrentMonth(new Date(y, m, 1).toISOString().slice(0, 7))} style={navBtn}>→</button>
         </div>
       </div>
 
-      {/* Tab toggle */}
-      <div style={{ display: 'flex', gap: '4px', marginBottom: '24px', background: '#141414', border: '1px solid #1e1e1e', borderRadius: '10px', padding: '4px', width: 'fit-content' }}>
-        {[
-          { key: 'plan', label: `Content plan${draftItems.length > 0 ? ` (${draftItems.length})` : ''}` },
-          { key: 'calendar', label: 'Calendar' },
-        ].map(tab => (
-          <button
-            key={tab.key}
-            onClick={() => setView(tab.key as 'plan' | 'calendar')}
-            style={{
-              padding: '7px 16px',
-              background: view === tab.key ? '#222' : 'transparent',
-              border: view === tab.key ? '1px solid #2a2a2a' : '1px solid transparent',
-              borderRadius: '7px',
-              color: view === tab.key ? '#e0ddd8' : '#555',
-              fontSize: '13px', cursor: 'pointer',
-            }}
-          >
+      {/* Tabs */}
+      <div style={{ display: 'flex', gap: 4, marginBottom: 24, background: '#fff', border: '1px solid var(--skapa-border)', borderRadius: 10, padding: 4, width: 'fit-content' }}>
+        {[{ key: 'plan', label: `Content plan${draftItems.length > 0 ? ` (${draftItems.length})` : ''}` }, { key: 'calendar', label: 'Calendar' }].map(tab => (
+          <button key={tab.key} onClick={() => setView(tab.key as 'plan' | 'calendar')}
+            style={{ padding: '8px 18px', background: view === tab.key ? 'var(--skapa-forest)' : 'transparent', border: 'none', borderRadius: 7, color: view === tab.key ? 'var(--skapa-bg)' : 'var(--skapa-slate)', fontSize: 13, cursor: 'pointer', fontWeight: view === tab.key ? 500 : 400 }}>
             {tab.label}
           </button>
         ))}
       </div>
 
-      {/* ── PLAN VIEW — draft topic cards ── */}
+      {/* PLAN VIEW */}
       {view === 'plan' && (
-        <>
-          {draftItems.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '60px 24px', color: '#444' }}>
-              {loaded ? 'No topics awaiting approval this month.' : 'Loading…'}
+        draftItems.length === 0 ? (
+          <div style={{ textAlign: 'center', padding: '60px 24px', color: 'var(--skapa-slate)' }}>
+            {loaded ? 'No topics awaiting approval this month.' : 'Loading…'}
+          </div>
+        ) : (
+          <>
+            <div style={{ background: 'rgba(45,69,48,0.05)', border: '1px solid var(--skapa-forest)', borderRadius: 'var(--r-md)', padding: '16px 20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20, gap: 16, flexWrap: 'wrap' }}>
+              <div>
+                <div style={{ fontSize: 13, color: 'var(--skapa-forest)', fontWeight: 600, marginBottom: 2 }}>Review the {draftItems.length} planned topics below</div>
+                <div style={{ fontSize: 12.5, color: 'var(--skapa-slate)' }}>Once approved, content is generated automatically within minutes.</div>
+              </div>
+              <button onClick={approveAll} disabled={bulkApproving} style={{ padding: '9px 20px', background: 'var(--skapa-forest)', border: 'none', borderRadius: 100, color: 'var(--skapa-bg)', fontSize: 12.5, cursor: 'pointer', fontWeight: 500, opacity: bulkApproving ? 0.6 : 1, whiteSpace: 'nowrap' }}>
+                {bulkApproving ? 'Approving…' : 'Approve all'}
+              </button>
             </div>
-          ) : (
-            <>
-              {/* Bulk approve banner */}
-              <div style={{
-                background: '#1a140e', border: '1px solid #C4956A33',
-                borderRadius: '10px', padding: '16px 20px',
-                display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-                marginBottom: '20px',
-              }}>
-                <div>
-                  <div style={{ fontSize: '13px', color: '#C4956A', fontWeight: '500', marginBottom: '2px' }}>
-                    Review the {draftItems.length} planned topics below
+
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {draftItems.map(item => (
+                <div key={item.id} style={{ background: '#fff', border: '1px solid var(--skapa-border)', borderRadius: 'var(--r-md)', padding: '18px 20px', display: 'grid', gridTemplateColumns: '1fr auto', gap: 20, alignItems: 'start' }}>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 8, flexWrap: 'wrap' }}>
+                      <span style={{ fontSize: 11, padding: '2px 8px', borderRadius: 4, background: `${PLATFORM_COLORS[item.platform] || '#6B7B84'}1A`, color: PLATFORM_COLORS[item.platform] || '#6B7B84', textTransform: 'capitalize', fontWeight: 500 }}>
+                        {CONTENT_TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
+                      </span>
+                      {item.platforms?.length > 1 && item.platforms.filter((p: string) => p !== item.platform).map((p: string) => (
+                        <span key={p} style={{ fontSize: 11, padding: '2px 8px', borderRadius: 4, background: `${PLATFORM_COLORS[p] || '#6B7B84'}1A`, color: PLATFORM_COLORS[p] || '#6B7B84', textTransform: 'capitalize' }}>{p}</span>
+                      ))}
+                      {item.pillar && <span style={{ fontSize: 11, color: 'var(--skapa-slate)', textTransform: 'capitalize' }}>{item.pillar}</span>}
+                      {item.scheduled_at && <span style={{ fontSize: 11, color: 'var(--skapa-slate)', marginLeft: 'auto' }}>{formatDate(item.scheduled_at)}</span>}
+                    </div>
+                    {item.title && <div style={{ fontFamily: DISPLAY, fontSize: 17, color: 'var(--skapa-forest)', marginBottom: 8, lineHeight: 1.3 }}>{item.title}</div>}
+                    {item.direction && <div style={{ fontSize: 13, color: 'var(--skapa-bark)', lineHeight: 1.65 }}>{item.direction}</div>}
+                    {item.rationale && <div style={{ fontSize: 12, color: 'var(--skapa-slate)', lineHeight: 1.6, fontStyle: 'italic', marginTop: 10, paddingTop: 10, borderTop: '1px solid var(--skapa-border)' }}>{item.rationale}</div>}
                   </div>
-                  <div style={{ fontSize: '12px', color: '#555' }}>
-                    Once approved, content (caption + image) is generated automatically within minutes.
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6, minWidth: 124 }}>
+                    <button onClick={() => approveItem(item.id)} disabled={!!approving} style={{ padding: '8px 14px', background: 'var(--skapa-forest)', border: 'none', borderRadius: 100, color: 'var(--skapa-bg)', fontSize: 12.5, cursor: 'pointer', fontWeight: 500, opacity: approving === item.id ? 0.6 : 1 }}>{approving === item.id ? '…' : 'Approve ✓'}</button>
+                    <button onClick={() => setReviseOpenId(reviseOpenId === item.id ? null : item.id)} disabled={!!approving} style={{ padding: '8px 14px', background: '#fff', border: '1px solid var(--skapa-bark)', borderRadius: 100, color: 'var(--skapa-bark)', fontSize: 12.5, cursor: 'pointer' }}>Revise</button>
+                    <button onClick={() => rejectItem(item.id)} disabled={!!approving} style={{ padding: '8px 14px', background: 'transparent', border: '1px solid var(--skapa-border)', borderRadius: 100, color: 'var(--skapa-slate)', fontSize: 12.5, cursor: 'pointer', opacity: approving === item.id + '_reject' ? 0.6 : 1 }}>Discard</button>
                   </div>
+
+                  {reviseOpenId === item.id && (
+                    <div style={{ gridColumn: '1 / -1', marginTop: 12, paddingTop: 12, borderTop: '1px solid var(--skapa-border)' }}>
+                      <div style={{ fontSize: 12.5, color: 'var(--skapa-bark)', marginBottom: 8 }}>Tell us what should change. We&apos;ll rewrite the brief — same date, new direction.</div>
+                      <textarea value={reviseNotes[item.id] || ''} onChange={e => setReviseNotes(prev => ({ ...prev, [item.id]: e.target.value }))}
+                        placeholder="e.g. Less promotional, more storytelling. Mention the wood-fired oven." rows={3}
+                        style={{ width: '100%', background: 'var(--skapa-bg)', border: '1px solid var(--skapa-border)', borderRadius: 8, color: 'var(--skapa-fg)', fontSize: 12.5, padding: '8px 10px', resize: 'vertical', boxSizing: 'border-box', fontFamily: 'var(--font-body)' }} />
+                      <div style={{ display: 'flex', gap: 8, marginTop: 8, justifyContent: 'flex-end' }}>
+                        <button onClick={() => setReviseOpenId(null)} style={{ padding: '7px 14px', background: 'transparent', border: '1px solid var(--skapa-border)', borderRadius: 100, color: 'var(--skapa-slate)', fontSize: 12, cursor: 'pointer' }}>Cancel</button>
+                        <button onClick={() => reviseItem(item.id)} disabled={!(reviseNotes[item.id] || '').trim() || approving === item.id + '_revise'} style={{ padding: '7px 16px', background: 'var(--skapa-forest)', border: 'none', borderRadius: 100, color: 'var(--skapa-bg)', fontSize: 12, cursor: 'pointer', fontWeight: 500, opacity: !(reviseNotes[item.id] || '').trim() ? 0.5 : 1 }}>
+                          {approving === item.id + '_revise' ? 'Rewriting…' : 'Rewrite brief'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  {(item.brief_revision_count ?? 0) > 0 && (
+                    <div style={{ gridColumn: '1 / -1', marginTop: 8, fontSize: 10, color: 'var(--skapa-bark)', letterSpacing: '0.08em' }}>REVISED ×{item.brief_revision_count}</div>
+                  )}
                 </div>
-                <button
-                  onClick={approveAll}
-                  disabled={bulkApproving}
-                  style={{
-                    padding: '8px 20px', background: '#2a1a0a',
-                    border: '1px solid #C4956A66', borderRadius: '8px',
-                    color: '#C4956A', fontSize: '12px', cursor: 'pointer',
-                    opacity: bulkApproving ? 0.6 : 1, whiteSpace: 'nowrap',
-                  }}
-                >
-                  {bulkApproving ? 'Approving…' : 'Approve all'}
-                </button>
-              </div>
-
-              {/* Topic cards */}
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {draftItems.map(item => (
-                  <div key={item.id} style={{
-                    background: '#141414', border: '1px solid #1e1e1e',
-                    borderRadius: '10px', padding: '18px 20px',
-                    display: 'grid', gridTemplateColumns: '1fr auto',
-                    gap: '20px', alignItems: 'start',
-                  }}>
-                    <div>
-                      {/* Platform + type + date */}
-                      <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '8px', flexWrap: 'wrap' }}>
-                        <span style={{
-                          fontSize: '11px', padding: '2px 8px', borderRadius: '4px',
-                          background: `${PLATFORM_COLORS[item.platform] || '#555'}22`,
-                          color: PLATFORM_COLORS[item.platform] || '#555',
-                          textTransform: 'capitalize',
-                        }}>
-                          {CONTENT_TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
-                        </span>
-                        {item.platforms?.length > 1 && item.platforms.filter((p: string) => p !== item.platform).map((p: string) => (
-                          <span key={p} style={{
-                            fontSize: '11px', padding: '2px 8px', borderRadius: '4px',
-                            background: `${PLATFORM_COLORS[p] || '#555'}22`,
-                            color: PLATFORM_COLORS[p] || '#555',
-                            textTransform: 'capitalize',
-                          }}>
-                            {p}
-                          </span>
-                        ))}
-                        {item.pillar && (
-                          <span style={{ fontSize: '11px', color: '#444', textTransform: 'capitalize' }}>
-                            {item.pillar}
-                          </span>
-                        )}
-                        {item.scheduled_at && (
-                          <span style={{ fontSize: '11px', color: '#333', marginLeft: 'auto' }}>
-                            {formatDate(item.scheduled_at)}
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Title */}
-                      {item.title && (
-                        <div style={{ fontSize: '14px', color: '#e0ddd8', fontWeight: '500', marginBottom: '8px', lineHeight: '1.4' }}>
-                          {item.title}
-                        </div>
-                      )}
-
-                      {/* Direction / creative brief */}
-                      {item.direction && (
-                        <div style={{ fontSize: '13px', color: '#666', lineHeight: '1.65' }}>
-                          {item.direction}
-                        </div>
-                      )}
-
-                      {/* Rationale — why this piece in the month plan */}
-                      {item.rationale && (
-                        <div style={{
-                          fontSize: '12px', color: '#444', lineHeight: '1.6',
-                          fontStyle: 'italic', marginTop: '10px', paddingTop: '10px',
-                          borderTop: '1px solid #1e1e1e',
-                        }}>
-                          {item.rationale}
-                        </div>
-                      )}
-                    </div>
-
-                    {/* Approve / revise / discard */}
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', minWidth: '120px' }}>
-                      <button
-                        onClick={() => approveItem(item.id)}
-                        disabled={!!approving}
-                        style={{
-                          padding: '7px 14px',
-                          background: '#1a2e20', border: '1px solid #8DB4A044',
-                          borderRadius: '7px', color: '#8DB4A0',
-                          fontSize: '12px', cursor: 'pointer',
-                          opacity: approving === item.id ? 0.6 : 1,
-                        }}
-                      >
-                        {approving === item.id ? '…' : 'Approve ✓'}
-                      </button>
-                      <button
-                        onClick={() => setReviseOpenId(reviseOpenId === item.id ? null : item.id)}
-                        disabled={!!approving}
-                        style={{
-                          padding: '7px 14px',
-                          background: 'transparent', border: '1px solid #C4956A33',
-                          borderRadius: '7px', color: '#C4956A',
-                          fontSize: '12px', cursor: 'pointer',
-                        }}
-                      >
-                        💬 Revise
-                      </button>
-                      <button
-                        onClick={() => rejectItem(item.id)}
-                        disabled={!!approving}
-                        style={{
-                          padding: '7px 14px',
-                          background: 'transparent', border: '1px solid #2a2a2a',
-                          borderRadius: '7px', color: '#444',
-                          fontSize: '12px', cursor: 'pointer',
-                          opacity: approving === item.id + '_reject' ? 0.6 : 1,
-                        }}
-                      >
-                        Discard
-                      </button>
-                    </div>
-
-                    {/* Revise pop-out */}
-                    {reviseOpenId === item.id && (
-                      <div style={{ gridColumn: '1 / -1', marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #1e1e1e' }}>
-                        <div style={{ fontSize: '12px', color: '#C4956A', marginBottom: '8px' }}>
-                          Tell us what should change. We'll rewrite the brief — same date, new direction.
-                        </div>
-                        <textarea
-                          value={reviseNotes[item.id] || ''}
-                          onChange={e => setReviseNotes(prev => ({ ...prev, [item.id]: e.target.value }))}
-                          placeholder="e.g. Less promotional, more storytelling. Mention the wood-fired oven."
-                          rows={3}
-                          style={{ width: '100%', background: '#0f0f0f', border: '1px solid #2a2a2a', borderRadius: '7px', color: '#e0ddd8', fontSize: '12px', padding: '8px 10px', resize: 'vertical', boxSizing: 'border-box' }}
-                        />
-                        <div style={{ display: 'flex', gap: '8px', marginTop: '8px', justifyContent: 'flex-end' }}>
-                          <button onClick={() => setReviseOpenId(null)} style={{ padding: '6px 12px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '6px', color: '#555', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
-                          <button
-                            onClick={() => reviseItem(item.id)}
-                            disabled={!(reviseNotes[item.id] || '').trim() || approving === item.id + '_revise'}
-                            style={{ padding: '6px 14px', background: '#1a1409', border: '1px solid #C4956A66', borderRadius: '6px', color: '#C4956A', fontSize: '12px', cursor: 'pointer', opacity: !(reviseNotes[item.id] || '').trim() ? 0.5 : 1 }}
-                          >
-                            {approving === item.id + '_revise' ? 'Rewriting…' : 'Rewrite brief'}
-                          </button>
-                        </div>
-                      </div>
-                    )}
-
-                    {/* Revised badge */}
-                    {(item.brief_revision_count ?? 0) > 0 && (
-                      <div style={{ gridColumn: '1 / -1', marginTop: '8px', fontSize: '10px', color: '#C4956A', letterSpacing: '1px' }}>
-                        REVISED ×{item.brief_revision_count}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-        </>
+              ))}
+            </div>
+          </>
+        )
       )}
 
-      {/* ── CALENDAR VIEW ── */}
+      {/* CALENDAR VIEW */}
       {view === 'calendar' && (
         <>
-          {/* Day headers */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '4px', marginBottom: '4px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4, marginBottom: 4 }}>
             {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => (
-              <div key={d} style={{ fontSize: '11px', color: '#444', textAlign: 'center', padding: '8px 0', letterSpacing: '1px' }}>
-                {d}
-              </div>
+              <div key={d} style={{ fontSize: 11, color: 'var(--skapa-slate)', textAlign: 'center', padding: '8px 0', letterSpacing: '0.06em' }}>{d}</div>
             ))}
           </div>
-
-          {/* Grid */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '4px' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: 4 }}>
             {cells.map((day, i) => {
               const today = new Date()
               const isToday = day === today.getDate() && y === today.getFullYear() && m - 1 === today.getMonth()
               const dayItems = day ? byDay[day] || [] : []
               return (
-                <div key={i} style={{
-                  minHeight: '90px',
-                  background: day ? '#141414' : 'transparent',
-                  border: day ? `1px solid ${isToday ? '#3a3a3a' : '#1e1e1e'}` : 'none',
-                  borderRadius: '8px', padding: '8px',
-                }}>
+                <div key={i} style={{ minHeight: 92, background: day ? '#fff' : 'transparent', border: day ? `1px solid ${isToday ? 'var(--skapa-forest)' : 'var(--skapa-border)'}` : 'none', borderRadius: 8, padding: 8 }}>
                   {day && (
                     <>
-                      <div style={{
-                        fontSize: '12px', color: isToday ? '#f0ede6' : '#444',
-                        fontWeight: isToday ? '600' : '400', marginBottom: '6px',
-                        width: '22px', height: '22px', borderRadius: '50%',
-                        background: isToday ? '#2a2a2a' : 'transparent',
-                        display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      }}>
-                        {day}
-                      </div>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '3px' }}>
+                      <div style={{ fontSize: 12, color: isToday ? 'var(--skapa-bg)' : 'var(--skapa-bark)', fontWeight: isToday ? 600 : 400, marginBottom: 6, width: 22, height: 22, borderRadius: '50%', background: isToday ? 'var(--skapa-forest)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{day}</div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                         {dayItems.map((item: any) => (
-                          <Link key={item.id} href={`/portal/content/${item.id}`} style={{
-                            display: 'block', fontSize: '10px', padding: '3px 6px', borderRadius: '3px',
-                            background: `${PLATFORM_COLORS[item.platform] || '#555'}22`,
-                            color: PLATFORM_COLORS[item.platform] || '#555',
-                            border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`,
-                            overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis',
-                            textDecoration: 'none', cursor: 'pointer',
-                          }} title={item.title || item.content_type}>
-                            {CONTENT_TYPE_ICONS[item.content_type] || ''} {item.title || item.pillar || item.content_type}
-                            {item.status === 'published' && ' ✓'}
+                          <Link key={item.id} href={`/portal/content/${item.id}`} style={{ display: 'block', fontSize: 10, padding: '3px 6px', borderRadius: 4, background: `${PLATFORM_COLORS[item.platform] || '#6B7B84'}1A`, color: PLATFORM_COLORS[item.platform] || '#6B7B84', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', textDecoration: 'none' }} title={item.title || item.content_type}>
+                            {CONTENT_TYPE_ICONS[item.content_type] || ''} {item.title || item.pillar || item.content_type}{item.status === 'published' && ' ✓'}
                           </Link>
                         ))}
                       </div>
@@ -448,13 +232,11 @@ export default function ClientCalendarPage() {
               )
             })}
           </div>
-
-          {/* Platform legend */}
-          <div style={{ marginTop: '24px', display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
+          <div style={{ marginTop: 24, display: 'flex', gap: 16, flexWrap: 'wrap' }}>
             {Object.entries(PLATFORM_COLORS).map(([platform, color]) => (
-              <div key={platform} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: color }} />
-                <span style={{ fontSize: '11px', color: '#444', textTransform: 'capitalize' }}>{platform}</span>
+              <div key={platform} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <div style={{ width: 8, height: 8, borderRadius: '50%', background: color }} />
+                <span style={{ fontSize: 11, color: 'var(--skapa-slate)', textTransform: 'capitalize' }}>{platform}</span>
               </div>
             ))}
           </div>
