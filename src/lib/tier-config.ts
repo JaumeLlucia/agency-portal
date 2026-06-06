@@ -20,21 +20,21 @@ export const TIER_CONFIG: Record<
   }
 > = {
   starter: {
-    posts_per_month: 10,
+    posts_per_month: 8,
     max_platforms: 1,
     default_platforms: ['instagram'],
     allowed_content_types: ['post', 'story', 'carousel'],
     price_eur: 299,
   },
   growth: {
-    posts_per_month: 25,
+    posts_per_month: 20,
     max_platforms: 2,
     default_platforms: ['instagram', 'tiktok'],
     allowed_content_types: ['post', 'story', 'carousel', 'reel'],
     price_eur: 599,
   },
   pro: {
-    posts_per_month: 50,
+    posts_per_month: 40,
     max_platforms: null,
     default_platforms: ['instagram', 'tiktok', 'linkedin', 'facebook'],
     allowed_content_types: ['post', 'story', 'carousel', 'reel'],
