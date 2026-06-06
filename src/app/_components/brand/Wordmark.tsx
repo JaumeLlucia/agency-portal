@@ -17,9 +17,9 @@ type Props = {
 
 export default function Wordmark({
   size = 26,
-  color = 'var(--skapa-forest)',
+  color = '#5E4B3B',
   leaf = true,
-  leafColor = 'var(--skapa-bark)',
+  leafColor = '#5E4B3B',
   className,
   style,
 }: Props) {
@@ -28,8 +28,8 @@ export default function Wordmark({
     <span
       className={className}
       style={{
-        fontFamily: 'var(--font-serif)',
-        fontWeight: 600,
+        fontFamily: "var(--font-ariata), var(--font-serif), Georgia, serif",
+        fontWeight: 900,
         fontSize: size,
         lineHeight: 1,
         letterSpacing: '-0.005em',

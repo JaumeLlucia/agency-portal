@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, Inter, Cormorant_Garamond } from "next/font/google";
+import localFont from "next/font/local";
 import { ClerkProvider } from "@clerk/nextjs";
 import "./globals.css";
 // Validates required env vars at server startup — fails fast with a clear message.
@@ -27,6 +28,13 @@ const cormorant = Cormorant_Garamond({
   display: "swap",
   weight: ["400", "500", "600"],
 });
+// The logotype face — Ariata Display Black (self-hosted).
+const ariata = localFont({
+  src: "./fonts/AriataDisplayBlack.woff2",
+  variable: "--font-ariata",
+  display: "swap",
+  weight: "900",
+});
 
 export const metadata: Metadata = {
   title: "Skapa — Built to create.",
@@ -41,7 +49,7 @@ export default function RootLayout({
 }>) {
   return (
     <ClerkProvider>
-      <html lang="en" className={`${bricolage.variable} ${inter.variable} ${cormorant.variable}`} suppressHydrationWarning>
+      <html lang="en" className={`${bricolage.variable} ${inter.variable} ${cormorant.variable} ${ariata.variable}`} suppressHydrationWarning>
         <body className="antialiased">{children}</body>
       </html>
     </ClerkProvider>
