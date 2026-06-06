@@ -37,7 +37,7 @@ export default function BrandProfilePage() {
     words_to_avoid: '',
     content_pillars: '',
     visual_style: '',
-    primary_color: '#000000',
+    primary_color: '#3C3C3C',
     secondary_color: '#ffffff',
     font_preference: '',
     cta_preferences: '',
@@ -75,7 +75,7 @@ export default function BrandProfilePage() {
             words_to_avoid: (brand.words_to_avoid || []).join(', '),
             content_pillars: (brand.content_pillars || []).join('\n'),
             visual_style: brand.visual_style || '',
-            primary_color: brand.primary_color || '#000000',
+            primary_color: brand.primary_color || '#3C3C3C',
             secondary_color: brand.secondary_color || '#ffffff',
             font_preference: brand.font_preference || '',
             cta_preferences: (brand.cta_preferences || []).join('\n'),
@@ -271,50 +271,50 @@ export default function BrandProfilePage() {
   }
 
   const input: React.CSSProperties = {
-    width: '100%', padding: '10px 12px', background: '#111',
-    border: '1px solid #2a2a2a', borderRadius: '8px', color: '#f0ede6',
+    width: '100%', padding: '10px 12px', background: '#F5F2EB',
+    border: '1px solid #CEC8B5', borderRadius: '8px', color: '#3C3C3C',
     fontSize: '14px', boxSizing: 'border-box', outline: 'none',
     fontFamily: 'system-ui, sans-serif',
   }
   const label: React.CSSProperties = {
-    fontSize: '11px', letterSpacing: '2px', color: '#555',
+    fontSize: '11px', letterSpacing: '2px', color: '#6B7B84',
     textTransform: 'uppercase', marginBottom: '8px', display: 'block',
   }
   const section: React.CSSProperties = {
-    background: '#141414', border: '1px solid #1e1e1e',
+    background: '#ffffff', border: '1px solid #CEC8B5',
     borderRadius: '12px', padding: '24px', marginBottom: '16px',
   }
 
   if (loading) return (
-    <div style={{ minHeight: '100vh', background: '#0f0f0f', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <span style={{ color: '#444', fontSize: '14px' }}>Loading...</span>
+    <div style={{ minHeight: '100vh', background: '#F5F2EB', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <span style={{ color: '#6B7B84', fontSize: '14px' }}>Loading...</span>
     </div>
   )
 
   return (
-    <div style={{ minHeight: '100vh', background: '#0f0f0f', color: '#f0ede6', fontFamily: 'system-ui, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: '#F5F2EB', color: '#3C3C3C', fontFamily: 'system-ui, sans-serif' }}>
 
       {/* Nav */}
-      <div style={{ borderBottom: '1px solid #1e1e1e', padding: '16px 32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ borderBottom: '1px solid #CEC8B5', padding: '16px 32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <a href="/dashboard" style={{ color: '#444', fontSize: '13px', textDecoration: 'none' }}>← Dashboard</a>
-          <span style={{ color: '#2a2a2a' }}>|</span>
-          <a href={`/clients/${id}`} style={{ color: '#444', fontSize: '13px', textDecoration: 'none' }}>{client?.name}</a>
-          <span style={{ color: '#2a2a2a' }}>|</span>
+          <a href="/dashboard" style={{ color: '#6B7B84', fontSize: '13px', textDecoration: 'none' }}>← Dashboard</a>
+          <span style={{ color: '#CEC8B5' }}>|</span>
+          <a href={`/clients/${id}`} style={{ color: '#6B7B84', fontSize: '13px', textDecoration: 'none' }}>{client?.name}</a>
+          <span style={{ color: '#CEC8B5' }}>|</span>
           <span style={{ fontSize: '13px' }}>Brand profile</span>
           {form.approved_count > 0 && (
-            <span style={{ fontSize: '11px', color: '#555' }}>· {form.approved_count} approved posts</span>
+            <span style={{ fontSize: '11px', color: '#6B7B84' }}>· {form.approved_count} approved posts</span>
           )}
         </div>
         <div style={{ display: 'flex', gap: '10px', alignItems: 'center' }}>
-          {success && <span style={{ fontSize: '13px', color: '#8DB4A0' }}>✓ {success}</span>}
-          {error && <span style={{ fontSize: '13px', color: '#e87461' }}>{error}</span>}
+          {success && <span style={{ fontSize: '13px', color: '#2D4530' }}>✓ {success}</span>}
+          {error && <span style={{ fontSize: '13px', color: '#9b3b2f' }}>{error}</span>}
           <button
             onClick={handleSave}
             disabled={saving}
             style={{
-              padding: '8px 20px', background: '#f0ede6',
-              color: '#0f0f0f', border: 'none',
+              padding: '8px 20px', background: '#3C3C3C',
+              color: '#F5F2EB', border: 'none',
               borderRadius: '8px', fontSize: '13px', fontWeight: '500',
               cursor: saving ? 'not-allowed' : 'pointer',
             }}
@@ -327,19 +327,19 @@ export default function BrandProfilePage() {
       <div style={{ maxWidth: '780px', margin: '0 auto', padding: '40px 24px' }}>
 
         <h1 style={{ fontSize: '22px', fontWeight: '400', marginBottom: '8px' }}>Brand profile</h1>
-        <p style={{ fontSize: '13px', color: '#555', marginBottom: '32px' }}>
+        <p style={{ fontSize: '13px', color: '#6B7B84', marginBottom: '32px' }}>
           The quality of every piece of content generated for this client depends on the completeness of this profile. Fill every section.
         </p>
 
         {/* ── CLIENT DRAFT ── */}
         {clientSubmission && !draftDismissed && (
-          <div style={{ ...section, borderColor: '#2a4a5a', background: '#0d1a26', marginBottom: '16px' }}>
+          <div style={{ ...section, borderColor: '#E1DBC9', background: '#E1DBC9', marginBottom: '16px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '16px' }}>
               <div>
-                <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#8AA8D4', textTransform: 'uppercase', marginBottom: '4px' }}>
+                <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#6B7B84', textTransform: 'uppercase', marginBottom: '4px' }}>
                   Client draft
                 </div>
-                <div style={{ fontSize: '12px', color: '#445566' }}>
+                <div style={{ fontSize: '12px', color: '#6B7B84' }}>
                   {client?.name} submitted their brand profile on{' '}
                   {clientSubmittedAt ? new Date(clientSubmittedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }) : 'recently'}.
                   Review and apply below.
@@ -347,14 +347,14 @@ export default function BrandProfilePage() {
               </div>
               <div style={{ display: 'flex', gap: '8px' }}>
                 <button onClick={applyAllFromClient} style={{
-                  padding: '7px 14px', background: '#1a3a5a', border: '1px solid #2a5a7a',
-                  borderRadius: '7px', color: '#8AA8D4', fontSize: '12px', cursor: 'pointer',
+                  padding: '7px 14px', background: '#E1DBC9', border: '1px solid #6B7B84',
+                  borderRadius: '7px', color: '#6B7B84', fontSize: '12px', cursor: 'pointer',
                 }}>
                   Apply all →
                 </button>
                 <button onClick={() => setDraftDismissed(true)} style={{
-                  padding: '7px 10px', background: 'transparent', border: '1px solid #1a2a3a',
-                  borderRadius: '7px', color: '#334455', fontSize: '12px', cursor: 'pointer',
+                  padding: '7px 10px', background: 'transparent', border: '1px solid #E1DBC9',
+                  borderRadius: '7px', color: '#6B7B84', fontSize: '12px', cursor: 'pointer',
                 }}>
                   ✕
                 </button>
@@ -368,102 +368,102 @@ export default function BrandProfilePage() {
                 { key: 'tagline',      label: 'Tagline',  value: clientSubmission.tagline },
                 { key: 'visual_style', label: 'Style',    value: clientSubmission.visual_style },
               ].filter(f => f.value).map(f => (
-                <div key={f.key} style={{ background: '#0f1620', borderRadius: '6px', padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
+                <div key={f.key} style={{ background: '#E1DBC9', borderRadius: '6px', padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                   <div>
-                    <div style={{ fontSize: '10px', color: '#445566', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '3px' }}>{f.label}</div>
-                    <div style={{ fontSize: '13px', color: '#8AA8D4' }}>{f.value}</div>
+                    <div style={{ fontSize: '10px', color: '#6B7B84', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '3px' }}>{f.label}</div>
+                    <div style={{ fontSize: '13px', color: '#6B7B84' }}>{f.value}</div>
                   </div>
                   <button onClick={() => applyClientField(f.key === 'website' ? 'website_url' : f.key as any, f.value)} style={{
-                    flexShrink: 0, padding: '4px 8px', background: 'transparent', border: '1px solid #1a3a5a',
-                    borderRadius: '4px', color: '#556677', fontSize: '11px', cursor: 'pointer',
+                    flexShrink: 0, padding: '4px 8px', background: 'transparent', border: '1px solid #E1DBC9',
+                    borderRadius: '4px', color: '#6B7B84', fontSize: '11px', cursor: 'pointer',
                   }}>Apply</button>
                 </div>
               ))}
             </div>
 
             {clientSubmission.mission && (
-              <div style={{ background: '#0f1620', borderRadius: '6px', padding: '12px', marginTop: '10px' }}>
+              <div style={{ background: '#E1DBC9', borderRadius: '6px', padding: '12px', marginTop: '10px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                   <div>
-                    <div style={{ fontSize: '10px', color: '#445566', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '4px' }}>Mission / what we do</div>
-                    <div style={{ fontSize: '13px', color: '#8AA8D4', lineHeight: '1.6' }}>{clientSubmission.mission}</div>
+                    <div style={{ fontSize: '10px', color: '#6B7B84', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '4px' }}>Mission / what we do</div>
+                    <div style={{ fontSize: '13px', color: '#6B7B84', lineHeight: '1.6' }}>{clientSubmission.mission}</div>
                   </div>
                   <button onClick={() => applyClientField('mission', clientSubmission.mission)} style={{
-                    flexShrink: 0, padding: '4px 8px', background: 'transparent', border: '1px solid #1a3a5a',
-                    borderRadius: '4px', color: '#556677', fontSize: '11px', cursor: 'pointer',
+                    flexShrink: 0, padding: '4px 8px', background: 'transparent', border: '1px solid #E1DBC9',
+                    borderRadius: '4px', color: '#6B7B84', fontSize: '11px', cursor: 'pointer',
                   }}>Apply</button>
                 </div>
               </div>
             )}
 
             {clientSubmission.target_audience && (
-              <div style={{ background: '#0f1620', borderRadius: '6px', padding: '12px', marginTop: '10px' }}>
+              <div style={{ background: '#E1DBC9', borderRadius: '6px', padding: '12px', marginTop: '10px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                   <div>
-                    <div style={{ fontSize: '10px', color: '#445566', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '4px' }}>Target audience</div>
-                    <div style={{ fontSize: '13px', color: '#8AA8D4', lineHeight: '1.6' }}>{clientSubmission.target_audience}</div>
+                    <div style={{ fontSize: '10px', color: '#6B7B84', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '4px' }}>Target audience</div>
+                    <div style={{ fontSize: '13px', color: '#6B7B84', lineHeight: '1.6' }}>{clientSubmission.target_audience}</div>
                   </div>
                   <button onClick={() => applyClientField('target_audience', clientSubmission.target_audience)} style={{
-                    flexShrink: 0, padding: '4px 8px', background: 'transparent', border: '1px solid #1a3a5a',
-                    borderRadius: '4px', color: '#556677', fontSize: '11px', cursor: 'pointer',
+                    flexShrink: 0, padding: '4px 8px', background: 'transparent', border: '1px solid #E1DBC9',
+                    borderRadius: '4px', color: '#6B7B84', fontSize: '11px', cursor: 'pointer',
                   }}>Apply</button>
                 </div>
               </div>
             )}
 
             {clientSubmission.brand_voice?.length > 0 && (
-              <div style={{ background: '#0f1620', borderRadius: '6px', padding: '12px', marginTop: '10px' }}>
+              <div style={{ background: '#E1DBC9', borderRadius: '6px', padding: '12px', marginTop: '10px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                   <div>
-                    <div style={{ fontSize: '10px', color: '#445566', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '6px' }}>Brand voice</div>
+                    <div style={{ fontSize: '10px', color: '#6B7B84', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '6px' }}>Brand voice</div>
                     <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                       {clientSubmission.brand_voice.map((v: string) => (
-                        <span key={v} style={{ padding: '3px 8px', background: '#1a3a5a', borderRadius: '12px', fontSize: '12px', color: '#8AA8D4' }}>{v}</span>
+                        <span key={v} style={{ padding: '3px 8px', background: '#E1DBC9', borderRadius: '12px', fontSize: '12px', color: '#6B7B84' }}>{v}</span>
                       ))}
                     </div>
                   </div>
                   <button onClick={() => applyClientField('brand_voice', clientSubmission.brand_voice)} style={{
-                    flexShrink: 0, padding: '4px 8px', background: 'transparent', border: '1px solid #1a3a5a',
-                    borderRadius: '4px', color: '#556677', fontSize: '11px', cursor: 'pointer',
+                    flexShrink: 0, padding: '4px 8px', background: 'transparent', border: '1px solid #E1DBC9',
+                    borderRadius: '4px', color: '#6B7B84', fontSize: '11px', cursor: 'pointer',
                   }}>Apply</button>
                 </div>
               </div>
             )}
 
             {clientSubmission.content_pillars?.length > 0 && (
-              <div style={{ background: '#0f1620', borderRadius: '6px', padding: '12px', marginTop: '10px' }}>
+              <div style={{ background: '#E1DBC9', borderRadius: '6px', padding: '12px', marginTop: '10px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '8px' }}>
                   <div>
-                    <div style={{ fontSize: '10px', color: '#445566', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '6px' }}>Content pillars</div>
+                    <div style={{ fontSize: '10px', color: '#6B7B84', letterSpacing: '1px', textTransform: 'uppercase', marginBottom: '6px' }}>Content pillars</div>
                     <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' }}>
                       {clientSubmission.content_pillars.map((p: string) => (
-                        <span key={p} style={{ padding: '3px 8px', background: '#1a2a1a', borderRadius: '12px', fontSize: '12px', color: '#8DB4A0' }}>{p}</span>
+                        <span key={p} style={{ padding: '3px 8px', background: '#E1DBC9', borderRadius: '12px', fontSize: '12px', color: '#2D4530' }}>{p}</span>
                       ))}
                     </div>
                   </div>
                   <button onClick={() => applyClientField('content_pillars', clientSubmission.content_pillars.join('\n'))} style={{
-                    flexShrink: 0, padding: '4px 8px', background: 'transparent', border: '1px solid #1a3a5a',
-                    borderRadius: '4px', color: '#556677', fontSize: '11px', cursor: 'pointer',
+                    flexShrink: 0, padding: '4px 8px', background: 'transparent', border: '1px solid #E1DBC9',
+                    borderRadius: '4px', color: '#6B7B84', fontSize: '11px', cursor: 'pointer',
                   }}>Apply</button>
                 </div>
               </div>
             )}
 
             {(clientSubmission.primary_color || clientSubmission.secondary_color) && (
-              <div style={{ background: '#0f1620', borderRadius: '6px', padding: '12px', marginTop: '10px' }}>
+              <div style={{ background: '#E1DBC9', borderRadius: '6px', padding: '12px', marginTop: '10px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px' }}>
                   <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                    <div style={{ fontSize: '10px', color: '#445566', letterSpacing: '1px', textTransform: 'uppercase' }}>Brand colors</div>
+                    <div style={{ fontSize: '10px', color: '#6B7B84', letterSpacing: '1px', textTransform: 'uppercase' }}>Brand colors</div>
                     {clientSubmission.primary_color && (
                       <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                        <div style={{ width: '18px', height: '18px', borderRadius: '3px', background: clientSubmission.primary_color, border: '1px solid #2a2a2a' }} />
-                        <span style={{ fontSize: '12px', color: '#8AA8D4' }}>{clientSubmission.primary_color}</span>
+                        <div style={{ width: '18px', height: '18px', borderRadius: '3px', background: clientSubmission.primary_color, border: '1px solid #CEC8B5' }} />
+                        <span style={{ fontSize: '12px', color: '#6B7B84' }}>{clientSubmission.primary_color}</span>
                       </div>
                     )}
                     {clientSubmission.secondary_color && (
                       <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
-                        <div style={{ width: '18px', height: '18px', borderRadius: '3px', background: clientSubmission.secondary_color, border: '1px solid #2a2a2a' }} />
-                        <span style={{ fontSize: '12px', color: '#8AA8D4' }}>{clientSubmission.secondary_color}</span>
+                        <div style={{ width: '18px', height: '18px', borderRadius: '3px', background: clientSubmission.secondary_color, border: '1px solid #CEC8B5' }} />
+                        <span style={{ fontSize: '12px', color: '#6B7B84' }}>{clientSubmission.secondary_color}</span>
                       </div>
                     )}
                   </div>
@@ -471,8 +471,8 @@ export default function BrandProfilePage() {
                     if (clientSubmission.primary_color) applyClientField('primary_color', clientSubmission.primary_color)
                     if (clientSubmission.secondary_color) applyClientField('secondary_color', clientSubmission.secondary_color)
                   }} style={{
-                    flexShrink: 0, padding: '4px 8px', background: 'transparent', border: '1px solid #1a3a5a',
-                    borderRadius: '4px', color: '#556677', fontSize: '11px', cursor: 'pointer',
+                    flexShrink: 0, padding: '4px 8px', background: 'transparent', border: '1px solid #E1DBC9',
+                    borderRadius: '4px', color: '#6B7B84', fontSize: '11px', cursor: 'pointer',
                   }}>Apply</button>
                 </div>
               </div>
@@ -481,11 +481,11 @@ export default function BrandProfilePage() {
         )}
 
         {/* ── WEBSITE ENRICHMENT ── */}
-        <div style={{ ...section, borderColor: '#2a3a2a' }}>
-          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#8DB4A0', textTransform: 'uppercase', marginBottom: '8px' }}>
+        <div style={{ ...section, borderColor: '#E1DBC9' }}>
+          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#2D4530', textTransform: 'uppercase', marginBottom: '8px' }}>
             AI Brand Intelligence
           </div>
-          <p style={{ fontSize: '13px', color: '#666', marginBottom: '16px', lineHeight: 1.6 }}>
+          <p style={{ fontSize: '13px', color: '#6B7B84', marginBottom: '16px', lineHeight: 1.6 }}>
             Enter the client's website URL. The system will analyze it and extract brand language, messaging, vocabulary, and content themes to pre-fill this profile.
           </p>
           <div style={{ display: 'flex', gap: '8px', marginBottom: '12px' }}>
@@ -500,9 +500,9 @@ export default function BrandProfilePage() {
               onClick={handleEnrichFromWebsite}
               disabled={enriching || !form.website_url.trim()}
               style={{
-                padding: '10px 18px', background: enriching ? '#1a2a1a' : '#1a3a1a',
-                border: '1px solid #3a6a3a', borderRadius: '8px',
-                color: enriching ? '#555' : '#8DB4A0', fontSize: '13px',
+                padding: '10px 18px', background: enriching ? '#E1DBC9' : '#E1DBC9',
+                border: '1px solid #2D4530', borderRadius: '8px',
+                color: enriching ? '#6B7B84' : '#2D4530', fontSize: '13px',
                 cursor: enriching || !form.website_url.trim() ? 'not-allowed' : 'pointer',
                 whiteSpace: 'nowrap',
               }}
@@ -510,14 +510,14 @@ export default function BrandProfilePage() {
               {enriching ? 'Analyzing...' : '✦ Enrich from website'}
             </button>
           </div>
-          <p style={{ fontSize: '12px', color: '#444', margin: 0 }}>
+          <p style={{ fontSize: '12px', color: '#6B7B84', margin: 0 }}>
             Writing rules are extracted automatically every 5 approvals, or manually from the <em>Learned writing rules</em> section below.
           </p>
         </div>
 
         {/* ── IDENTITY ── */}
         <div style={section}>
-          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#444', textTransform: 'uppercase', marginBottom: '20px' }}>Identity</div>
+          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#6B7B84', textTransform: 'uppercase', marginBottom: '20px' }}>Identity</div>
 
           <div style={{ marginBottom: '16px' }}>
             <span style={label}>Tagline / one-liner</span>
@@ -532,14 +532,14 @@ export default function BrandProfilePage() {
 
         {/* ── AUDIENCE ── */}
         <div style={section}>
-          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#444', textTransform: 'uppercase', marginBottom: '8px' }}>Target audience</div>
-          <p style={{ fontSize: '12px', color: '#444', marginBottom: '12px' }}>Be specific: demographics, pain points, desires, vocabulary they use. This is injected directly into every generation prompt.</p>
+          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#6B7B84', textTransform: 'uppercase', marginBottom: '8px' }}>Target audience</div>
+          <p style={{ fontSize: '12px', color: '#6B7B84', marginBottom: '12px' }}>Be specific: demographics, pain points, desires, vocabulary they use. This is injected directly into every generation prompt.</p>
           <textarea style={{ ...input, minHeight: '100px', resize: 'vertical' as const }} value={form.target_audience} onChange={e => setForm(p => ({ ...p, target_audience: e.target.value }))} placeholder="e.g. Women 28-45 in Barcelona, professionals with disposable income who care about wellness but have no time. They value authenticity over perfection. They use phrases like 'sustainable', 'self-care', 'work-life balance'." />
         </div>
 
         {/* ── VOICE ── */}
         <div style={section}>
-          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#444', textTransform: 'uppercase', marginBottom: '20px' }}>Brand voice <span style={{ color: '#3a3a3a', letterSpacing: 0 }}>— pick up to 3</span></div>
+          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#6B7B84', textTransform: 'uppercase', marginBottom: '20px' }}>Brand voice <span style={{ color: '#CEC8B5', letterSpacing: 0 }}>— pick up to 3</span></div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '20px' }}>
             {VOICE_OPTIONS.map(v => (
               <button
@@ -547,9 +547,9 @@ export default function BrandProfilePage() {
                 onClick={() => toggleVoice(v)}
                 style={{
                   padding: '6px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
-                  border: form.brand_voice.includes(v) ? '1px solid #8DB4A0' : '1px solid #2a2a2a',
-                  background: form.brand_voice.includes(v) ? '#1a2a1a' : 'transparent',
-                  color: form.brand_voice.includes(v) ? '#8DB4A0' : '#666',
+                  border: form.brand_voice.includes(v) ? '1px solid #2D4530' : '1px solid #CEC8B5',
+                  background: form.brand_voice.includes(v) ? '#E1DBC9' : 'transparent',
+                  color: form.brand_voice.includes(v) ? '#2D4530' : '#6B7B84',
                   transition: 'all 0.15s',
                 }}
               >
@@ -559,7 +559,7 @@ export default function BrandProfilePage() {
           </div>
 
           <div style={{ marginBottom: '16px' }}>
-            <span style={label}>Words to never use <span style={{ color: '#3a3a3a', textTransform: 'none', letterSpacing: 0 }}>comma separated</span></span>
+            <span style={label}>Words to never use <span style={{ color: '#CEC8B5', textTransform: 'none', letterSpacing: 0 }}>comma separated</span></span>
             <input style={input} value={form.words_to_avoid} onChange={e => setForm(p => ({ ...p, words_to_avoid: e.target.value }))} placeholder="cheap, deal, discount, limited time, amazing, incredible..." />
           </div>
 
@@ -571,8 +571,8 @@ export default function BrandProfilePage() {
 
         {/* ── CONTENT PILLARS ── */}
         <div style={section}>
-          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#444', textTransform: 'uppercase', marginBottom: '8px' }}>Content pillars</div>
-          <p style={{ fontSize: '12px', color: '#444', marginBottom: '12px' }}>4–6 recurring themes. One per line. These define what this brand talks about and are used when generating the monthly calendar.</p>
+          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#6B7B84', textTransform: 'uppercase', marginBottom: '8px' }}>Content pillars</div>
+          <p style={{ fontSize: '12px', color: '#6B7B84', marginBottom: '12px' }}>4–6 recurring themes. One per line. These define what this brand talks about and are used when generating the monthly calendar.</p>
           <textarea
             style={{ ...input, minHeight: '130px', resize: 'vertical' as const }}
             value={form.content_pillars}
@@ -583,7 +583,7 @@ export default function BrandProfilePage() {
 
         {/* ── VISUAL IDENTITY ── */}
         <div style={section}>
-          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#444', textTransform: 'uppercase', marginBottom: '20px' }}>Visual identity</div>
+          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#6B7B84', textTransform: 'uppercase', marginBottom: '20px' }}>Visual identity</div>
 
           <div style={{ marginBottom: '16px' }}>
             <span style={label}>Visual style</span>
@@ -594,9 +594,9 @@ export default function BrandProfilePage() {
                   onClick={() => setForm(p => ({ ...p, visual_style: s }))}
                   style={{
                     padding: '6px 14px', borderRadius: '20px', fontSize: '13px', cursor: 'pointer',
-                    border: form.visual_style === s ? '1px solid #C4956A' : '1px solid #2a2a2a',
-                    background: form.visual_style === s ? '#2a1a0a' : 'transparent',
-                    color: form.visual_style === s ? '#C4956A' : '#666',
+                    border: form.visual_style === s ? '1px solid #5E4B3B' : '1px solid #CEC8B5',
+                    background: form.visual_style === s ? '#E1DBC9' : 'transparent',
+                    color: form.visual_style === s ? '#5E4B3B' : '#6B7B84',
                     transition: 'all 0.15s',
                   }}
                 >
@@ -610,14 +610,14 @@ export default function BrandProfilePage() {
             <div>
               <span style={label}>Primary colour</span>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <input type="color" value={form.primary_color} onChange={e => setForm(p => ({ ...p, primary_color: e.target.value }))} style={{ width: '40px', height: '40px', border: '1px solid #2a2a2a', borderRadius: '6px', background: 'none', cursor: 'pointer' }} />
-                <input style={{ ...input, flex: 1 }} value={form.primary_color} onChange={e => setForm(p => ({ ...p, primary_color: e.target.value }))} placeholder="#000000" />
+                <input type="color" value={form.primary_color} onChange={e => setForm(p => ({ ...p, primary_color: e.target.value }))} style={{ width: '40px', height: '40px', border: '1px solid #CEC8B5', borderRadius: '6px', background: 'none', cursor: 'pointer' }} />
+                <input style={{ ...input, flex: 1 }} value={form.primary_color} onChange={e => setForm(p => ({ ...p, primary_color: e.target.value }))} placeholder="#3C3C3C" />
               </div>
             </div>
             <div>
               <span style={label}>Secondary colour</span>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-                <input type="color" value={form.secondary_color} onChange={e => setForm(p => ({ ...p, secondary_color: e.target.value }))} style={{ width: '40px', height: '40px', border: '1px solid #2a2a2a', borderRadius: '6px', background: 'none', cursor: 'pointer' }} />
+                <input type="color" value={form.secondary_color} onChange={e => setForm(p => ({ ...p, secondary_color: e.target.value }))} style={{ width: '40px', height: '40px', border: '1px solid #CEC8B5', borderRadius: '6px', background: 'none', cursor: 'pointer' }} />
                 <input style={{ ...input, flex: 1 }} value={form.secondary_color} onChange={e => setForm(p => ({ ...p, secondary_color: e.target.value }))} placeholder="#ffffff" />
               </div>
             </div>
@@ -630,10 +630,10 @@ export default function BrandProfilePage() {
 
         {/* ── CTAs & LIMITS ── */}
         <div style={section}>
-          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#444', textTransform: 'uppercase', marginBottom: '20px' }}>CTAs & limits</div>
+          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#6B7B84', textTransform: 'uppercase', marginBottom: '20px' }}>CTAs & limits</div>
 
           <div style={{ marginBottom: '16px' }}>
-            <span style={label}>Preferred CTAs <span style={{ color: '#3a3a3a', textTransform: 'none', letterSpacing: 0 }}>one per line</span></span>
+            <span style={label}>Preferred CTAs <span style={{ color: '#CEC8B5', textTransform: 'none', letterSpacing: 0 }}>one per line</span></span>
             <textarea
               style={{ ...input, minHeight: '80px', resize: 'vertical' as const }}
               value={form.cta_preferences}
@@ -643,7 +643,7 @@ export default function BrandProfilePage() {
           </div>
 
           <div>
-            <span style={label}>Forbidden topics / hard limits <span style={{ color: '#3a3a3a', textTransform: 'none', letterSpacing: 0 }}>one per line</span></span>
+            <span style={label}>Forbidden topics / hard limits <span style={{ color: '#CEC8B5', textTransform: 'none', letterSpacing: 0 }}>one per line</span></span>
             <textarea
               style={{ ...input, minHeight: '80px', resize: 'vertical' as const }}
               value={form.forbidden_topics}
@@ -655,7 +655,7 @@ export default function BrandProfilePage() {
 
         {/* ── COMPETITORS ── */}
         <div style={section}>
-          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#444', textTransform: 'uppercase', marginBottom: '16px' }}>Competitor accounts for tone reference</div>
+          <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#6B7B84', textTransform: 'uppercase', marginBottom: '16px' }}>Competitor accounts for tone reference</div>
           <textarea
             style={{ ...input, minHeight: '80px', resize: 'vertical' as const }}
             value={form.competitors}
@@ -665,14 +665,14 @@ export default function BrandProfilePage() {
         </div>
 
         {/* ── BRAND VISUAL ASSETS ── */}
-        <div style={{ ...section, borderColor: '#3a2a1a' }}>
+        <div style={{ ...section, borderColor: '#E1DBC9' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#C4956A', textTransform: 'uppercase' }}>
+            <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#5E4B3B', textTransform: 'uppercase' }}>
               Brand Visual Assets
             </div>
-            <span style={{ fontSize: '11px', color: '#444' }}>Analyzed by AI · Used in every generation</span>
+            <span style={{ fontSize: '11px', color: '#6B7B84' }}>Analyzed by AI · Used in every generation</span>
           </div>
-          <p style={{ fontSize: '12px', color: '#555', marginBottom: '16px', lineHeight: 1.6 }}>
+          <p style={{ fontSize: '12px', color: '#6B7B84', marginBottom: '16px', lineHeight: 1.6 }}>
             Upload logos, product photos, store interiors, or campaign imagery. Claude will analyze each image once and use the visual language to generate more accurate, on-brand content. When generating posts, these images are also sent directly to Claude so it can see the actual brand aesthetic.
           </p>
 
@@ -682,8 +682,8 @@ export default function BrandProfilePage() {
               value={selectedLabel}
               onChange={e => setSelectedLabel(e.target.value)}
               style={{
-                padding: '8px 12px', background: '#111', border: '1px solid #2a2a2a',
-                borderRadius: '8px', color: '#f0ede6', fontSize: '13px', cursor: 'pointer',
+                padding: '8px 12px', background: '#F5F2EB', border: '1px solid #CEC8B5',
+                borderRadius: '8px', color: '#3C3C3C', fontSize: '13px', cursor: 'pointer',
               }}
             >
               {IMAGE_LABELS.map(l => <option key={l} value={l}>{l}</option>)}
@@ -692,9 +692,9 @@ export default function BrandProfilePage() {
               onClick={() => fileInputRef.current?.click()}
               disabled={uploadingImage}
               style={{
-                padding: '8px 16px', background: uploadingImage ? '#2a1a0a' : '#1a1a0a',
-                border: '1px solid #4a3a1a', borderRadius: '8px',
-                color: uploadingImage ? '#555' : '#C4956A', fontSize: '13px',
+                padding: '8px 16px', background: uploadingImage ? '#E1DBC9' : '#E1DBC9',
+                border: '1px solid #E1DBC9', borderRadius: '8px',
+                color: uploadingImage ? '#6B7B84' : '#5E4B3B', fontSize: '13px',
                 cursor: uploadingImage ? 'not-allowed' : 'pointer',
               }}
             >
@@ -714,13 +714,13 @@ export default function BrandProfilePage() {
 
           {/* Image grid */}
           {brandImages.length === 0 ? (
-            <div style={{ padding: '20px', border: '1px dashed #2a2a2a', borderRadius: '8px', textAlign: 'center', color: '#444', fontSize: '13px' }}>
+            <div style={{ padding: '20px', border: '1px dashed #CEC8B5', borderRadius: '8px', textAlign: 'center', color: '#6B7B84', fontSize: '13px' }}>
               No visual assets yet. Upload your first image to get started.
             </div>
           ) : (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(180px, 1fr))', gap: '12px' }}>
               {brandImages.map((img: any) => (
-                <div key={img.id} style={{ background: '#111', border: '1px solid #2a2a2a', borderRadius: '8px', overflow: 'hidden' }}>
+                <div key={img.id} style={{ background: '#F5F2EB', border: '1px solid #CEC8B5', borderRadius: '8px', overflow: 'hidden' }}>
                   <div style={{ position: 'relative' as const }}>
                     <img
                       src={img.url}
@@ -732,7 +732,7 @@ export default function BrandProfilePage() {
                       style={{
                         position: 'absolute' as const, top: '6px', right: '6px',
                         background: 'rgba(0,0,0,0.7)', border: 'none', borderRadius: '4px',
-                        color: '#888', fontSize: '12px', cursor: 'pointer', padding: '2px 6px',
+                        color: '#5E4B3B', fontSize: '12px', cursor: 'pointer', padding: '2px 6px',
                         lineHeight: 1,
                       }}
                     >
@@ -741,7 +741,7 @@ export default function BrandProfilePage() {
                     <span style={{
                       position: 'absolute' as const, bottom: '6px', left: '6px',
                       background: 'rgba(0,0,0,0.7)', borderRadius: '4px',
-                      fontSize: '10px', color: '#C4956A', padding: '2px 6px',
+                      fontSize: '10px', color: '#5E4B3B', padding: '2px 6px',
                       letterSpacing: '1px', textTransform: 'uppercase' as const,
                     }}>
                       {img.label}
@@ -749,7 +749,7 @@ export default function BrandProfilePage() {
                   </div>
                   {img.analysis && (
                     <div style={{ padding: '8px 10px' }}>
-                      <p style={{ fontSize: '11px', color: '#555', margin: 0, lineHeight: 1.5, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' as any }}>
+                      <p style={{ fontSize: '11px', color: '#6B7B84', margin: 0, lineHeight: 1.5, overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' as any }}>
                         {img.analysis}
                       </p>
                     </div>
@@ -761,14 +761,14 @@ export default function BrandProfilePage() {
         </div>
 
         {/* ── VISUAL BRIEF ── */}
-        <div style={{ ...section, borderColor: '#2a2a3a' }}>
+        <div style={{ ...section, borderColor: '#E1DBC9' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-            <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#8A9EC4', textTransform: 'uppercase' }}>
+            <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#6B7B84', textTransform: 'uppercase' }}>
               Visual Brief — Photographic Art Direction
             </div>
-            <span style={{ fontSize: '11px', color: '#444' }}>Injected into every image prompt</span>
+            <span style={{ fontSize: '11px', color: '#6B7B84' }}>Injected into every image prompt</span>
           </div>
-          <p style={{ fontSize: '12px', color: '#444', marginBottom: '12px', lineHeight: 1.6 }}>
+          <p style={{ fontSize: '12px', color: '#6B7B84', marginBottom: '12px', lineHeight: 1.6 }}>
             Describe the brand's photographic identity in detail: hero visual elements, interior environment, signature lighting, color story in photography, what to always/never shoot. The more specific, the better the images. This overrides all automatic style inference.
           </p>
           <textarea
@@ -780,27 +780,27 @@ export default function BrandProfilePage() {
         </div>
 
         {/* ── LEARNED WRITING RULES — always visible, auto-populated ── */}
-        <div style={{ ...section, borderColor: '#2a3a2a' }}>
+        <div style={{ ...section, borderColor: '#E1DBC9' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-            <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#8DB4A0', textTransform: 'uppercase' }}>
+            <div style={{ fontSize: '12px', letterSpacing: '3px', color: '#2D4530', textTransform: 'uppercase' }}>
               Learned writing rules
             </div>
             <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
               {form.last_learning_extraction && (
-                <span style={{ fontSize: '11px', color: '#444' }}>
+                <span style={{ fontSize: '11px', color: '#6B7B84' }}>
                   Last run: {new Date(form.last_learning_extraction).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })}
                 </span>
               )}
-              <span style={{ fontSize: '11px', color: '#444' }}>Auto-extracted · injected into every generation prompt</span>
+              <span style={{ fontSize: '11px', color: '#6B7B84' }}>Auto-extracted · injected into every generation prompt</span>
             </div>
           </div>
 
           {form.learned_preferences ? (
-            <pre style={{ fontSize: '12px', color: '#888', margin: '0 0 16px 0', whiteSpace: 'pre-wrap', lineHeight: 1.8, fontFamily: 'system-ui, sans-serif', background: '#0f0f0f', padding: '16px', borderRadius: '8px', border: '1px solid #1e1e1e' }}>
+            <pre style={{ fontSize: '12px', color: '#5E4B3B', margin: '0 0 16px 0', whiteSpace: 'pre-wrap', lineHeight: 1.8, fontFamily: 'system-ui, sans-serif', background: '#F5F2EB', padding: '16px', borderRadius: '8px', border: '1px solid #CEC8B5' }}>
               {form.learned_preferences}
             </pre>
           ) : (
-            <div style={{ padding: '20px', border: '1px dashed #2a3a2a', borderRadius: '8px', marginBottom: '16px', color: '#555', fontSize: '13px', lineHeight: 1.6 }}>
+            <div style={{ padding: '20px', border: '1px dashed #E1DBC9', borderRadius: '8px', marginBottom: '16px', color: '#6B7B84', fontSize: '13px', lineHeight: 1.6 }}>
               No writing rules extracted yet. Once this client has 3+ approved or published posts, click the button below to run the Brand Intelligence Agent — it will analyze the approved content and extract specific, actionable writing rules that will be injected into every future generation prompt.
             </div>
           )}
@@ -810,9 +810,9 @@ export default function BrandProfilePage() {
               onClick={handleExtractLearnings}
               disabled={extracting || form.approved_count < 3}
               style={{
-                padding: '8px 16px', background: extracting ? '#1a2a1a' : 'transparent',
-                border: '1px solid #2a3a2a', borderRadius: '8px',
-                color: extracting ? '#555' : form.approved_count < 3 ? '#333' : '#8DB4A0',
+                padding: '8px 16px', background: extracting ? '#E1DBC9' : 'transparent',
+                border: '1px solid #E1DBC9', borderRadius: '8px',
+                color: extracting ? '#6B7B84' : form.approved_count < 3 ? '#6B7B84' : '#2D4530',
                 fontSize: '12px',
                 cursor: extracting || form.approved_count < 3 ? 'not-allowed' : 'pointer',
               }}
@@ -820,10 +820,10 @@ export default function BrandProfilePage() {
               {extracting ? 'Extracting rules...' : form.learned_preferences ? '↺ Re-extract writing rules' : '✦ Extract writing rules now'}
             </button>
             {form.approved_count < 3 && (
-              <span style={{ fontSize: '11px', color: '#444' }}>Need 3+ approved posts ({form.approved_count} so far)</span>
+              <span style={{ fontSize: '11px', color: '#6B7B84' }}>Need 3+ approved posts ({form.approved_count} so far)</span>
             )}
             {form.approved_count >= 3 && !form.learned_preferences && (
-              <span style={{ fontSize: '11px', color: '#556655' }}>{form.approved_count} posts ready to analyze</span>
+              <span style={{ fontSize: '11px', color: '#2D4530' }}>{form.approved_count} posts ready to analyze</span>
             )}
           </div>
         </div>
@@ -833,8 +833,8 @@ export default function BrandProfilePage() {
             onClick={handleSave}
             disabled={saving}
             style={{
-              padding: '12px 28px', background: '#f0ede6',
-              color: '#0f0f0f', border: 'none',
+              padding: '12px 28px', background: '#3C3C3C',
+              color: '#F5F2EB', border: 'none',
               borderRadius: '8px', fontSize: '14px', fontWeight: '500',
               cursor: saving ? 'not-allowed' : 'pointer',
             }}

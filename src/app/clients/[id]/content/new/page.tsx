@@ -258,35 +258,35 @@ export default function NewContentPage() {
   }
 
   const input: React.CSSProperties = {
-    width: '100%', padding: '10px 12px', background: '#111',
-    border: '1px solid #2a2a2a', borderRadius: '8px', color: '#f0ede6',
+    width: '100%', padding: '10px 12px', background: '#F5F2EB',
+    border: '1px solid #CEC8B5', borderRadius: '8px', color: '#3C3C3C',
     fontSize: '14px', boxSizing: 'border-box', outline: 'none',
   }
   const label: React.CSSProperties = {
-    fontSize: '11px', letterSpacing: '2px', color: '#555',
+    fontSize: '11px', letterSpacing: '2px', color: '#6B7B84',
     textTransform: 'uppercase', marginBottom: '8px', display: 'block',
   }
   const chipBase: React.CSSProperties = {
     padding: '6px 14px', borderRadius: '20px', fontSize: '13px',
-    cursor: 'pointer', border: '1px solid #2a2a2a', background: 'transparent', color: '#666',
+    cursor: 'pointer', border: '1px solid #CEC8B5', background: 'transparent', color: '#6B7B84',
   }
   const chipActive: React.CSSProperties = {
-    ...chipBase, border: '1px solid #8AA8D4', background: '#0a1a2a', color: '#8AA8D4',
+    ...chipBase, border: '1px solid #6B7B84', background: '#E1DBC9', color: '#6B7B84',
   }
 
   if (loading) return (
-    <div style={{ minHeight: '100vh', background: '#0f0f0f', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <span style={{ color: '#444' }}>Loading...</span>
+    <div style={{ minHeight: '100vh', background: '#F5F2EB', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <span style={{ color: '#6B7B84' }}>Loading...</span>
     </div>
   )
 
   return (
-    <div style={{ minHeight: '100vh', background: '#0f0f0f', color: '#f0ede6', fontFamily: 'system-ui, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: '#F5F2EB', color: '#3C3C3C', fontFamily: 'system-ui, sans-serif' }}>
 
       {/* Nav */}
-      <div style={{ borderBottom: '1px solid #1e1e1e', padding: '16px 32px', display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <a href={`/clients/${clientId}`} style={{ color: '#444', fontSize: '13px', textDecoration: 'none' }}>← {client?.name}</a>
-        <span style={{ color: '#2a2a2a' }}>|</span>
+      <div style={{ borderBottom: '1px solid #CEC8B5', padding: '16px 32px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+        <a href={`/clients/${clientId}`} style={{ color: '#6B7B84', fontSize: '13px', textDecoration: 'none' }}>← {client?.name}</a>
+        <span style={{ color: '#CEC8B5' }}>|</span>
         <span style={{ fontSize: '13px' }}>New content</span>
       </div>
 
@@ -297,7 +297,7 @@ export default function NewContentPage() {
           <h1 style={{ fontSize: '20px', fontWeight: '400', marginBottom: '32px' }}>Generate content</h1>
 
           {error && (
-            <div style={{ background: '#2a1a1a', border: '1px solid #5a2a2a', borderRadius: '8px', padding: '12px 16px', marginBottom: '20px', fontSize: '14px', color: '#e87461' }}>
+            <div style={{ background: '#E1DBC9', border: '1px solid #E1DBC9', borderRadius: '8px', padding: '12px 16px', marginBottom: '20px', fontSize: '14px', color: '#9b3b2f' }}>
               {error}
             </div>
           )}
@@ -335,7 +335,7 @@ export default function NewContentPage() {
                 {brand.content_pillars.map((p: string) => (
                   <button key={p} onClick={() => setPillar(p)}
                     style={pillar === p
-                      ? { ...chipBase, border: '1px solid #C4956A', background: '#2a1a0a', color: '#C4956A' }
+                      ? { ...chipBase, border: '1px solid #5E4B3B', background: '#E1DBC9', color: '#5E4B3B' }
                       : chipBase}
                   >
                     {p}
@@ -350,13 +350,13 @@ export default function NewContentPage() {
           {/* Direction */}
           <div style={{ marginBottom: '24px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-              <span style={{ ...label, marginBottom: 0 }}>Direction <span style={{ color: '#3a3a3a', textTransform: 'none' as const, letterSpacing: 0 }}>— optional brief</span></span>
+              <span style={{ ...label, marginBottom: 0 }}>Direction <span style={{ color: '#CEC8B5', textTransform: 'none' as const, letterSpacing: 0 }}>— optional brief</span></span>
               <button
                 onClick={suggestDirections}
                 disabled={loadingSuggestions}
                 style={{
-                  fontSize: '11px', color: '#555', background: 'transparent',
-                  border: '1px solid #2a2a2a', borderRadius: '4px',
+                  fontSize: '11px', color: '#6B7B84', background: 'transparent',
+                  border: '1px solid #CEC8B5', borderRadius: '4px',
                   padding: '2px 8px', cursor: loadingSuggestions ? 'not-allowed' : 'pointer',
                 }}
               >
@@ -369,7 +369,7 @@ export default function NewContentPage() {
               onChange={e => setDirection(e.target.value.slice(0, 2000))}
               placeholder="Topic, angle, key message, specific details to include..."
             />
-            <div style={{ fontSize: '11px', color: '#3a3a3a', marginTop: '4px', textAlign: 'right' as const }}>{direction.length}/2000</div>
+            <div style={{ fontSize: '11px', color: '#CEC8B5', marginTop: '4px', textAlign: 'right' as const }}>{direction.length}/2000</div>
 
             {/* Suggestions dropdown */}
             {showSuggestions && suggestions.length > 0 && (
@@ -379,13 +379,13 @@ export default function NewContentPage() {
                     key={i}
                     onClick={() => { setDirection(s); setShowSuggestions(false) }}
                     style={{
-                      padding: '10px 12px', background: '#141414',
-                      border: '1px solid #1e1e1e', borderRadius: '6px',
-                      cursor: 'pointer', fontSize: '13px', color: '#888',
+                      padding: '10px 12px', background: '#ffffff',
+                      border: '1px solid #CEC8B5', borderRadius: '6px',
+                      cursor: 'pointer', fontSize: '13px', color: '#5E4B3B',
                       textAlign: 'left' as const, width: '100%',
                     }}
-                    onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = '#f0ede6' }}
-                    onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = '#888' }}
+                    onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.color = '#3C3C3C' }}
+                    onMouseLeave={e => { (e.currentTarget as HTMLButtonElement).style.color = '#5E4B3B' }}
                   >
                     {s}
                   </button>
@@ -398,9 +398,9 @@ export default function NewContentPage() {
           {!isVideoType && (
             <div style={{ marginBottom: '24px' }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginBottom: '8px' }}>
-                <span style={label}>Reference images <span style={{ color: '#3a3a3a', textTransform: 'none' as const, letterSpacing: 0 }}>— optional, max 3</span></span>
+                <span style={label}>Reference images <span style={{ color: '#CEC8B5', textTransform: 'none' as const, letterSpacing: 0 }}>— optional, max 3</span></span>
               </div>
-              <p style={{ fontSize: '12px', color: '#444', marginBottom: '10px', lineHeight: 1.5 }}>
+              <p style={{ fontSize: '12px', color: '#6B7B84', marginBottom: '10px', lineHeight: 1.5 }}>
                 Upload photos of what this post is about — today's dish, a product shot, an event. Claude will analyze them and base the caption and image prompt on what it actually sees.
               </p>
 
@@ -409,13 +409,13 @@ export default function NewContentPage() {
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' as const, marginBottom: '10px' }}>
                   {referenceImages.map((img: any) => (
                     <div key={img.id} style={{ position: 'relative' as const, width: '80px', height: '80px' }}>
-                      <img src={img.url} alt="Reference" style={{ width: '80px', height: '80px', objectFit: 'cover' as const, borderRadius: '6px', border: '1px solid #2a2a2a' }} />
+                      <img src={img.url} alt="Reference" style={{ width: '80px', height: '80px', objectFit: 'cover' as const, borderRadius: '6px', border: '1px solid #CEC8B5' }} />
                       <button
                         onClick={() => removeReferenceImage(img.id)}
                         style={{
                           position: 'absolute' as const, top: '2px', right: '2px',
                           background: 'rgba(0,0,0,0.8)', border: 'none', borderRadius: '3px',
-                          color: '#888', fontSize: '11px', cursor: 'pointer', padding: '1px 5px', lineHeight: 1,
+                          color: '#5E4B3B', fontSize: '11px', cursor: 'pointer', padding: '1px 5px', lineHeight: 1,
                         }}
                       >×</button>
                     </div>
@@ -430,8 +430,8 @@ export default function NewContentPage() {
                     disabled={uploadingRefImage}
                     style={{
                       padding: '7px 14px', background: 'transparent',
-                      border: '1px dashed #2a2a2a', borderRadius: '6px',
-                      color: uploadingRefImage ? '#444' : '#666', fontSize: '12px',
+                      border: '1px dashed #CEC8B5', borderRadius: '6px',
+                      color: uploadingRefImage ? '#6B7B84' : '#6B7B84', fontSize: '12px',
                       cursor: uploadingRefImage ? 'not-allowed' : 'pointer',
                     }}
                   >
@@ -456,20 +456,20 @@ export default function NewContentPage() {
           {/* VIDEO REDIRECT CARD */}
           {isVideoType ? (
             <div style={{
-              background: '#141414', border: '1px solid #2a3a2a',
+              background: '#ffffff', border: '1px solid #E1DBC9',
               borderRadius: '12px', padding: '24px',
             }}>
-              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#8DB4A0', textTransform: 'uppercase', marginBottom: '12px' }}>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#2D4530', textTransform: 'uppercase', marginBottom: '12px' }}>
                 {platform === 'tiktok' ? 'TikTok Video' : 'Instagram Reel'} — Video wizard
               </div>
-              <p style={{ fontSize: '13px', color: '#555', marginBottom: '20px', lineHeight: 1.6 }}>
+              <p style={{ fontSize: '13px', color: '#6B7B84', marginBottom: '20px', lineHeight: 1.6 }}>
                 Videos use a dedicated 4-step workflow: AI script → voiceover → video clips → assembly. Your pillar and direction will carry over.
               </p>
               <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
                 <button
                   onClick={goToVideoWizard}
                   style={{
-                    padding: '11px 24px', background: '#f0ede6', color: '#0f0f0f',
+                    padding: '11px 24px', background: '#3C3C3C', color: '#F5F2EB',
                     border: 'none', borderRadius: '8px', fontSize: '13px',
                     fontWeight: '500', cursor: 'pointer',
                   }}
@@ -479,8 +479,8 @@ export default function NewContentPage() {
                 <a
                   href={`/clients/${clientId}/content/new-video`}
                   style={{
-                    padding: '11px 20px', background: 'transparent', color: '#555',
-                    border: '1px solid #2a2a2a', borderRadius: '8px', fontSize: '13px',
+                    padding: '11px 20px', background: 'transparent', color: '#6B7B84',
+                    border: '1px solid #CEC8B5', borderRadius: '8px', fontSize: '13px',
                     textDecoration: 'none', display: 'inline-block',
                   }}
                 >
@@ -494,8 +494,8 @@ export default function NewContentPage() {
               disabled={generating}
               style={{
                 width: '100%', padding: '14px',
-                background: generating ? '#1a1a1a' : '#f0ede6',
-                color: generating ? '#444' : '#0f0f0f',
+                background: generating ? '#E1DBC9' : '#3C3C3C',
+                color: generating ? '#6B7B84' : '#F5F2EB',
                 border: 'none', borderRadius: '10px', fontSize: '15px',
                 fontWeight: '500', cursor: generating ? 'not-allowed' : 'pointer',
               }}
@@ -509,15 +509,15 @@ export default function NewContentPage() {
         {result && (
           <div>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px' }}>
-            <h2 style={{ fontSize: '16px', fontWeight: '400', margin: 0, color: '#888' }}>Result</h2>
+            <h2 style={{ fontSize: '16px', fontWeight: '400', margin: 0, color: '#5E4B3B' }}>Result</h2>
             <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
               {result.model_used && (
-                <span style={{ fontSize: '10px', color: '#555', padding: '2px 8px', border: '1px solid #1e1e1e', borderRadius: '4px' }}>
+                <span style={{ fontSize: '10px', color: '#6B7B84', padding: '2px 8px', border: '1px solid #CEC8B5', borderRadius: '4px' }}>
                   ✦ {result.model_used.replace('claude-', '').replace('-4-', ' ')}
                 </span>
               )}
               {lastImageInfo && (
-                <span style={{ fontSize: '10px', color: '#555', padding: '2px 8px', border: '1px solid #1e1e1e', borderRadius: '4px' }}>
+                <span style={{ fontSize: '10px', color: '#6B7B84', padding: '2px 8px', border: '1px solid #CEC8B5', borderRadius: '4px' }}>
                   img: {lastImageInfo.model.split('/').pop()} · {lastImageInfo.mode}
                 </span>
               )}
@@ -527,20 +527,20 @@ export default function NewContentPage() {
             {/* Carousel slides */}
             {result.slides && result.slides.length > 0 ? (
               <div style={{ marginBottom: '20px' }}>
-                <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>
+                <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#6B7B84', textTransform: 'uppercase' as const, marginBottom: '12px' }}>
                   Carousel — {result.slides.length} slides
                 </div>
 
                 {/* Visual series anchor */}
                 {result.visual_series_anchor && (
                   <div style={{
-                    background: '#0a1a0a', border: '1px solid #2a3a2a',
+                    background: '#E1DBC9', border: '1px solid #E1DBC9',
                     borderRadius: '8px', padding: '12px 16px', marginBottom: '16px',
                   }}>
-                    <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#4a6a4a', textTransform: 'uppercase' as const, marginBottom: '6px' }}>
+                    <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#2D4530', textTransform: 'uppercase' as const, marginBottom: '6px' }}>
                       Visual series — all {result.slides.length} images will share this world
                     </div>
-                    <div style={{ fontSize: '13px', color: '#6a8a6a', fontStyle: 'italic' }}>
+                    <div style={{ fontSize: '13px', color: '#2D4530', fontStyle: 'italic' }}>
                       {result.visual_series_anchor}
                     </div>
                   </div>
@@ -548,19 +548,19 @@ export default function NewContentPage() {
 
                 <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '12px' }}>
                   {result.slides.map((slide: any, i: number) => (
-                    <div key={i} style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '10px', padding: '16px' }}>
-                      <div style={{ fontSize: '10px', color: '#444', marginBottom: '8px' }}>SLIDE {slide.slide_number || i + 1}</div>
-                      <div style={{ fontSize: '14px', fontWeight: '500', color: '#f0ede6', marginBottom: '6px' }}>{slide.headline}</div>
-                      <div style={{ fontSize: '13px', color: '#888', marginBottom: '10px', lineHeight: 1.5 }}>{slide.body}</div>
+                    <div key={i} style={{ background: '#ffffff', border: '1px solid #CEC8B5', borderRadius: '10px', padding: '16px' }}>
+                      <div style={{ fontSize: '10px', color: '#6B7B84', marginBottom: '8px' }}>SLIDE {slide.slide_number || i + 1}</div>
+                      <div style={{ fontSize: '14px', fontWeight: '500', color: '#3C3C3C', marginBottom: '6px' }}>{slide.headline}</div>
+                      <div style={{ fontSize: '13px', color: '#5E4B3B', marginBottom: '10px', lineHeight: 1.5 }}>{slide.body}</div>
                       {slide.image_url ? (
                         <img src={slide.image_url} alt="" style={{ width: '100%', borderRadius: '6px', display: 'block' }} />
                       ) : (
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                          <div style={{ fontSize: '11px', color: '#333', flex: 1, fontStyle: 'italic' }}>{slide.image_prompt?.slice(0, 80)}...</div>
+                          <div style={{ fontSize: '11px', color: '#6B7B84', flex: 1, fontStyle: 'italic' }}>{slide.image_prompt?.slice(0, 80)}...</div>
                           <button
                             onClick={() => generateImage(i)}
                             disabled={generatingImage !== null}
-                            style={{ padding: '6px 12px', background: '#1a1a1a', border: '1px solid #2a2a2a', borderRadius: '6px', color: '#666', fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap' as const }}
+                            style={{ padding: '6px 12px', background: '#E1DBC9', border: '1px solid #CEC8B5', borderRadius: '6px', color: '#6B7B84', fontSize: '12px', cursor: 'pointer', whiteSpace: 'nowrap' as const }}
                           >
                             {generatingImage === i ? '...' : '→ Image'}
                           </button>
@@ -574,16 +574,16 @@ export default function NewContentPage() {
               /* Single image */
               <div style={{ marginBottom: '20px' }}>
                 {result.image_url ? (
-                  <img src={result.image_url} alt="Generated" style={{ width: '100%', borderRadius: '10px', display: 'block', border: '1px solid #1e1e1e' }} />
+                  <img src={result.image_url} alt="Generated" style={{ width: '100%', borderRadius: '10px', display: 'block', border: '1px solid #CEC8B5' }} />
                 ) : (
-                  <div style={{ background: '#141414', border: '1px dashed #2a2a2a', borderRadius: '10px', padding: '24px', textAlign: 'center' as const }}>
-                    <p style={{ fontSize: '13px', color: '#444', marginBottom: '12px' }}>
-                      Prompt: <em style={{ color: '#555' }}>{result.image_prompt?.slice(0, 120)}...</em>
+                  <div style={{ background: '#ffffff', border: '1px dashed #CEC8B5', borderRadius: '10px', padding: '24px', textAlign: 'center' as const }}>
+                    <p style={{ fontSize: '13px', color: '#6B7B84', marginBottom: '12px' }}>
+                      Prompt: <em style={{ color: '#6B7B84' }}>{result.image_prompt?.slice(0, 120)}...</em>
                     </p>
                     <button
                       onClick={() => generateImage()}
                       disabled={generatingImage !== null}
-                      style={{ padding: '10px 20px', background: '#1a1a1a', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#888', fontSize: '13px', cursor: generatingImage !== null ? 'not-allowed' : 'pointer' }}
+                      style={{ padding: '10px 20px', background: '#E1DBC9', border: '1px solid #CEC8B5', borderRadius: '8px', color: '#5E4B3B', fontSize: '13px', cursor: generatingImage !== null ? 'not-allowed' : 'pointer' }}
                     >
                       {generatingImage === 'main' ? 'Generating...' : '→ Generate image'}
                     </button>
@@ -593,11 +593,11 @@ export default function NewContentPage() {
             )}
 
             {/* Caption */}
-            <div style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '10px', padding: '20px', marginBottom: '16px' }}>
-              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>Caption</div>
-              <p style={{ fontSize: '14px', color: '#d0cdc6', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' as const }}>{result.caption}</p>
+            <div style={{ background: '#ffffff', border: '1px solid #CEC8B5', borderRadius: '10px', padding: '20px', marginBottom: '16px' }}>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#6B7B84', textTransform: 'uppercase' as const, marginBottom: '12px' }}>Caption</div>
+              <p style={{ fontSize: '14px', color: '#5E4B3B', lineHeight: 1.6, margin: 0, whiteSpace: 'pre-wrap' as const }}>{result.caption}</p>
               {result.hashtags?.length > 0 && (
-                <p style={{ fontSize: '13px', color: '#555', marginTop: '12px', marginBottom: 0 }}>
+                <p style={{ fontSize: '13px', color: '#6B7B84', marginTop: '12px', marginBottom: 0 }}>
                   {result.hashtags.map((h: string) => `#${h}`).join(' ')}
                 </p>
               )}
@@ -605,8 +605,8 @@ export default function NewContentPage() {
 
             {result.pillar && (
               <div style={{ marginBottom: '16px' }}>
-                <span style={{ fontSize: '11px', color: '#555' }}>Pillar: </span>
-                <span style={{ fontSize: '11px', color: '#C4956A' }}>{result.pillar}</span>
+                <span style={{ fontSize: '11px', color: '#6B7B84' }}>Pillar: </span>
+                <span style={{ fontSize: '11px', color: '#5E4B3B' }}>{result.pillar}</span>
               </div>
             )}
 
@@ -622,7 +622,7 @@ export default function NewContentPage() {
                 />
                 <button
                   onClick={updateSchedule}
-                  style={{ padding: '10px 16px', background: '#1a1a1a', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#888', fontSize: '13px', cursor: 'pointer' }}
+                  style={{ padding: '10px 16px', background: '#E1DBC9', border: '1px solid #CEC8B5', borderRadius: '8px', color: '#5E4B3B', fontSize: '13px', cursor: 'pointer' }}
                 >
                   Set
                 </button>
@@ -636,27 +636,27 @@ export default function NewContentPage() {
                   href={`/clients/${clientId}/content/${itemId}`}
                   style={{
                     flex: 1, display: 'block', textAlign: 'center' as const,
-                    padding: '12px', background: '#f0ede6', color: '#0f0f0f',
+                    padding: '12px', background: '#3C3C3C', color: '#F5F2EB',
                     borderRadius: '8px', fontSize: '14px', fontWeight: '500', textDecoration: 'none',
                   }}
                 >
                   Review & approve →
                 </a>
               ) : (
-                <div style={{ flex: 1, padding: '12px', background: '#1a1a1a', borderRadius: '8px', fontSize: '13px', color: '#e87461', textAlign: 'center' }}>
+                <div style={{ flex: 1, padding: '12px', background: '#E1DBC9', borderRadius: '8px', fontSize: '13px', color: '#9b3b2f', textAlign: 'center' }}>
                   Save failed. Try regenerating.
                 </div>
               )}
               <button
                 onClick={generate}
                 disabled={generating}
-                style={{ padding: '12px 20px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#666', fontSize: '14px', cursor: 'pointer' }}
+                style={{ padding: '12px 20px', background: 'transparent', border: '1px solid #CEC8B5', borderRadius: '8px', color: '#6B7B84', fontSize: '14px', cursor: 'pointer' }}
               >
                 ↺ Regenerate
               </button>
               <button
                 onClick={startNewPost}
-                style={{ padding: '12px 20px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#555', fontSize: '14px', cursor: 'pointer' }}
+                style={{ padding: '12px 20px', background: 'transparent', border: '1px solid #CEC8B5', borderRadius: '8px', color: '#6B7B84', fontSize: '14px', cursor: 'pointer' }}
               >
                 + New post
               </button>

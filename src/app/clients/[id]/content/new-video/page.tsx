@@ -262,40 +262,40 @@ export default function NewVideoPage() {
 
   // ── Styles ───────────────────────────────────────────────────────
   const input: React.CSSProperties = {
-    width: '100%', padding: '10px 12px', background: '#111',
-    border: '1px solid #2a2a2a', borderRadius: '8px', color: '#f0ede6',
+    width: '100%', padding: '10px 12px', background: '#F5F2EB',
+    border: '1px solid #CEC8B5', borderRadius: '8px', color: '#3C3C3C',
     fontSize: '14px', boxSizing: 'border-box', outline: 'none',
   }
   const label: React.CSSProperties = {
-    fontSize: '11px', letterSpacing: '2px', color: '#555',
+    fontSize: '11px', letterSpacing: '2px', color: '#6B7B84',
     textTransform: 'uppercase', marginBottom: '8px', display: 'block',
   }
   const chipBase: React.CSSProperties = {
     padding: '6px 14px', borderRadius: '20px', fontSize: '13px',
-    cursor: 'pointer', border: '1px solid #2a2a2a', background: 'transparent',
-    color: '#666', transition: 'all 0.15s',
+    cursor: 'pointer', border: '1px solid #CEC8B5', background: 'transparent',
+    color: '#6B7B84', transition: 'all 0.15s',
   }
   const chipActive: React.CSSProperties = {
-    ...chipBase, border: '1px solid #8AA8D4', background: '#0a1a2a', color: '#8AA8D4',
+    ...chipBase, border: '1px solid #6B7B84', background: '#E1DBC9', color: '#6B7B84',
   }
   const card: React.CSSProperties = {
-    background: '#141414', border: '1px solid #1e1e1e',
+    background: '#ffffff', border: '1px solid #CEC8B5',
     borderRadius: '12px', padding: '24px', marginBottom: '16px',
   }
   const primaryBtn = (loading: boolean): React.CSSProperties => ({
-    width: '100%', padding: '13px', background: loading ? '#1a1a1a' : '#f0ede6',
-    color: loading ? '#444' : '#0f0f0f', border: 'none',
+    width: '100%', padding: '13px', background: loading ? '#E1DBC9' : '#3C3C3C',
+    color: loading ? '#6B7B84' : '#F5F2EB', border: 'none',
     borderRadius: '10px', fontSize: '14px', fontWeight: '500',
     cursor: loading ? 'not-allowed' : 'pointer', marginTop: '24px',
   })
 
   return (
-    <div style={{ minHeight: '100vh', background: '#0f0f0f', color: '#f0ede6', fontFamily: 'system-ui, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: '#F5F2EB', color: '#3C3C3C', fontFamily: 'system-ui, sans-serif' }}>
 
       {/* Nav */}
-      <div style={{ borderBottom: '1px solid #1e1e1e', padding: '16px 32px', display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <a href={`/clients/${clientId}`} style={{ color: '#444', fontSize: '13px', textDecoration: 'none' }}>← {client?.name}</a>
-        <span style={{ color: '#2a2a2a' }}>|</span>
+      <div style={{ borderBottom: '1px solid #CEC8B5', padding: '16px 32px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+        <a href={`/clients/${clientId}`} style={{ color: '#6B7B84', fontSize: '13px', textDecoration: 'none' }}>← {client?.name}</a>
+        <span style={{ color: '#CEC8B5' }}>|</span>
         <span style={{ fontSize: '13px' }}>New video</span>
       </div>
 
@@ -314,9 +314,9 @@ export default function NewVideoPage() {
               <div key={s} style={{
                 flex: 1, padding: '10px 12px', borderRadius: '8px', fontSize: '12px',
                 textAlign: 'center',
-                background: active ? '#1a2a1a' : done ? '#111' : 'transparent',
-                border: active ? '1px solid #3a5a3a' : '1px solid #1e1e1e',
-                color: active ? '#8DB4A0' : done ? '#555' : '#333',
+                background: active ? '#E1DBC9' : done ? '#F5F2EB' : 'transparent',
+                border: active ? '1px solid #2D4530' : '1px solid #CEC8B5',
+                color: active ? '#2D4530' : done ? '#6B7B84' : '#6B7B84',
               }}>
                 {done ? '✓ ' : ''}{label}
               </div>
@@ -325,7 +325,7 @@ export default function NewVideoPage() {
         </div>
 
         {error && (
-          <div style={{ background: '#2a1a1a', border: '1px solid #5a2a2a', borderRadius: '8px', padding: '12px 16px', marginBottom: '20px', fontSize: '14px', color: '#e87461' }}>
+          <div style={{ background: '#E1DBC9', border: '1px solid #E1DBC9', borderRadius: '8px', padding: '12px 16px', marginBottom: '20px', fontSize: '14px', color: '#9b3b2f' }}>
             {error}
           </div>
         )}
@@ -352,7 +352,7 @@ export default function NewVideoPage() {
                 <div style={{ display: 'flex', gap: '8px' }}>
                   {[15, 30, 45, 60].map(d => (
                     <button key={d} onClick={() => setDuration(d)}
-                      style={duration === d ? { ...chipActive, border: '1px solid #C4956A', background: '#2a1a0a', color: '#C4956A' } : chipBase}>
+                      style={duration === d ? { ...chipActive, border: '1px solid #5E4B3B', background: '#E1DBC9', color: '#5E4B3B' } : chipBase}>
                       {d}s
                     </button>
                   ))}
@@ -365,7 +365,7 @@ export default function NewVideoPage() {
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                     {brand.content_pillars.map((p: string) => (
                       <button key={p} onClick={() => setPillar(p)}
-                        style={pillar === p ? { ...chipBase, border: '1px solid #C4956A', background: '#2a1a0a', color: '#C4956A' } : chipBase}>
+                        style={pillar === p ? { ...chipBase, border: '1px solid #5E4B3B', background: '#E1DBC9', color: '#5E4B3B' } : chipBase}>
                         {p}
                       </button>
                     ))}
@@ -376,7 +376,7 @@ export default function NewVideoPage() {
               </div>
 
               <div style={{ marginBottom: '20px' }}>
-                <span style={label}>Direction <span style={{ color: '#3a3a3a', textTransform: 'none', letterSpacing: 0 }}>— optional</span></span>
+                <span style={label}>Direction <span style={{ color: '#CEC8B5', textTransform: 'none', letterSpacing: 0 }}>— optional</span></span>
                 <textarea
                   style={{ ...input, minHeight: '80px', resize: 'vertical' as const }}
                   value={direction}
@@ -410,17 +410,17 @@ export default function NewVideoPage() {
             <h1 style={{ fontSize: '20px', fontWeight: '400', marginBottom: '32px' }}>Voiceover</h1>
 
             <div style={card}>
-              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase', marginBottom: '12px' }}>Script</div>
-              <p style={{ fontSize: '14px', color: '#d0cdc6', lineHeight: 1.7, margin: 0 }}>{script.voiceover}</p>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#6B7B84', textTransform: 'uppercase', marginBottom: '12px' }}>Script</div>
+              <p style={{ fontSize: '14px', color: '#5E4B3B', lineHeight: 1.7, margin: 0 }}>{script.voiceover}</p>
             </div>
 
             <div style={card}>
-              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase', marginBottom: '16px' }}>Shot list ({script.shots?.length} shots)</div>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#6B7B84', textTransform: 'uppercase', marginBottom: '16px' }}>Shot list ({script.shots?.length} shots)</div>
               {script.shots?.map((shot: any) => (
-                <div key={shot.order} style={{ marginBottom: '12px', padding: '12px', background: '#0f0f0f', borderRadius: '8px', border: '1px solid #1a1a1a' }}>
-                  <div style={{ fontSize: '11px', color: '#444', marginBottom: '4px' }}>SHOT {shot.order} · {shot.duration_seconds}s</div>
-                  <div style={{ fontSize: '13px', color: '#888' }}>{shot.visual_prompt}</div>
-                  {shot.text_overlay && <div style={{ fontSize: '12px', color: '#C4956A', marginTop: '4px' }}>Overlay: "{shot.text_overlay}"</div>}
+                <div key={shot.order} style={{ marginBottom: '12px', padding: '12px', background: '#F5F2EB', borderRadius: '8px', border: '1px solid #E1DBC9' }}>
+                  <div style={{ fontSize: '11px', color: '#6B7B84', marginBottom: '4px' }}>SHOT {shot.order} · {shot.duration_seconds}s</div>
+                  <div style={{ fontSize: '13px', color: '#5E4B3B' }}>{shot.visual_prompt}</div>
+                  {shot.text_overlay && <div style={{ fontSize: '12px', color: '#5E4B3B', marginTop: '4px' }}>Overlay: "{shot.text_overlay}"</div>}
                 </div>
               ))}
             </div>
@@ -435,8 +435,8 @@ export default function NewVideoPage() {
                   style={{
                     flex: 1, padding: '10px', borderRadius: '8px', fontSize: '13px',
                     cursor: 'pointer', border: 'none', transition: 'all 0.15s',
-                    background: voiceMode === m.key ? '#f0ede6' : '#111',
-                    color:      voiceMode === m.key ? '#0f0f0f'  : '#555',
+                    background: voiceMode === m.key ? '#3C3C3C' : '#F5F2EB',
+                    color:      voiceMode === m.key ? '#F5F2EB'  : '#6B7B84',
                     fontWeight: voiceMode === m.key ? '500' : '400',
                   }}>
                   {m.label}
@@ -454,21 +454,21 @@ export default function NewVideoPage() {
                       <button key={v.id} onClick={() => setVoiceId(v.id)}
                         style={{
                           padding: '10px 14px', borderRadius: '8px', textAlign: 'left', cursor: 'pointer',
-                          border:     voiceId === v.id ? '1px solid #8DB4A0' : '1px solid #2a2a2a',
-                          background: voiceId === v.id ? '#1a2a1a' : 'transparent',
-                          color:      voiceId === v.id ? '#8DB4A0' : '#666', fontSize: '13px',
+                          border:     voiceId === v.id ? '1px solid #2D4530' : '1px solid #CEC8B5',
+                          background: voiceId === v.id ? '#E1DBC9' : 'transparent',
+                          color:      voiceId === v.id ? '#2D4530' : '#6B7B84', fontSize: '13px',
                         }}>
                         {v.name}
                       </button>
                     ))}
                   </div>
-                  <p style={{ fontSize: '12px', color: '#444', marginTop: '12px', marginBottom: 0 }}>
+                  <p style={{ fontSize: '12px', color: '#6B7B84', marginTop: '12px', marginBottom: 0 }}>
                     Tip: for Catalan or Spanish content, AI voiceover quality varies. Use "Upload audio" to record it yourself for a more natural result.
                   </p>
                 </div>
  
                 <div style={{ display: 'flex', gap: '10px' }}>
-                  <button onClick={() => setStep('script')} style={{ ...primaryBtn(false), background: 'transparent', border: '1px solid #2a2a2a', color: '#666' }}>
+                  <button onClick={() => setStep('script')} style={{ ...primaryBtn(false), background: 'transparent', border: '1px solid #CEC8B5', color: '#6B7B84' }}>
                     ← Back
                   </button>
                   <button onClick={generateVoiceover} disabled={loadingVoiceover} style={primaryBtn(loadingVoiceover)}>
@@ -482,17 +482,17 @@ export default function NewVideoPage() {
             {voiceMode === 'upload' && (
               <>
                 <div style={card}>
-                  <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase', marginBottom: '12px' }}>Upload audio file</div>
-                  <p style={{ fontSize: '13px', color: '#555', marginBottom: '20px', lineHeight: 1.6 }}>
+                  <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#6B7B84', textTransform: 'uppercase', marginBottom: '12px' }}>Upload audio file</div>
+                  <p style={{ fontSize: '13px', color: '#6B7B84', marginBottom: '20px', lineHeight: 1.6 }}>
                     Record the voiceover on your phone using any voice memo app, then upload it here. Accepted formats: MP3, WAV, M4A. Max 25MB.
                   </p>
-                  <p style={{ fontSize: '13px', color: '#888', marginBottom: '20px', fontStyle: 'italic' }}>
+                  <p style={{ fontSize: '13px', color: '#5E4B3B', marginBottom: '20px', fontStyle: 'italic' }}>
                     Script to record:<br />
-                    <span style={{ color: '#d0cdc6', fontStyle: 'normal', lineHeight: 1.7, display: 'block', marginTop: '8px' }}>{script?.voiceover}</span>
+                    <span style={{ color: '#5E4B3B', fontStyle: 'normal', lineHeight: 1.7, display: 'block', marginTop: '8px' }}>{script?.voiceover}</span>
                   </p>
                   <label style={{
-                    display: 'block', padding: '14px 24px', background: uploadingAudio ? '#1a1a1a' : '#f0ede6',
-                    color: uploadingAudio ? '#444' : '#0f0f0f', borderRadius: '8px', fontSize: '13px',
+                    display: 'block', padding: '14px 24px', background: uploadingAudio ? '#E1DBC9' : '#3C3C3C',
+                    color: uploadingAudio ? '#6B7B84' : '#F5F2EB', borderRadius: '8px', fontSize: '13px',
                     fontWeight: '500', cursor: uploadingAudio ? 'not-allowed' : 'pointer',
                     textAlign: 'center', transition: 'all 0.15s',
                   }}>
@@ -510,7 +510,7 @@ export default function NewVideoPage() {
                   </label>
                 </div>
  
-                <button onClick={() => setStep('script')} style={{ ...primaryBtn(false), background: 'transparent', border: '1px solid #2a2a2a', color: '#666' }}>
+                <button onClick={() => setStep('script')} style={{ ...primaryBtn(false), background: 'transparent', border: '1px solid #CEC8B5', color: '#6B7B84' }}>
                   ← Back
                 </button>
               </>
@@ -525,32 +525,32 @@ export default function NewVideoPage() {
 
             {voiceoverUrl && (
               <div style={{ ...card, marginBottom: '20px' }}>
-                <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase', marginBottom: '12px' }}>Voiceover preview</div>
+                <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#6B7B84', textTransform: 'uppercase', marginBottom: '12px' }}>Voiceover preview</div>
                 <audio controls src={voiceoverUrl} style={{ width: '100%' }} />
               </div>
             )}
 
             <div style={card}>
-              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase', marginBottom: '16px' }}>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#6B7B84', textTransform: 'uppercase', marginBottom: '16px' }}>
                 {script.shots?.length} clips to generate · ~{((script.shots?.length ?? 0) * (quality === 'pro' ? 1.40 : 0.35)).toFixed(2)}€ est.
               </div>
               {script.shots?.map((shot: any) => (
-                <div key={shot.order} style={{ marginBottom: '8px', padding: '10px 14px', background: '#0f0f0f', borderRadius: '8px', border: '1px solid #1a1a1a', display: 'flex', alignItems: 'center', gap: '12px' }}>
-                  <span style={{ fontSize: '11px', color: '#333', minWidth: '48px' }}>SHOT {shot.order}</span>
-                  <span style={{ fontSize: '12px', color: '#555', flex: 1 }}>{shot.visual_prompt.slice(0, 80)}...</span>
-                  <span style={{ fontSize: '11px', color: '#333' }}>{shot.duration_seconds}s</span>
+                <div key={shot.order} style={{ marginBottom: '8px', padding: '10px 14px', background: '#F5F2EB', borderRadius: '8px', border: '1px solid #E1DBC9', display: 'flex', alignItems: 'center', gap: '12px' }}>
+                  <span style={{ fontSize: '11px', color: '#6B7B84', minWidth: '48px' }}>SHOT {shot.order}</span>
+                  <span style={{ fontSize: '12px', color: '#6B7B84', flex: 1 }}>{shot.visual_prompt.slice(0, 80)}...</span>
+                  <span style={{ fontSize: '11px', color: '#6B7B84' }}>{shot.duration_seconds}s</span>
                 </div>
               ))}
             </div>
 
             {clips.length > 0 && (
-              <div style={{ ...card, borderColor: '#2a4a2a' }}>
-                <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#8DB4A0', textTransform: 'uppercase', marginBottom: '16px' }}>
+              <div style={{ ...card, borderColor: '#E1DBC9' }}>
+                <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#2D4530', textTransform: 'uppercase', marginBottom: '16px' }}>
                   ✓ {clips.length} clips generated
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '8px' }}>
                   {clips.map(clip => (
-                    <video key={clip.order} src={clip.url} controls muted style={{ width: '100%', borderRadius: '6px', border: '1px solid #1e1e1e' }} />
+                    <video key={clip.order} src={clip.url} controls muted style={{ width: '100%', borderRadius: '6px', border: '1px solid #CEC8B5' }} />
                   ))}
                 </div>
               </div>
@@ -560,20 +560,20 @@ export default function NewVideoPage() {
             {pollingClips && (
               <div style={{ marginBottom: '16px' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '8px' }}>
-                  <span style={{ fontSize: '12px', color: '#555' }}>Generating clips...</span>
-                  <span style={{ fontSize: '12px', color: '#8DB4A0' }}>{clipProgress}%</span>
+                  <span style={{ fontSize: '12px', color: '#6B7B84' }}>Generating clips...</span>
+                  <span style={{ fontSize: '12px', color: '#2D4530' }}>{clipProgress}%</span>
                 </div>
-                <div style={{ background: '#1a1a1a', borderRadius: '4px', height: '4px', overflow: 'hidden' }}>
-                  <div style={{ background: '#8DB4A0', height: '100%', width: `${clipProgress}%`, transition: 'width 0.5s ease' }} />
+                <div style={{ background: '#E1DBC9', borderRadius: '4px', height: '4px', overflow: 'hidden' }}>
+                  <div style={{ background: '#2D4530', height: '100%', width: `${clipProgress}%`, transition: 'width 0.5s ease' }} />
                 </div>
-                <p style={{ fontSize: '12px', color: '#444', marginTop: '8px' }}>
+                <p style={{ fontSize: '12px', color: '#6B7B84', marginTop: '8px' }}>
                   Kling is rendering {script.shots?.length} clips — this takes 2–5 minutes. You can leave this page open.
                 </p>
               </div>
             )}
 
             <div style={{ display: 'flex', gap: '10px' }}>
-              <button onClick={() => setStep('voiceover')} disabled={pollingClips} style={{ ...primaryBtn(false), background: 'transparent', border: '1px solid #2a2a2a', color: pollingClips ? '#333' : '#666' }}>
+              <button onClick={() => setStep('voiceover')} disabled={pollingClips} style={{ ...primaryBtn(false), background: 'transparent', border: '1px solid #CEC8B5', color: pollingClips ? '#6B7B84' : '#6B7B84' }}>
                 ← Back
               </button>
               <button onClick={generateClips} disabled={loadingClips || pollingClips} style={primaryBtn(loadingClips || pollingClips)}>
@@ -595,7 +595,7 @@ export default function NewVideoPage() {
             <h1 style={{ fontSize: '20px', fontWeight: '400', marginBottom: '32px' }}>Assemble video</h1>
 
             <div style={card}>
-              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase', marginBottom: '16px' }}>Ready to assemble</div>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#6B7B84', textTransform: 'uppercase', marginBottom: '16px' }}>Ready to assemble</div>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', marginBottom: '16px' }}>
                 {[
                   { label: 'Clips', value: `${clips.length} shots`, ok: clips.length > 0 },
@@ -603,25 +603,25 @@ export default function NewVideoPage() {
                   { label: 'Caption', value: script?.caption ? `${script.caption.slice(0, 40)}...` : 'None', ok: !!script?.caption },
                   { label: 'Platform', value: platform, ok: true },
                 ].map(({ label, value, ok }) => (
-                  <div key={label} style={{ padding: '12px', background: '#0f0f0f', borderRadius: '8px', border: '1px solid #1a1a1a' }}>
-                    <div style={{ fontSize: '10px', color: '#333', marginBottom: '4px' }}>{label.toUpperCase()}</div>
-                    <div style={{ fontSize: '13px', color: ok ? '#888' : '#e87461', textTransform: 'capitalize' }}>{value}</div>
+                  <div key={label} style={{ padding: '12px', background: '#F5F2EB', borderRadius: '8px', border: '1px solid #E1DBC9' }}>
+                    <div style={{ fontSize: '10px', color: '#6B7B84', marginBottom: '4px' }}>{label.toUpperCase()}</div>
+                    <div style={{ fontSize: '13px', color: ok ? '#5E4B3B' : '#9b3b2f', textTransform: 'capitalize' }}>{value}</div>
                   </div>
                 ))}
               </div>
-              <p style={{ fontSize: '13px', color: '#555', margin: 0, lineHeight: 1.6 }}>
+              <p style={{ fontSize: '13px', color: '#6B7B84', margin: 0, lineHeight: 1.6 }}>
                 Assembly runs via Remotion on Railway. The job is queued and you'll see the final MP4 in the content review page once complete (~2–5 minutes).
               </p>
             </div>
 
             {assembleJob && (
-              <div style={{ ...card, borderColor: '#2a4a2a' }}>
-                <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#8DB4A0', textTransform: 'uppercase', marginBottom: '8px' }}>Job queued ✓</div>
-                <p style={{ fontSize: '13px', color: '#555', margin: '0 0 16px' }}>
-                  Assembly job <code style={{ color: '#888' }}>{assembleJob.job_id || itemId}</code> is processing. Check the content review page in a few minutes.
+              <div style={{ ...card, borderColor: '#E1DBC9' }}>
+                <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#2D4530', textTransform: 'uppercase', marginBottom: '8px' }}>Job queued ✓</div>
+                <p style={{ fontSize: '13px', color: '#6B7B84', margin: '0 0 16px' }}>
+                  Assembly job <code style={{ color: '#5E4B3B' }}>{assembleJob.job_id || itemId}</code> is processing. Check the content review page in a few minutes.
                 </p>
                 <a href={`/clients/${clientId}/content/${itemId}`}
-                  style={{ display: 'inline-block', padding: '10px 20px', background: '#f0ede6', color: '#0f0f0f', borderRadius: '8px', fontSize: '13px', fontWeight: '500', textDecoration: 'none' }}>
+                  style={{ display: 'inline-block', padding: '10px 20px', background: '#3C3C3C', color: '#F5F2EB', borderRadius: '8px', fontSize: '13px', fontWeight: '500', textDecoration: 'none' }}>
                   View content item →
                 </a>
               </div>
@@ -629,7 +629,7 @@ export default function NewVideoPage() {
 
             {!assembleJob && (
               <div style={{ display: 'flex', gap: '10px' }}>
-                <button onClick={() => setStep('clips')} style={{ ...primaryBtn(false), background: 'transparent', border: '1px solid #2a2a2a', color: '#666' }}>
+                <button onClick={() => setStep('clips')} style={{ ...primaryBtn(false), background: 'transparent', border: '1px solid #CEC8B5', color: '#6B7B84' }}>
                   ← Back
                 </button>
                 <button onClick={assembleVideo} disabled={loadingAssemble || clips.length === 0} style={primaryBtn(loadingAssemble)}>

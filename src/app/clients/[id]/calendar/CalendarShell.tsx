@@ -5,10 +5,10 @@ import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 
 const PLATFORM_COLORS: Record<string, string> = {
-  instagram: '#C4956A',
-  tiktok:    '#8AA8D4',
-  linkedin:  '#8DB4A0',
-  facebook:  '#7B9CC2',
+  instagram: '#5E4B3B',
+  tiktok:    '#6B7B84',
+  linkedin:  '#2D4530',
+  facebook:  '#6B7B84',
 }
 
 const TYPE_ICONS: Record<string, string> = {
@@ -21,19 +21,19 @@ const TYPE_ICONS: Record<string, string> = {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  draft:              '#3a3a3a',
-  pending_generation: '#6B8A7A',
-  generating:         '#8AA8D4',
-  script_review:      '#C4956A',
-  in_review:          '#C4956A',
-  client_review:      '#8AA8D4',
-  revision_requested: '#e87461',
-  assembling:         '#8AA8D4',
-  approved:           '#8DB4A0',
-  published:          '#6aaa88',
-  failed:             '#e87461',
-  discarded:          '#333',
-  rejected:           '#333',
+  draft:              '#CEC8B5',
+  pending_generation: '#2D4530',
+  generating:         '#6B7B84',
+  script_review:      '#5E4B3B',
+  in_review:          '#5E4B3B',
+  client_review:      '#6B7B84',
+  revision_requested: '#9b3b2f',
+  assembling:         '#6B7B84',
+  approved:           '#2D4530',
+  published:          '#2D4530',
+  failed:             '#9b3b2f',
+  discarded:          '#6B7B84',
+  rejected:           '#6B7B84',
 }
 
 const STATUS_LABELS: Record<string, string> = {
@@ -330,25 +330,25 @@ export default function CalendarShell({
   }
 
   const section: React.CSSProperties = {
-    background: '#141414', border: '1px solid #1e1e1e', borderRadius: '12px',
+    background: '#ffffff', border: '1px solid #CEC8B5', borderRadius: '12px',
     padding: '20px 24px', marginBottom: '16px',
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: '#0f0f0f', color: '#f0ede6', fontFamily: 'system-ui, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: '#F5F2EB', color: '#3C3C3C', fontFamily: 'system-ui, sans-serif' }}>
 
       {/* Nav */}
-      <div style={{ borderBottom: '1px solid #1e1e1e', padding: '14px 32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ borderBottom: '1px solid #CEC8B5', padding: '14px 32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-          <Link href="/dashboard" style={{ color: '#444', fontSize: '13px', textDecoration: 'none' }}>← Dashboard</Link>
-          <span style={{ color: '#2a2a2a' }}>|</span>
-          <Link href={`/clients/${clientId}`} style={{ color: '#444', fontSize: '13px', textDecoration: 'none' }}>{client?.name || '…'}</Link>
-          <span style={{ color: '#2a2a2a' }}>|</span>
-          <span style={{ fontSize: '13px', color: '#666' }}>Calendar</span>
+          <Link href="/dashboard" style={{ color: '#6B7B84', fontSize: '13px', textDecoration: 'none' }}>← Dashboard</Link>
+          <span style={{ color: '#CEC8B5' }}>|</span>
+          <Link href={`/clients/${clientId}`} style={{ color: '#6B7B84', fontSize: '13px', textDecoration: 'none' }}>{client?.name || '…'}</Link>
+          <span style={{ color: '#CEC8B5' }}>|</span>
+          <span style={{ fontSize: '13px', color: '#6B7B84' }}>Calendar</span>
         </div>
         <Link href={`/clients/${clientId}/content/new`} style={{
-          padding: '7px 14px', border: '1px solid #2a2a2a', borderRadius: '8px',
-          color: '#666', fontSize: '12px', textDecoration: 'none',
+          padding: '7px 14px', border: '1px solid #CEC8B5', borderRadius: '8px',
+          color: '#6B7B84', fontSize: '12px', textDecoration: 'none',
         }}>
           + Add post
         </Link>
@@ -359,16 +359,16 @@ export default function CalendarShell({
         {/* Month nav + status badge */}
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '14px' }}>
-            <Link href={`?month=${prevKey}`} style={{ color: '#555', fontSize: '18px', textDecoration: 'none', lineHeight: 1 }}>‹</Link>
+            <Link href={`?month=${prevKey}`} style={{ color: '#6B7B84', fontSize: '18px', textDecoration: 'none', lineHeight: 1 }}>‹</Link>
             <h1 style={{ fontSize: '20px', fontWeight: '400', margin: 0 }}>{monthName}</h1>
-            <Link href={`?month=${nextKey}`} style={{ color: '#555', fontSize: '18px', textDecoration: 'none', lineHeight: 1 }}>›</Link>
+            <Link href={`?month=${nextKey}`} style={{ color: '#6B7B84', fontSize: '18px', textDecoration: 'none', lineHeight: 1 }}>›</Link>
 
             {calendar && (
               <span style={{
                 fontSize: '11px', padding: '3px 10px', borderRadius: '5px',
-                background: generationTriggered ? '#1a2e20' : draftItems.length > 0 ? '#1a140e' : '#111',
-                color: generationTriggered ? '#8DB4A0' : draftItems.length > 0 ? '#C4956A' : '#555',
-                border: `1px solid ${generationTriggered ? '#8DB4A044' : draftItems.length > 0 ? '#C4956A33' : '#2a2a2a'}`,
+                background: generationTriggered ? '#E1DBC9' : draftItems.length > 0 ? '#E1DBC9' : '#F5F2EB',
+                color: generationTriggered ? '#2D4530' : draftItems.length > 0 ? '#5E4B3B' : '#6B7B84',
+                border: `1px solid ${generationTriggered ? '#2D453044' : draftItems.length > 0 ? '#5E4B3B33' : '#CEC8B5'}`,
               }}>
                 {generationTriggered
                   ? `Generating content…`
@@ -385,7 +385,7 @@ export default function CalendarShell({
               {draftItems.length > 1 && locallyActioned < draftItems.length && (
                 <button
                   onClick={() => setShowRejectForm(v => !v)}
-                  style={{ padding: '7px 14px', background: 'transparent', border: '1px solid #3a3a3a', borderRadius: '8px', color: '#555', fontSize: '12px', cursor: 'pointer' }}
+                  style={{ padding: '7px 14px', background: 'transparent', border: '1px solid #CEC8B5', borderRadius: '8px', color: '#6B7B84', fontSize: '12px', cursor: 'pointer' }}
                 >
                   Reject & regenerate
                 </button>
@@ -395,9 +395,9 @@ export default function CalendarShell({
                 disabled={activatingAll || allLocallyActioned}
                 style={{
                   padding: '7px 18px',
-                  background: allLocallyActioned ? '#1a2e20' : '#1a2010',
-                  border: `1px solid ${allLocallyActioned ? '#8DB4A044' : '#8DB4A033'}`,
-                  borderRadius: '8px', color: '#8DB4A0',
+                  background: allLocallyActioned ? '#E1DBC9' : '#E1DBC9',
+                  border: `1px solid ${allLocallyActioned ? '#2D453044' : '#2D453033'}`,
+                  borderRadius: '8px', color: '#2D4530',
                   fontSize: '12px', cursor: activatingAll ? 'not-allowed' : 'pointer',
                   opacity: activatingAll ? 0.7 : 1,
                 }}
@@ -409,32 +409,32 @@ export default function CalendarShell({
         </div>
 
         {activateError && (
-          <div style={{ padding: '10px 16px', background: '#2a1414', border: '1px solid #e8746133', borderRadius: '8px', marginBottom: '12px', fontSize: '13px', color: '#e87461' }}>
+          <div style={{ padding: '10px 16px', background: '#E1DBC9', border: '1px solid #9b3b2f33', borderRadius: '8px', marginBottom: '12px', fontSize: '13px', color: '#9b3b2f' }}>
             {activateError}
           </div>
         )}
 
         {/* Reject form */}
         {showRejectForm && (
-          <div style={{ ...section, borderColor: '#3a3a3a', marginBottom: '16px' }}>
-            <div style={{ fontSize: '13px', color: '#888', marginBottom: '10px' }}>Describe what should change in the regenerated calendar:</div>
+          <div style={{ ...section, borderColor: '#CEC8B5', marginBottom: '16px' }}>
+            <div style={{ fontSize: '13px', color: '#5E4B3B', marginBottom: '10px' }}>Describe what should change in the regenerated calendar:</div>
             <textarea
               value={rejectFeedback}
               onChange={e => setRejectFeedback(e.target.value)}
               placeholder="e.g. Too many promotional posts. Add more educational content. Include the product launch on the 20th."
               style={{
-                width: '100%', minHeight: '72px', background: '#111',
-                border: '1px solid #2a2a2a', borderRadius: '8px',
-                color: '#e0ddd8', fontSize: '13px', padding: '10px 12px',
+                width: '100%', minHeight: '72px', background: '#F5F2EB',
+                border: '1px solid #CEC8B5', borderRadius: '8px',
+                color: '#3C3C3C', fontSize: '13px', padding: '10px 12px',
                 resize: 'vertical', lineHeight: '1.6', boxSizing: 'border-box',
               }}
             />
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '10px', marginTop: '10px' }}>
-              <button onClick={() => setShowRejectForm(false)} style={{ padding: '7px 14px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#555', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
+              <button onClick={() => setShowRejectForm(false)} style={{ padding: '7px 14px', background: 'transparent', border: '1px solid #CEC8B5', borderRadius: '8px', color: '#6B7B84', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
               <button
                 onClick={handleRejectCalendar}
                 disabled={rejecting || !rejectFeedback.trim()}
-                style={{ padding: '7px 18px', background: '#2a1414', border: '1px solid #e8746144', borderRadius: '8px', color: '#e87461', fontSize: '12px', cursor: 'pointer', opacity: rejecting || !rejectFeedback.trim() ? 0.6 : 1 }}
+                style={{ padding: '7px 18px', background: '#E1DBC9', border: '1px solid #9b3b2f44', borderRadius: '8px', color: '#9b3b2f', fontSize: '12px', cursor: 'pointer', opacity: rejecting || !rejectFeedback.trim() ? 0.6 : 1 }}
               >
                 {rejecting ? 'Sending…' : 'Reject & flag for regeneration'}
               </button>
@@ -447,51 +447,51 @@ export default function CalendarShell({
           <div style={{ ...section, padding: '16px 20px', marginBottom: '16px' }}>
             <div style={{ display: 'flex', gap: '32px', flexWrap: 'wrap', alignItems: 'flex-start' }}>
               <div>
-                <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#444', marginBottom: '10px' }}>PLATFORM</div>
+                <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#6B7B84', marginBottom: '10px' }}>PLATFORM</div>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   {Object.entries(platformCounts).sort((a, b) => b[1] - a[1]).map(([p, n]) => (
                     <div key={p} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: PLATFORM_COLORS[p] || '#555' }} />
-                      <span style={{ fontSize: '12px', color: '#888', textTransform: 'capitalize' }}>{p}</span>
-                      <span style={{ fontSize: '12px', color: '#444' }}>{n}</span>
+                      <div style={{ width: '8px', height: '8px', borderRadius: '50%', background: PLATFORM_COLORS[p] || '#6B7B84' }} />
+                      <span style={{ fontSize: '12px', color: '#5E4B3B', textTransform: 'capitalize' }}>{p}</span>
+                      <span style={{ fontSize: '12px', color: '#6B7B84' }}>{n}</span>
                     </div>
                   ))}
                 </div>
               </div>
               <div>
-                <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#444', marginBottom: '10px' }}>FORMAT</div>
+                <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#6B7B84', marginBottom: '10px' }}>FORMAT</div>
                 <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                   {Object.entries(typeCounts).sort((a, b) => b[1] - a[1]).map(([t, n]) => (
                     <div key={t} style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                      <span style={{ fontSize: '11px', color: '#555' }}>{TYPE_ICONS[t] || '▪'}</span>
-                      <span style={{ fontSize: '12px', color: '#888', textTransform: 'capitalize' }}>{t}</span>
-                      <span style={{ fontSize: '12px', color: '#444' }}>{n}</span>
+                      <span style={{ fontSize: '11px', color: '#6B7B84' }}>{TYPE_ICONS[t] || '▪'}</span>
+                      <span style={{ fontSize: '12px', color: '#5E4B3B', textTransform: 'capitalize' }}>{t}</span>
+                      <span style={{ fontSize: '12px', color: '#6B7B84' }}>{n}</span>
                     </div>
                   ))}
                 </div>
               </div>
               {Object.keys(pillarCounts).length > 0 && (
                 <div>
-                  <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#444', marginBottom: '10px' }}>PILLARS</div>
+                  <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#6B7B84', marginBottom: '10px' }}>PILLARS</div>
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
                     {Object.entries(pillarCounts).sort((a, b) => b[1] - a[1]).slice(0, 5).map(([p, n]) => (
-                      <div key={p} style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '4px', background: '#1a1a1a', border: '1px solid #2a2a2a', color: '#666', display: 'flex', alignItems: 'center', gap: '5px' }}>
-                        <span>{p}</span><span style={{ color: '#3a3a3a' }}>{n}</span>
+                      <div key={p} style={{ fontSize: '11px', padding: '2px 8px', borderRadius: '4px', background: '#E1DBC9', border: '1px solid #CEC8B5', color: '#6B7B84', display: 'flex', alignItems: 'center', gap: '5px' }}>
+                        <span>{p}</span><span style={{ color: '#CEC8B5' }}>{n}</span>
                       </div>
                     ))}
                   </div>
                 </div>
               )}
               <div style={{ marginLeft: 'auto', textAlign: 'right' }}>
-                <div style={{ fontSize: '28px', fontWeight: '300', color: '#555', lineHeight: 1 }}>{totalItems}</div>
-                <div style={{ fontSize: '10px', color: '#333', letterSpacing: '1px', marginTop: '2px' }}>TOTAL PIECES</div>
+                <div style={{ fontSize: '28px', fontWeight: '300', color: '#6B7B84', lineHeight: 1 }}>{totalItems}</div>
+                <div style={{ fontSize: '10px', color: '#6B7B84', letterSpacing: '1px', marginTop: '2px' }}>TOTAL PIECES</div>
               </div>
             </div>
             {calendar?.themes && calendar.themes.length > 0 && (
-              <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #1e1e1e', display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-                <span style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#444' }}>THEMES:</span>
+              <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #CEC8B5', display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+                <span style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#6B7B84' }}>THEMES:</span>
                 {calendar.themes.map((t: string) => (
-                  <span key={t} style={{ fontSize: '11px', padding: '2px 10px', borderRadius: '20px', background: '#1a1a1a', border: '1px solid #2a2a2a', color: '#666' }}>{t}</span>
+                  <span key={t} style={{ fontSize: '11px', padding: '2px 10px', borderRadius: '20px', background: '#E1DBC9', border: '1px solid #CEC8B5', color: '#6B7B84' }}>{t}</span>
                 ))}
               </div>
             )}
@@ -503,37 +503,37 @@ export default function CalendarShell({
           <button
             onClick={() => setBriefOpen(v => !v)}
             style={{
-              width: '100%', padding: '12px 20px', background: '#141414',
-              border: '1px solid #1e1e1e', borderRadius: briefOpen ? '12px 12px 0 0' : '12px',
-              color: '#666', fontSize: '12px', cursor: 'pointer', textAlign: 'left',
+              width: '100%', padding: '12px 20px', background: '#ffffff',
+              border: '1px solid #CEC8B5', borderRadius: briefOpen ? '12px 12px 0 0' : '12px',
+              color: '#6B7B84', fontSize: '12px', cursor: 'pointer', textAlign: 'left',
               display: 'flex', justifyContent: 'space-between', alignItems: 'center',
             }}
           >
             <span style={{ letterSpacing: '1.5px', textTransform: 'uppercase', fontSize: '10px' }}>
               Monthly strategy brief
               {(calendar?.campaign_direction || monthlyBrief) && (
-                <span style={{ marginLeft: '8px', color: '#C4956A', fontWeight: '500' }}>●</span>
+                <span style={{ marginLeft: '8px', color: '#5E4B3B', fontWeight: '500' }}>●</span>
               )}
             </span>
-            <span style={{ fontSize: '11px', color: '#3a3a3a' }}>{briefOpen ? '▲' : '▼'}</span>
+            <span style={{ fontSize: '11px', color: '#CEC8B5' }}>{briefOpen ? '▲' : '▼'}</span>
           </button>
           {briefOpen && (
-            <div style={{ padding: '16px 20px', background: '#141414', border: '1px solid #1e1e1e', borderTop: 'none', borderRadius: '0 0 12px 12px' }}>
+            <div style={{ padding: '16px 20px', background: '#ffffff', border: '1px solid #CEC8B5', borderTop: 'none', borderRadius: '0 0 12px 12px' }}>
               {calendar?.campaign_direction && (
-                <div style={{ marginBottom: '12px', padding: '10px 14px', background: '#111', borderRadius: '8px', border: '1px solid #1e1e1e' }}>
-                  <div style={{ fontSize: '10px', color: '#444', letterSpacing: '1px', marginBottom: '4px' }}>CLIENT BRIEF</div>
-                  <div style={{ fontSize: '13px', color: '#666', lineHeight: '1.6' }}>{calendar.campaign_direction}</div>
+                <div style={{ marginBottom: '12px', padding: '10px 14px', background: '#F5F2EB', borderRadius: '8px', border: '1px solid #CEC8B5' }}>
+                  <div style={{ fontSize: '10px', color: '#6B7B84', letterSpacing: '1px', marginBottom: '4px' }}>CLIENT BRIEF</div>
+                  <div style={{ fontSize: '13px', color: '#6B7B84', lineHeight: '1.6' }}>{calendar.campaign_direction}</div>
                 </div>
               )}
-              <div style={{ fontSize: '11px', color: '#444', marginBottom: '8px' }}>Operator strategy notes — included in generation:</div>
+              <div style={{ fontSize: '11px', color: '#6B7B84', marginBottom: '8px' }}>Operator strategy notes — included in generation:</div>
               <textarea
                 value={monthlyBrief}
                 onChange={e => setMonthlyBrief(e.target.value)}
                 placeholder="e.g. Summer launch month — emphasise outdoor dining, terrace reopening event on the 15th."
                 style={{
-                  width: '100%', minHeight: '72px', background: '#111',
-                  border: '1px solid #2a2a2a', borderRadius: '8px',
-                  color: '#e0ddd8', fontSize: '13px', padding: '10px 12px',
+                  width: '100%', minHeight: '72px', background: '#F5F2EB',
+                  border: '1px solid #CEC8B5', borderRadius: '8px',
+                  color: '#3C3C3C', fontSize: '13px', padding: '10px 12px',
                   resize: 'vertical', lineHeight: '1.6', boxSizing: 'border-box',
                 }}
               />
@@ -543,9 +543,9 @@ export default function CalendarShell({
                   disabled={briefSaving || !monthlyBrief.trim() || monthlyBrief === (calendar?.monthly_brief || '')}
                   style={{
                     padding: '6px 16px',
-                    background: briefSaved ? '#1a2e20' : '#1a1a1a',
-                    border: `1px solid ${briefSaved ? '#8DB4A044' : '#2a2a2a'}`,
-                    borderRadius: '8px', color: briefSaved ? '#8DB4A0' : '#888',
+                    background: briefSaved ? '#E1DBC9' : '#E1DBC9',
+                    border: `1px solid ${briefSaved ? '#2D453044' : '#CEC8B5'}`,
+                    borderRadius: '8px', color: briefSaved ? '#2D4530' : '#5E4B3B',
                     fontSize: '12px', cursor: 'pointer',
                     opacity: briefSaving || !monthlyBrief.trim() || monthlyBrief === (calendar?.monthly_brief || '') ? 0.5 : 1,
                   }}
@@ -564,7 +564,7 @@ export default function CalendarShell({
             {/* Day headers */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '3px', marginBottom: '3px' }}>
               {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map(d => (
-                <div key={d} style={{ fontSize: '10px', color: '#333', textAlign: 'center', padding: '6px 0', letterSpacing: '1px' }}>{d}</div>
+                <div key={d} style={{ fontSize: '10px', color: '#6B7B84', textAlign: 'center', padding: '6px 0', letterSpacing: '1px' }}>{d}</div>
               ))}
             </div>
 
@@ -579,8 +579,8 @@ export default function CalendarShell({
                 { status: 'failed',             label: 'Failed' },
               ] as const).map(({ status, label }) => (
                 <div key={status} style={{ display: 'flex', alignItems: 'center', gap: '5px' }}>
-                  <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: STATUS_COLORS[status] || '#555', flexShrink: 0 }} />
-                  <span style={{ fontSize: '10px', color: '#3a3a3a' }}>{label}</span>
+                  <div style={{ width: '6px', height: '6px', borderRadius: '50%', background: STATUS_COLORS[status] || '#6B7B84', flexShrink: 0 }} />
+                  <span style={{ fontSize: '10px', color: '#CEC8B5' }}>{label}</span>
                 </div>
               ))}
             </div>
@@ -601,8 +601,8 @@ export default function CalendarShell({
                     }}
                     style={{
                       minHeight: '120px',
-                      background: day ? (isSelected ? '#1a1a1a' : '#141414') : 'transparent',
-                      border: day ? `1px solid ${isSelected ? '#3a3a3a' : isToday ? '#2a2a2a' : '#1a1a1a'}` : 'none',
+                      background: day ? (isSelected ? '#E1DBC9' : '#ffffff') : 'transparent',
+                      border: day ? `1px solid ${isSelected ? '#CEC8B5' : isToday ? '#CEC8B5' : '#E1DBC9'}` : 'none',
                       borderRadius: '6px', padding: '6px',
                       cursor: day ? 'pointer' : 'default',
                     }}
@@ -610,10 +610,10 @@ export default function CalendarShell({
                     {day && (
                       <>
                         <div style={{
-                          fontSize: '11px', color: isToday ? '#f0ede6' : '#3a3a3a',
+                          fontSize: '11px', color: isToday ? '#3C3C3C' : '#CEC8B5',
                           fontWeight: isToday ? '600' : '400', marginBottom: '5px',
                           width: '20px', height: '20px', borderRadius: '50%',
-                          background: isToday ? '#2a2a2a' : 'transparent',
+                          background: isToday ? '#CEC8B5' : 'transparent',
                           display: 'flex', alignItems: 'center', justifyContent: 'center',
                         }}>
                           {day}
@@ -629,29 +629,29 @@ export default function CalendarShell({
                                 ? 'discarded'
                                 : item.status
 
-                            const statusColor = STATUS_COLORS[effectiveStatus] || '#555'
+                            const statusColor = STATUS_COLORS[effectiveStatus] || '#6B7B84'
 
                             // Left border: status-driven for terminal states, platform otherwise
                             const leftColor = ['approved', 'published'].includes(effectiveStatus)
-                              ? '#8DB4A0'
+                              ? '#2D4530'
                               : effectiveStatus === 'failed'
-                                ? '#e87461'
+                                ? '#9b3b2f'
                                 : effectiveStatus === 'in_review' || effectiveStatus === 'client_review' || effectiveStatus === 'script_review'
-                                  ? '#C4956A'
-                                  : PLATFORM_COLORS[item.platform] || '#555'
+                                  ? '#5E4B3B'
+                                  : PLATFORM_COLORS[item.platform] || '#6B7B84'
 
                             // Background tint driven by status
                             const bgColor = ['approved', 'published'].includes(effectiveStatus)
-                              ? '#0d1f0d'
+                              ? '#E1DBC9'
                               : effectiveStatus === 'failed'
-                                ? '#1f0d0d'
+                                ? '#E1DBC9'
                                 : effectiveStatus === 'in_review' || effectiveStatus === 'client_review' || effectiveStatus === 'script_review'
-                                  ? '#1f170a'
+                                  ? '#E1DBC9'
                                   : effectiveStatus === 'pending_generation' || effectiveStatus === 'generating'
-                                    ? '#0d1520'
+                                    ? '#E1DBC9'
                                     : effectiveStatus === 'discarded'
-                                      ? '#111'
-                                      : `${PLATFORM_COLORS[item.platform] || '#555'}0d`
+                                      ? '#F5F2EB'
+                                      : `${PLATFORM_COLORS[item.platform] || '#6B7B84'}0d`
 
                             return (
                               <div
@@ -666,7 +666,7 @@ export default function CalendarShell({
                                 }}
                               >
                                 <div style={{ display: 'flex', alignItems: 'center', gap: '3px', marginBottom: '1px' }}>
-                                  <span style={{ fontSize: '9px', color: PLATFORM_COLORS[item.platform] || '#555' }}>
+                                  <span style={{ fontSize: '9px', color: PLATFORM_COLORS[item.platform] || '#6B7B84' }}>
                                     {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
                                   </span>
                                   <span style={{
@@ -677,7 +677,7 @@ export default function CalendarShell({
                                 </div>
                                 {(item.title || item.pillar) && (
                                   <div style={{
-                                    fontSize: '9px', color: ['approved', 'published'].includes(effectiveStatus) ? '#5a8a6a' : '#555',
+                                    fontSize: '9px', color: ['approved', 'published'].includes(effectiveStatus) ? '#2D4530' : '#6B7B84',
                                     overflow: 'hidden', display: '-webkit-box',
                                     WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as const,
                                     lineHeight: '1.3',
@@ -701,12 +701,12 @@ export default function CalendarShell({
           {(panelItem || (selectedDay && detailItems.length > 0)) && (
             <div style={{
               position: 'sticky', top: '20px',
-              background: '#141414', border: '1px solid #1e1e1e',
+              background: '#ffffff', border: '1px solid #CEC8B5',
               borderRadius: '12px', overflow: 'hidden',
               maxHeight: 'calc(100vh - 120px)', overflowY: 'auto',
             }}>
-              <div style={{ padding: '14px 18px', borderBottom: '1px solid #1e1e1e', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontSize: '12px', color: '#555' }}>
+              <div style={{ padding: '14px 18px', borderBottom: '1px solid #CEC8B5', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '12px', color: '#6B7B84' }}>
                   {panelItem
                     ? (panelItem.scheduled_at ? formatDate(panelItem.scheduled_at) : 'Content brief')
                     : `${firstDay.toLocaleDateString('en-US', { month: 'long' })} ${selectedDay}`
@@ -714,7 +714,7 @@ export default function CalendarShell({
                 </span>
                 <button
                   onClick={() => { setSelectedItem(null); setSelectedDay(null) }}
-                  style={{ background: 'none', border: 'none', color: '#444', fontSize: '16px', cursor: 'pointer', lineHeight: 1 }}
+                  style={{ background: 'none', border: 'none', color: '#6B7B84', fontSize: '16px', cursor: 'pointer', lineHeight: 1 }}
                 >×</button>
               </div>
 
@@ -743,30 +743,30 @@ export default function CalendarShell({
                     <div
                       key={item.id}
                       onClick={() => { setSelectedItem(item); setSelectedDay(null) }}
-                      style={{ padding: '12px 18px', borderBottom: '1px solid #1a1a1a', cursor: 'pointer' }}
-                      onMouseEnter={e => (e.currentTarget.style.background = '#1a1a1a')}
+                      style={{ padding: '12px 18px', borderBottom: '1px solid #E1DBC9', cursor: 'pointer' }}
+                      onMouseEnter={e => (e.currentTarget.style.background = '#E1DBC9')}
                       onMouseLeave={e => (e.currentTarget.style.background = 'transparent')}
                     >
                       <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '6px', flexWrap: 'wrap' }}>
-                        <span style={{ fontSize: '10px', padding: '2px 7px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#555'}22`, color: PLATFORM_COLORS[item.platform] || '#666', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`, textTransform: 'capitalize' }}>
+                        <span style={{ fontSize: '10px', padding: '2px 7px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#6B7B84'}22`, color: PLATFORM_COLORS[item.platform] || '#6B7B84', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#6B7B84'}33`, textTransform: 'capitalize' }}>
                           {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
                         </span>
                         {item.pillar && (
-                          <span style={{ fontSize: '10px', color: '#444', padding: '2px 7px', background: '#1a1a1a', borderRadius: '4px', border: '1px solid #222' }}>{item.pillar}</span>
+                          <span style={{ fontSize: '10px', color: '#6B7B84', padding: '2px 7px', background: '#E1DBC9', borderRadius: '4px', border: '1px solid #ffffff' }}>{item.pillar}</span>
                         )}
-                        <span style={{ fontSize: '10px', marginLeft: 'auto', color: STATUS_COLORS[item.status] || '#444', padding: '2px 7px', borderRadius: '4px', background: `${STATUS_COLORS[item.status] || '#444'}15` }}>
+                        <span style={{ fontSize: '10px', marginLeft: 'auto', color: STATUS_COLORS[item.status] || '#6B7B84', padding: '2px 7px', borderRadius: '4px', background: `${STATUS_COLORS[item.status] || '#6B7B84'}15` }}>
                           {(itemActions[item.id] === 'approved' ? 'approved brief' : itemActions[item.id] === 'discarded' ? 'discarded' : item.status).replace(/_/g, ' ')}
                         </span>
                       </div>
                       {item.title && (
-                        <div style={{ fontSize: '13px', color: '#ccc', fontWeight: '500', marginBottom: '4px', lineHeight: '1.3' }}>{item.title}</div>
+                        <div style={{ fontSize: '13px', color: '#6B7B84', fontWeight: '500', marginBottom: '4px', lineHeight: '1.3' }}>{item.title}</div>
                       )}
                       {item.direction && (
-                        <div style={{ fontSize: '12px', color: '#555', lineHeight: '1.5', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' as const }}>
+                        <div style={{ fontSize: '12px', color: '#6B7B84', lineHeight: '1.5', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical' as const }}>
                           {item.direction}
                         </div>
                       )}
-                      <div style={{ fontSize: '11px', color: '#3a3a3a', marginTop: '6px' }}>Click for full brief →</div>
+                      <div style={{ fontSize: '11px', color: '#CEC8B5', marginTop: '6px' }}>Click for full brief →</div>
                     </div>
                   ))}
                 </div>
@@ -779,11 +779,11 @@ export default function CalendarShell({
         {draftItems.length > 0 && !generationTriggered && (
           <div style={{ marginTop: '32px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <div style={{ fontSize: '11px', letterSpacing: '1.5px', color: '#444' }}>
+              <div style={{ fontSize: '11px', letterSpacing: '1.5px', color: '#6B7B84' }}>
                 CONTENT PIECES — REVIEW BRIEFS BEFORE GENERATING
               </div>
               {locallyActioned > 0 && (
-                <div style={{ fontSize: '12px', color: '#8DB4A0' }}>
+                <div style={{ fontSize: '12px', color: '#2D4530' }}>
                   {locallyActioned} / {draftItems.length} approved
                 </div>
               )}
@@ -812,11 +812,11 @@ export default function CalendarShell({
 
             {/* All approved message */}
             {allLocallyActioned && (
-              <div style={{ marginTop: '20px', padding: '16px 20px', background: '#0f1e16', border: '1px solid #8DB4A033', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '12px' }}>
+              <div style={{ marginTop: '20px', padding: '16px 20px', background: '#E1DBC9', border: '1px solid #2D453033', borderRadius: '12px', display: 'flex', alignItems: 'center', gap: '12px' }}>
                 <span style={{ fontSize: '16px' }}>✓</span>
                 <div>
-                  <div style={{ fontSize: '13px', color: '#8DB4A0', marginBottom: '2px' }}>All items reviewed — starting content generation</div>
-                  <div style={{ fontSize: '12px', color: '#555' }}>Items approved individually. n8n will pick them up shortly.</div>
+                  <div style={{ fontSize: '13px', color: '#2D4530', marginBottom: '2px' }}>All items reviewed — starting content generation</div>
+                  <div style={{ fontSize: '12px', color: '#6B7B84' }}>Items approved individually. n8n will pick them up shortly.</div>
                 </div>
               </div>
             )}
@@ -826,31 +826,31 @@ export default function CalendarShell({
         {/* ── Generating (in-flight) ───────────────────────────────────────── */}
         {inFlightItems.length > 0 && (
           <div style={{ marginTop: '32px' }}>
-            <div style={{ fontSize: '11px', letterSpacing: '1.5px', color: '#444', marginBottom: '12px' }}>
+            <div style={{ fontSize: '11px', letterSpacing: '1.5px', color: '#6B7B84', marginBottom: '12px' }}>
               GENERATING — IN PROGRESS
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {inFlightItems.map(item => (
                 <div key={item.id} style={{
                   display: 'flex', alignItems: 'center', gap: '14px',
-                  padding: '14px 18px', background: '#0d1520',
-                  border: '1px solid #8AA8D422', borderRadius: '10px',
+                  padding: '14px 18px', background: '#E1DBC9',
+                  border: '1px solid #6B7B8422', borderRadius: '10px',
                 }}>
                   <div style={{
                     width: '8px', height: '8px', borderRadius: '50%',
-                    background: '#8AA8D4', flexShrink: 0,
+                    background: '#6B7B84', flexShrink: 0,
                     animation: 'pulse 1.5s ease-in-out infinite',
                   }} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '4px', flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: '10px', padding: '2px 7px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#555'}22`, color: PLATFORM_COLORS[item.platform] || '#666', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`, textTransform: 'capitalize' }}>
+                      <span style={{ fontSize: '10px', padding: '2px 7px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#6B7B84'}22`, color: PLATFORM_COLORS[item.platform] || '#6B7B84', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#6B7B84'}33`, textTransform: 'capitalize' }}>
                         {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
                       </span>
-                      {item.scheduled_at && <span style={{ fontSize: '10px', color: '#3a3a3a' }}>{formatShort(item.scheduled_at)}</span>}
+                      {item.scheduled_at && <span style={{ fontSize: '10px', color: '#CEC8B5' }}>{formatShort(item.scheduled_at)}</span>}
                     </div>
-                    {item.title && <div style={{ fontSize: '13px', color: '#8AA8D4', fontWeight: '500' }}>{item.title}</div>}
+                    {item.title && <div style={{ fontSize: '13px', color: '#6B7B84', fontWeight: '500' }}>{item.title}</div>}
                   </div>
-                  <span style={{ fontSize: '11px', color: '#8AA8D4', whiteSpace: 'nowrap' }}>Generating…</span>
+                  <span style={{ fontSize: '11px', color: '#6B7B84', whiteSpace: 'nowrap' }}>Generating…</span>
                 </div>
               ))}
             </div>
@@ -860,32 +860,32 @@ export default function CalendarShell({
         {/* ── Failed items ──────────────────────────────────────────────────── */}
         {failedItems.length > 0 && (
           <div style={{ marginTop: '24px' }}>
-            <div style={{ fontSize: '11px', letterSpacing: '1.5px', color: '#e87461', marginBottom: '12px' }}>
+            <div style={{ fontSize: '11px', letterSpacing: '1.5px', color: '#9b3b2f', marginBottom: '12px' }}>
               FAILED — CLICK RETRY TO REGENERATE
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {failedItems.map(item => (
                 <div key={item.id} style={{
                   display: 'flex', alignItems: 'center', gap: '14px',
-                  padding: '14px 18px', background: '#1a0d0d',
-                  border: '1px solid #e8746122', borderRadius: '10px',
+                  padding: '14px 18px', background: '#E1DBC9',
+                  border: '1px solid #9b3b2f22', borderRadius: '10px',
                 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '4px', flexWrap: 'wrap' }}>
-                      <span style={{ fontSize: '10px', padding: '2px 7px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#555'}22`, color: PLATFORM_COLORS[item.platform] || '#666', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`, textTransform: 'capitalize' }}>
+                      <span style={{ fontSize: '10px', padding: '2px 7px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#6B7B84'}22`, color: PLATFORM_COLORS[item.platform] || '#6B7B84', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#6B7B84'}33`, textTransform: 'capitalize' }}>
                         {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
                       </span>
-                      {item.scheduled_at && <span style={{ fontSize: '10px', color: '#3a3a3a' }}>{formatShort(item.scheduled_at)}</span>}
+                      {item.scheduled_at && <span style={{ fontSize: '10px', color: '#CEC8B5' }}>{formatShort(item.scheduled_at)}</span>}
                     </div>
-                    {item.title && <div style={{ fontSize: '13px', color: '#e87461', marginBottom: '2px' }}>{item.title}</div>}
-                    <div style={{ fontSize: '11px', color: '#555' }}>Generation failed — click Retry to try again</div>
+                    {item.title && <div style={{ fontSize: '13px', color: '#9b3b2f', marginBottom: '2px' }}>{item.title}</div>}
+                    <div style={{ fontSize: '11px', color: '#6B7B84' }}>Generation failed — click Retry to try again</div>
                   </div>
                   <button
                     onClick={() => handleApproveItem(item.id)}
                     disabled={itemActions[item.id] === 'approving'}
                     style={{
-                      padding: '7px 14px', background: '#2a1414', border: '1px solid #e8746144',
-                      borderRadius: '7px', color: '#e87461', fontSize: '12px',
+                      padding: '7px 14px', background: '#E1DBC9', border: '1px solid #9b3b2f44',
+                      borderRadius: '7px', color: '#9b3b2f', fontSize: '12px',
                       cursor: 'pointer', whiteSpace: 'nowrap',
                       opacity: itemActions[item.id] === 'approving' ? 0.6 : 1,
                     }}
@@ -901,12 +901,12 @@ export default function CalendarShell({
         {/* ── Generated content ─────────────────────────────────────────────── */}
         {generatedItems.length > 0 && (
           <div style={{ marginTop: '32px' }}>
-            <div style={{ fontSize: '11px', letterSpacing: '1.5px', color: '#444', marginBottom: '16px' }}>
+            <div style={{ fontSize: '11px', letterSpacing: '1.5px', color: '#6B7B84', marginBottom: '16px' }}>
               GENERATED CONTENT
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {generatedItems.map(item => {
-                const sc = STATUS_COLORS[item.status] || '#555'
+                const sc = STATUS_COLORS[item.status] || '#6B7B84'
                 const isApproved = item.status === 'approved'
                 const isPublished = item.status === 'published'
                 return (
@@ -914,8 +914,8 @@ export default function CalendarShell({
                     <div style={{
                       display: 'grid', gridTemplateColumns: '4px 1fr auto',
                       gap: '0', alignItems: 'stretch',
-                      background: isApproved || isPublished ? '#0d1a0d' : '#111',
-                      border: `1px solid ${isApproved || isPublished ? '#8DB4A022' : '#1a1a1a'}`,
+                      background: isApproved || isPublished ? '#E1DBC9' : '#F5F2EB',
+                      border: `1px solid ${isApproved || isPublished ? '#2D453022' : '#E1DBC9'}`,
                       borderRadius: '10px', overflow: 'hidden',
                     }}>
                       {/* Status strip */}
@@ -923,19 +923,19 @@ export default function CalendarShell({
                       {/* Content */}
                       <div style={{ padding: '12px 14px' }}>
                         <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '5px', flexWrap: 'wrap' }}>
-                          <span style={{ fontSize: '10px', padding: '2px 7px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#555'}22`, color: PLATFORM_COLORS[item.platform] || '#666', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`, textTransform: 'capitalize' }}>
+                          <span style={{ fontSize: '10px', padding: '2px 7px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#6B7B84'}22`, color: PLATFORM_COLORS[item.platform] || '#6B7B84', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#6B7B84'}33`, textTransform: 'capitalize' }}>
                             {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
                           </span>
-                          {item.pillar && <span style={{ fontSize: '10px', color: '#444', padding: '2px 7px', background: '#1a1a1a', borderRadius: '4px', border: '1px solid #222' }}>{item.pillar}</span>}
-                          {item.scheduled_at && <span style={{ fontSize: '10px', color: '#3a3a3a' }}>{formatShort(item.scheduled_at)}</span>}
+                          {item.pillar && <span style={{ fontSize: '10px', color: '#6B7B84', padding: '2px 7px', background: '#E1DBC9', borderRadius: '4px', border: '1px solid #ffffff' }}>{item.pillar}</span>}
+                          {item.scheduled_at && <span style={{ fontSize: '10px', color: '#CEC8B5' }}>{formatShort(item.scheduled_at)}</span>}
                         </div>
                         {item.title && (
-                          <div style={{ fontSize: '13px', color: isApproved || isPublished ? '#8DB4A0' : '#ccc', fontWeight: '500', marginBottom: '3px' }}>
+                          <div style={{ fontSize: '13px', color: isApproved || isPublished ? '#2D4530' : '#6B7B84', fontWeight: '500', marginBottom: '3px' }}>
                             {item.title}
                           </div>
                         )}
                         {item.caption && !isApproved && !isPublished && (
-                          <div style={{ fontSize: '11px', color: '#444', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical' as const }}>
+                          <div style={{ fontSize: '11px', color: '#6B7B84', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 1, WebkitBoxOrient: 'vertical' as const }}>
                             {item.caption}
                           </div>
                         )}
@@ -959,12 +959,12 @@ export default function CalendarShell({
 
         {/* ── Generating state ──────────────────────────────────────────────── */}
         {generationTriggered && generatedItems.length === 0 && (
-          <div style={{ marginTop: '24px', padding: '20px 24px', background: '#0f1e16', border: '1px solid #8DB4A033', borderRadius: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div style={{ marginTop: '24px', padding: '20px 24px', background: '#E1DBC9', border: '1px solid #2D453033', borderRadius: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
-              <div style={{ fontSize: '13px', color: '#8DB4A0', marginBottom: '4px' }}>Content generation in progress</div>
-              <div style={{ fontSize: '12px', color: '#555' }}>n8n is generating captions and images. Pieces will appear in the review queue as they finish (2 at a time, every 5 min).</div>
+              <div style={{ fontSize: '13px', color: '#2D4530', marginBottom: '4px' }}>Content generation in progress</div>
+              <div style={{ fontSize: '12px', color: '#6B7B84' }}>n8n is generating captions and images. Pieces will appear in the review queue as they finish (2 at a time, every 5 min).</div>
             </div>
-            <Link href="/dashboard" style={{ padding: '7px 16px', background: '#1a2e20', border: '1px solid #8DB4A033', borderRadius: '8px', color: '#8DB4A0', fontSize: '12px', textDecoration: 'none', whiteSpace: 'nowrap' }}>
+            <Link href="/dashboard" style={{ padding: '7px 16px', background: '#E1DBC9', border: '1px solid #2D453033', borderRadius: '8px', color: '#2D4530', fontSize: '12px', textDecoration: 'none', whiteSpace: 'nowrap' }}>
               Review queue →
             </Link>
           </div>
@@ -974,40 +974,40 @@ export default function CalendarShell({
         {/* Published items survive a reset and are shown above; this form       */}
         {/* appears so the operator can fill in the remaining slots.             */}
         {!calendar && !generatingCalendar && (
-          <div style={{ marginTop: '32px', background: '#141414', border: '1px solid #1e1e1e', borderRadius: '12px', padding: '32px' }}>
-            <div style={{ fontSize: '14px', color: '#555', marginBottom: '6px' }}>
+          <div style={{ marginTop: '32px', background: '#ffffff', border: '1px solid #CEC8B5', borderRadius: '12px', padding: '32px' }}>
+            <div style={{ fontSize: '14px', color: '#6B7B84', marginBottom: '6px' }}>
               {generatedItems.length > 0
                 ? `${generatedItems.length} published piece${generatedItems.length > 1 ? 's' : ''} kept — generate the remaining ${monthName} slots`
                 : `No calendar generated yet for ${monthName}`}
             </div>
-            <div style={{ fontSize: '12px', color: '#333', marginBottom: '24px' }}>
+            <div style={{ fontSize: '12px', color: '#6B7B84', marginBottom: '24px' }}>
               {generatedItems.length > 0
                 ? 'Published items will be kept and factored in — Claude will fill the remaining slots without duplicating topics.'
                 : 'Generate a full content plan with Claude — items arrive as drafts for you to review and approve.'}
             </div>
             <div style={{ marginBottom: '16px' }}>
-              <div style={{ fontSize: '11px', letterSpacing: '1.5px', color: '#3a3a3a', marginBottom: '8px' }}>MONTHLY BRIEF (optional)</div>
+              <div style={{ fontSize: '11px', letterSpacing: '1.5px', color: '#CEC8B5', marginBottom: '8px' }}>MONTHLY BRIEF (optional)</div>
               <textarea
                 value={generateBrief}
                 onChange={e => setGenerateBrief(e.target.value)}
                 placeholder="e.g. Focus on summer menu launch, include the terrace opening event on the 15th, less promotional tone this month."
                 style={{
-                  width: '100%', minHeight: '72px', background: '#111',
-                  border: '1px solid #2a2a2a', borderRadius: '8px',
-                  color: '#e0ddd8', fontSize: '13px', padding: '10px 12px',
+                  width: '100%', minHeight: '72px', background: '#F5F2EB',
+                  border: '1px solid #CEC8B5', borderRadius: '8px',
+                  color: '#3C3C3C', fontSize: '13px', padding: '10px 12px',
                   resize: 'vertical', lineHeight: '1.6', boxSizing: 'border-box',
                 }}
               />
             </div>
             {generateError && (
-              <div style={{ padding: '10px 14px', background: '#2a1414', border: '1px solid #e8746133', borderRadius: '8px', marginBottom: '12px', fontSize: '13px', color: '#e87461' }}>
+              <div style={{ padding: '10px 14px', background: '#E1DBC9', border: '1px solid #9b3b2f33', borderRadius: '8px', marginBottom: '12px', fontSize: '13px', color: '#9b3b2f' }}>
                 {generateError}
               </div>
             )}
             <button
               onClick={handleGenerateCalendar}
               style={{
-                padding: '10px 24px', background: '#f0ede6', color: '#0f0f0f',
+                padding: '10px 24px', background: '#3C3C3C', color: '#F5F2EB',
                 border: 'none', borderRadius: '8px', fontSize: '13px',
                 fontWeight: '500', cursor: 'pointer',
               }}
@@ -1018,9 +1018,9 @@ export default function CalendarShell({
         )}
 
         {generatingCalendar && (
-          <div style={{ marginTop: '32px', padding: '32px', background: '#0f1e16', border: '1px solid #8DB4A033', borderRadius: '12px', textAlign: 'center' }}>
-            <div style={{ fontSize: '13px', color: '#8DB4A0', marginBottom: '6px' }}>Generating content calendar…</div>
-            <div style={{ fontSize: '12px', color: '#555' }}>Claude is planning {monthName} — this takes 20-40 seconds.</div>
+          <div style={{ marginTop: '32px', padding: '32px', background: '#E1DBC9', border: '1px solid #2D453033', borderRadius: '12px', textAlign: 'center' }}>
+            <div style={{ fontSize: '13px', color: '#2D4530', marginBottom: '6px' }}>Generating content calendar…</div>
+            <div style={{ fontSize: '12px', color: '#6B7B84' }}>Claude is planning {monthName} — this takes 20-40 seconds.</div>
           </div>
         )}
 
@@ -1058,52 +1058,52 @@ function ItemDetailPanel({
   return (
     <div style={{ padding: '16px 18px' }}>
       <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap' }}>
-        <span style={{ fontSize: '11px', padding: '3px 8px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#555'}22`, color: PLATFORM_COLORS[item.platform] || '#666', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`, textTransform: 'capitalize' }}>
+        <span style={{ fontSize: '11px', padding: '3px 8px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#6B7B84'}22`, color: PLATFORM_COLORS[item.platform] || '#6B7B84', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#6B7B84'}33`, textTransform: 'capitalize' }}>
           {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
         </span>
         {item.pillar && (
-          <span style={{ fontSize: '11px', color: '#444', padding: '3px 8px', background: '#1a1a1a', borderRadius: '4px', border: '1px solid #222' }}>{item.pillar}</span>
+          <span style={{ fontSize: '11px', color: '#6B7B84', padding: '3px 8px', background: '#E1DBC9', borderRadius: '4px', border: '1px solid #ffffff' }}>{item.pillar}</span>
         )}
-        <span style={{ fontSize: '11px', padding: '3px 8px', borderRadius: '4px', marginLeft: 'auto', color: localAction === 'approved' ? '#8DB4A0' : localAction === 'discarded' ? '#555' : STATUS_COLORS[item.status] || '#444', background: `${localAction === 'approved' ? '#8DB4A0' : localAction === 'discarded' ? '#555' : STATUS_COLORS[item.status] || '#444'}15` }}>
+        <span style={{ fontSize: '11px', padding: '3px 8px', borderRadius: '4px', marginLeft: 'auto', color: localAction === 'approved' ? '#2D4530' : localAction === 'discarded' ? '#6B7B84' : STATUS_COLORS[item.status] || '#6B7B84', background: `${localAction === 'approved' ? '#2D4530' : localAction === 'discarded' ? '#6B7B84' : STATUS_COLORS[item.status] || '#6B7B84'}15` }}>
           {localAction === 'approved' ? 'brief approved' : localAction === 'discarded' ? 'discarded' : item.status.replace(/_/g, ' ')}
         </span>
       </div>
 
       {item.scheduled_at && (
-        <div style={{ fontSize: '11px', color: '#444', marginBottom: '12px' }}>{formatShort(item.scheduled_at)}</div>
+        <div style={{ fontSize: '11px', color: '#6B7B84', marginBottom: '12px' }}>{formatShort(item.scheduled_at)}</div>
       )}
 
       {item.title && (
-        <div style={{ fontSize: '16px', fontWeight: '500', color: '#e0ddd6', marginBottom: '12px', lineHeight: '1.4' }}>
+        <div style={{ fontSize: '16px', fontWeight: '500', color: '#3C3C3C', marginBottom: '12px', lineHeight: '1.4' }}>
           {item.title}
         </div>
       )}
 
       {item.direction && (
         <>
-          <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#3a3a3a', marginBottom: '6px' }}>CREATIVE BRIEF</div>
-          <div style={{ fontSize: '13px', color: '#777', lineHeight: '1.75', marginBottom: '14px' }}>{item.direction}</div>
+          <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#CEC8B5', marginBottom: '6px' }}>CREATIVE BRIEF</div>
+          <div style={{ fontSize: '13px', color: '#6B7B84', lineHeight: '1.75', marginBottom: '14px' }}>{item.direction}</div>
         </>
       )}
 
       {item.rationale && (
-        <div style={{ padding: '10px 12px', background: '#111', borderRadius: '8px', border: '1px solid #1e1e1e', marginBottom: '16px' }}>
-          <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#3a3a3a', marginBottom: '4px' }}>WHY THIS PIECE</div>
-          <div style={{ fontSize: '12px', color: '#555', lineHeight: '1.65', fontStyle: 'italic' }}>{item.rationale}</div>
+        <div style={{ padding: '10px 12px', background: '#F5F2EB', borderRadius: '8px', border: '1px solid #CEC8B5', marginBottom: '16px' }}>
+          <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#CEC8B5', marginBottom: '4px' }}>WHY THIS PIECE</div>
+          <div style={{ fontSize: '12px', color: '#6B7B84', lineHeight: '1.65', fontStyle: 'italic' }}>{item.rationale}</div>
         </div>
       )}
 
       {item.caption && (
         <div style={{ marginBottom: '16px' }}>
-          <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#3a3a3a', marginBottom: '6px' }}>CAPTION PREVIEW</div>
-          <div style={{ fontSize: '12px', color: '#666', lineHeight: '1.6', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical' as const }}>
+          <div style={{ fontSize: '10px', letterSpacing: '1.5px', color: '#CEC8B5', marginBottom: '6px' }}>CAPTION PREVIEW</div>
+          <div style={{ fontSize: '12px', color: '#6B7B84', lineHeight: '1.6', overflow: 'hidden', display: '-webkit-box', WebkitLineClamp: 4, WebkitBoxOrient: 'vertical' as const }}>
             {item.caption}
           </div>
         </div>
       )}
 
       {!!item.brief_revision_count && item.brief_revision_count > 0 && (
-        <div style={{ marginBottom: '10px', fontSize: '10px', color: '#C4956A', letterSpacing: '1px' }}>
+        <div style={{ marginBottom: '10px', fontSize: '10px', color: '#5E4B3B', letterSpacing: '1px' }}>
           REVISED ×{item.brief_revision_count}
         </div>
       )}
@@ -1113,21 +1113,21 @@ function ItemDetailPanel({
           <button
             onClick={onApprove}
             disabled={localAction === 'approving'}
-            style={{ flex: 1, minWidth: '120px', padding: '8px 12px', background: '#0a1a0a', border: '1px solid #8DB4A033', borderRadius: '8px', color: '#8DB4A0', fontSize: '12px', cursor: 'pointer', opacity: localAction === 'approving' ? 0.6 : 1 }}
+            style={{ flex: 1, minWidth: '120px', padding: '8px 12px', background: '#E1DBC9', border: '1px solid #2D453033', borderRadius: '8px', color: '#2D4530', fontSize: '12px', cursor: 'pointer', opacity: localAction === 'approving' ? 0.6 : 1 }}
           >
             {localAction === 'approving' ? 'Approving…' : 'Approve brief ✓'}
           </button>
           {onRevise && (
             <button
               onClick={() => setReviseOpen(reviseOpen === item.id ? null : item.id)}
-              style={{ padding: '8px 12px', background: 'transparent', border: '1px solid #C4956A33', borderRadius: '8px', color: '#C4956A', fontSize: '12px', cursor: 'pointer' }}
+              style={{ padding: '8px 12px', background: 'transparent', border: '1px solid #5E4B3B33', borderRadius: '8px', color: '#5E4B3B', fontSize: '12px', cursor: 'pointer' }}
             >
               💬 Revise
             </button>
           )}
           <button
             onClick={() => setDiscardOpen(discardOpen === item.id ? null : item.id)}
-            style={{ padding: '8px 12px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#444', fontSize: '12px', cursor: 'pointer' }}
+            style={{ padding: '8px 12px', background: 'transparent', border: '1px solid #CEC8B5', borderRadius: '8px', color: '#6B7B84', fontSize: '12px', cursor: 'pointer' }}
           >
             Discard
           </button>
@@ -1135,21 +1135,21 @@ function ItemDetailPanel({
       )}
 
       {reviseOpen === item.id && !isDone && onRevise && (
-        <div style={{ background: '#111', border: '1px solid #2a2a2a', borderRadius: '8px', padding: '12px', marginBottom: '12px' }}>
-          <div style={{ fontSize: '12px', color: '#555', marginBottom: '8px' }}>What should change in this brief?</div>
+        <div style={{ background: '#F5F2EB', border: '1px solid #CEC8B5', borderRadius: '8px', padding: '12px', marginBottom: '12px' }}>
+          <div style={{ fontSize: '12px', color: '#6B7B84', marginBottom: '8px' }}>What should change in this brief?</div>
           <textarea
             value={reviseNote}
             onChange={e => onReviseNoteChange(e.target.value)}
             placeholder="e.g. Make it about Sunday family rituals instead of weeknight cooking. Less promotional, more storytelling."
             rows={3}
-            style={{ width: '100%', background: '#0f0f0f', border: '1px solid #2a2a2a', borderRadius: '6px', color: '#e0ddd8', fontSize: '12px', padding: '7px 10px', boxSizing: 'border-box', resize: 'vertical' }}
+            style={{ width: '100%', background: '#F5F2EB', border: '1px solid #CEC8B5', borderRadius: '6px', color: '#3C3C3C', fontSize: '12px', padding: '7px 10px', boxSizing: 'border-box', resize: 'vertical' }}
           />
           <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-            <button onClick={() => setReviseOpen(null)} style={{ flex: 1, padding: '7px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '6px', color: '#555', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
+            <button onClick={() => setReviseOpen(null)} style={{ flex: 1, padding: '7px', background: 'transparent', border: '1px solid #CEC8B5', borderRadius: '6px', color: '#6B7B84', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
             <button
               onClick={onRevise}
               disabled={localAction === 'revising' || !reviseNote.trim()}
-              style={{ flex: 1, padding: '7px', background: '#1a1409', border: '1px solid #C4956A33', borderRadius: '6px', color: '#C4956A', fontSize: '12px', cursor: 'pointer', opacity: !reviseNote.trim() ? 0.5 : 1 }}
+              style={{ flex: 1, padding: '7px', background: '#E1DBC9', border: '1px solid #5E4B3B33', borderRadius: '6px', color: '#5E4B3B', fontSize: '12px', cursor: 'pointer', opacity: !reviseNote.trim() ? 0.5 : 1 }}
             >
               {localAction === 'revising' ? 'Rewriting…' : 'Rewrite brief'}
             </button>
@@ -1158,24 +1158,24 @@ function ItemDetailPanel({
       )}
 
       {!isDone && item.status !== 'draft' && (
-        <Link href={`/clients/${clientId}/content/${item.id}`} style={{ display: 'block', textAlign: 'center', padding: '8px 12px', background: '#1a1a1a', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#888', fontSize: '12px', textDecoration: 'none', marginBottom: '12px' }}>
+        <Link href={`/clients/${clientId}/content/${item.id}`} style={{ display: 'block', textAlign: 'center', padding: '8px 12px', background: '#E1DBC9', border: '1px solid #CEC8B5', borderRadius: '8px', color: '#5E4B3B', fontSize: '12px', textDecoration: 'none', marginBottom: '12px' }}>
           Open full review →
         </Link>
       )}
 
       {discardOpen === item.id && !isDone && (
-        <div style={{ background: '#111', border: '1px solid #2a2a2a', borderRadius: '8px', padding: '12px' }}>
-          <div style={{ fontSize: '12px', color: '#555', marginBottom: '8px' }}>Add a note (optional):</div>
+        <div style={{ background: '#F5F2EB', border: '1px solid #CEC8B5', borderRadius: '8px', padding: '12px' }}>
+          <div style={{ fontSize: '12px', color: '#6B7B84', marginBottom: '8px' }}>Add a note (optional):</div>
           <input
             type="text"
             value={note}
             onChange={e => onNoteChange(e.target.value)}
             placeholder="Too promotional, wrong timing, etc."
-            style={{ width: '100%', background: '#0f0f0f', border: '1px solid #2a2a2a', borderRadius: '6px', color: '#e0ddd8', fontSize: '12px', padding: '7px 10px', boxSizing: 'border-box' }}
+            style={{ width: '100%', background: '#F5F2EB', border: '1px solid #CEC8B5', borderRadius: '6px', color: '#3C3C3C', fontSize: '12px', padding: '7px 10px', boxSizing: 'border-box' }}
           />
           <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-            <button onClick={() => setDiscardOpen(null)} style={{ flex: 1, padding: '7px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '6px', color: '#555', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
-            <button onClick={onDiscard} disabled={localAction === 'discarding'} style={{ flex: 1, padding: '7px', background: '#2a1414', border: '1px solid #e8746133', borderRadius: '6px', color: '#e87461', fontSize: '12px', cursor: 'pointer' }}>
+            <button onClick={() => setDiscardOpen(null)} style={{ flex: 1, padding: '7px', background: 'transparent', border: '1px solid #CEC8B5', borderRadius: '6px', color: '#6B7B84', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
+            <button onClick={onDiscard} disabled={localAction === 'discarding'} style={{ flex: 1, padding: '7px', background: '#E1DBC9', border: '1px solid #9b3b2f33', borderRadius: '6px', color: '#9b3b2f', fontSize: '12px', cursor: 'pointer' }}>
               {localAction === 'discarding' ? 'Removing…' : 'Confirm discard'}
             </button>
           </div>
@@ -1213,8 +1213,8 @@ function DraftCard({
 
   return (
     <div style={{
-      background: isApproved ? '#0a150a' : isDiscarded ? '#111' : '#111',
-      border: `1px solid ${isApproved ? '#8DB4A033' : isDiscarded ? '#222' : '#1e1e1e'}`,
+      background: isApproved ? '#E1DBC9' : isDiscarded ? '#F5F2EB' : '#F5F2EB',
+      border: `1px solid ${isApproved ? '#2D453033' : isDiscarded ? '#ffffff' : '#CEC8B5'}`,
       borderRadius: '10px', padding: '18px 20px',
       opacity: isDone ? 0.65 : 1,
       transition: 'opacity 0.2s, border-color 0.2s',
@@ -1222,43 +1222,43 @@ function DraftCard({
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '16px' }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap' }}>
-            <span style={{ fontSize: '10px', color: '#444' }}>
+            <span style={{ fontSize: '10px', color: '#6B7B84' }}>
               {item.scheduled_at ? formatShort(item.scheduled_at) : '—'}
             </span>
-            <span style={{ fontSize: '10px', padding: '2px 8px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#555'}22`, color: PLATFORM_COLORS[item.platform] || '#666', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#555'}33`, textTransform: 'capitalize' }}>
+            <span style={{ fontSize: '10px', padding: '2px 8px', borderRadius: '4px', background: `${PLATFORM_COLORS[item.platform] || '#6B7B84'}22`, color: PLATFORM_COLORS[item.platform] || '#6B7B84', border: `1px solid ${PLATFORM_COLORS[item.platform] || '#6B7B84'}33`, textTransform: 'capitalize' }}>
               {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
             </span>
             {item.pillar && (
-              <span style={{ fontSize: '10px', color: '#444', padding: '2px 8px', background: '#1a1a1a', borderRadius: '4px', border: '1px solid #222' }}>
+              <span style={{ fontSize: '10px', color: '#6B7B84', padding: '2px 8px', background: '#E1DBC9', borderRadius: '4px', border: '1px solid #ffffff' }}>
                 {item.pillar}
               </span>
             )}
             {isDone && (
-              <span style={{ fontSize: '10px', marginLeft: 'auto', color: isApproved ? '#8DB4A0' : '#444', padding: '2px 8px', background: isApproved ? '#8DB4A015' : '#1a1a1a', borderRadius: '4px', border: `1px solid ${isApproved ? '#8DB4A033' : '#222'}` }}>
+              <span style={{ fontSize: '10px', marginLeft: 'auto', color: isApproved ? '#2D4530' : '#6B7B84', padding: '2px 8px', background: isApproved ? '#2D453015' : '#E1DBC9', borderRadius: '4px', border: `1px solid ${isApproved ? '#2D453033' : '#ffffff'}` }}>
                 {isApproved ? '✓ Brief approved' : '✕ Discarded'}
               </span>
             )}
             {!isDone && item.status === 'pending_generation' && (
-              <span style={{ fontSize: '10px', marginLeft: 'auto', color: '#8AA8D4', padding: '2px 8px', background: '#8AA8D415', borderRadius: '4px', border: '1px solid #8AA8D433' }}>
+              <span style={{ fontSize: '10px', marginLeft: 'auto', color: '#6B7B84', padding: '2px 8px', background: '#6B7B8415', borderRadius: '4px', border: '1px solid #6B7B8433' }}>
                 ⏳ Generation stuck
               </span>
             )}
           </div>
 
           {item.title && (
-            <div style={{ fontSize: '14px', fontWeight: '500', color: isDone ? '#555' : '#e0ddd6', marginBottom: '8px', lineHeight: '1.4' }}>
+            <div style={{ fontSize: '14px', fontWeight: '500', color: isDone ? '#6B7B84' : '#3C3C3C', marginBottom: '8px', lineHeight: '1.4' }}>
               {item.title}
             </div>
           )}
 
           {item.direction && (
-            <div style={{ fontSize: '13px', color: isDone ? '#3a3a3a' : '#666', lineHeight: '1.7', marginBottom: item.rationale ? '10px' : 0 }}>
+            <div style={{ fontSize: '13px', color: isDone ? '#CEC8B5' : '#6B7B84', lineHeight: '1.7', marginBottom: item.rationale ? '10px' : 0 }}>
               {item.direction}
             </div>
           )}
 
           {item.rationale && (
-            <div style={{ fontSize: '12px', color: '#3a3a3a', lineHeight: '1.6', fontStyle: 'italic', paddingTop: '8px', borderTop: '1px solid #1e1e1e', marginTop: '4px' }}>
+            <div style={{ fontSize: '12px', color: '#CEC8B5', lineHeight: '1.6', fontStyle: 'italic', paddingTop: '8px', borderTop: '1px solid #CEC8B5', marginTop: '4px' }}>
               {item.rationale}
             </div>
           )}
@@ -1272,10 +1272,10 @@ function DraftCard({
               disabled={localAction === 'approving'}
               style={{
                 padding: '8px 14px',
-                background: item.status === 'pending_generation' ? '#0a1220' : '#0a1a0a',
-                border: `1px solid ${item.status === 'pending_generation' ? '#8AA8D433' : '#8DB4A033'}`,
+                background: item.status === 'pending_generation' ? '#E1DBC9' : '#E1DBC9',
+                border: `1px solid ${item.status === 'pending_generation' ? '#6B7B8433' : '#2D453033'}`,
                 borderRadius: '7px',
-                color: item.status === 'pending_generation' ? '#8AA8D4' : '#8DB4A0',
+                color: item.status === 'pending_generation' ? '#6B7B84' : '#2D4530',
                 fontSize: '12px', cursor: 'pointer',
                 opacity: localAction === 'approving' ? 0.6 : 1,
                 whiteSpace: 'nowrap',
@@ -1287,14 +1287,14 @@ function DraftCard({
               <button
                 onClick={() => setReviseOpen(reviseOpen === item.id ? null : item.id)}
                 disabled={localAction === 'revising'}
-                style={{ padding: '8px 14px', background: 'transparent', border: '1px solid #C4956A33', borderRadius: '7px', color: '#C4956A', fontSize: '12px', cursor: 'pointer' }}
+                style={{ padding: '8px 14px', background: 'transparent', border: '1px solid #5E4B3B33', borderRadius: '7px', color: '#5E4B3B', fontSize: '12px', cursor: 'pointer' }}
               >
                 💬 Revise
               </button>
             )}
             <button
               onClick={() => setDiscardOpen(discardOpen === item.id ? null : item.id)}
-              style={{ padding: '8px 14px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '7px', color: '#444', fontSize: '12px', cursor: 'pointer' }}
+              style={{ padding: '8px 14px', background: 'transparent', border: '1px solid #CEC8B5', borderRadius: '7px', color: '#6B7B84', fontSize: '12px', cursor: 'pointer' }}
             >
               Discard
             </button>
@@ -1304,21 +1304,21 @@ function DraftCard({
 
       {/* Revise note */}
       {reviseOpen === item.id && !isDone && onRevise && (
-        <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #1e1e1e' }}>
-          <div style={{ fontSize: '12px', color: '#C4956A', marginBottom: '8px' }}>What should change in this brief? Claude rewrites it from your notes + brand DNA.</div>
+        <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #CEC8B5' }}>
+          <div style={{ fontSize: '12px', color: '#5E4B3B', marginBottom: '8px' }}>What should change in this brief? Claude rewrites it from your notes + brand DNA.</div>
           <textarea
             value={reviseNote}
             onChange={e => onReviseNoteChange(e.target.value)}
             placeholder="e.g. Make this about the family ritual angle, not the recipe steps. Mention the wood-fired oven."
             rows={3}
-            style={{ width: '100%', background: '#111', border: '1px solid #2a2a2a', borderRadius: '7px', color: '#e0ddd8', fontSize: '12px', padding: '8px 12px', resize: 'vertical', boxSizing: 'border-box' }}
+            style={{ width: '100%', background: '#F5F2EB', border: '1px solid #CEC8B5', borderRadius: '7px', color: '#3C3C3C', fontSize: '12px', padding: '8px 12px', resize: 'vertical', boxSizing: 'border-box' }}
           />
           <div style={{ display: 'flex', gap: '8px', marginTop: '8px', justifyContent: 'flex-end' }}>
-            <button onClick={() => setReviseOpen(null)} style={{ padding: '7px 12px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '7px', color: '#555', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
+            <button onClick={() => setReviseOpen(null)} style={{ padding: '7px 12px', background: 'transparent', border: '1px solid #CEC8B5', borderRadius: '7px', color: '#6B7B84', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
             <button
               onClick={onRevise}
               disabled={localAction === 'revising' || !reviseNote.trim()}
-              style={{ padding: '7px 14px', background: '#1a1409', border: '1px solid #C4956A33', borderRadius: '7px', color: '#C4956A', fontSize: '12px', cursor: 'pointer', opacity: !reviseNote.trim() ? 0.5 : 1 }}
+              style={{ padding: '7px 14px', background: '#E1DBC9', border: '1px solid #5E4B3B33', borderRadius: '7px', color: '#5E4B3B', fontSize: '12px', cursor: 'pointer', opacity: !reviseNote.trim() ? 0.5 : 1 }}
             >
               {localAction === 'revising' ? 'Rewriting…' : 'Rewrite brief'}
             </button>
@@ -1327,25 +1327,25 @@ function DraftCard({
       )}
 
       {(item.brief_revision_count ?? 0) > 0 && (
-        <div style={{ marginTop: '10px', fontSize: '10px', color: '#C4956A', letterSpacing: '1px' }}>
+        <div style={{ marginTop: '10px', fontSize: '10px', color: '#5E4B3B', letterSpacing: '1px' }}>
           REVISED ×{item.brief_revision_count}
         </div>
       )}
 
       {/* Discard note */}
       {discardOpen === item.id && !isDone && (
-        <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #1e1e1e' }}>
-          <div style={{ fontSize: '12px', color: '#555', marginBottom: '8px' }}>Optional note:</div>
+        <div style={{ marginTop: '14px', paddingTop: '14px', borderTop: '1px solid #CEC8B5' }}>
+          <div style={{ fontSize: '12px', color: '#6B7B84', marginBottom: '8px' }}>Optional note:</div>
           <div style={{ display: 'flex', gap: '8px' }}>
             <input
               type="text"
               value={note}
               onChange={e => onNoteChange(e.target.value)}
               placeholder="Wrong angle, too promotional, etc."
-              style={{ flex: 1, background: '#111', border: '1px solid #2a2a2a', borderRadius: '7px', color: '#e0ddd8', fontSize: '12px', padding: '8px 12px' }}
+              style={{ flex: 1, background: '#F5F2EB', border: '1px solid #CEC8B5', borderRadius: '7px', color: '#3C3C3C', fontSize: '12px', padding: '8px 12px' }}
             />
-            <button onClick={() => setDiscardOpen(null)} style={{ padding: '7px 12px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '7px', color: '#555', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
-            <button onClick={onDiscard} disabled={localAction === 'discarding'} style={{ padding: '7px 14px', background: '#2a1414', border: '1px solid #e8746133', borderRadius: '7px', color: '#e87461', fontSize: '12px', cursor: 'pointer' }}>
+            <button onClick={() => setDiscardOpen(null)} style={{ padding: '7px 12px', background: 'transparent', border: '1px solid #CEC8B5', borderRadius: '7px', color: '#6B7B84', fontSize: '12px', cursor: 'pointer' }}>Cancel</button>
+            <button onClick={onDiscard} disabled={localAction === 'discarding'} style={{ padding: '7px 14px', background: '#E1DBC9', border: '1px solid #9b3b2f33', borderRadius: '7px', color: '#9b3b2f', fontSize: '12px', cursor: 'pointer' }}>
               {localAction === 'discarding' ? 'Removing…' : 'Confirm'}
             </button>
           </div>

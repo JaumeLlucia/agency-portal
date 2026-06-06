@@ -41,7 +41,7 @@ export default function InviteButton({
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column' as const, gap: '6px', marginBottom: '16px' }}>
-      <div style={{ fontSize: '10px', color: '#444', letterSpacing: '1px', textTransform: 'uppercase' as const }}>
+      <div style={{ fontSize: '10px', color: '#6B7B84', letterSpacing: '1px', textTransform: 'uppercase' as const }}>
         Send portal invite
       </div>
       <div style={{ display: 'flex', gap: '6px' }}>
@@ -53,10 +53,10 @@ export default function InviteButton({
           style={{
             flex: 1,
             padding: '7px 10px',
-            background: '#111',
-            border: '1px solid #2a2a2a',
+            background: '#F5F2EB',
+            border: '1px solid #CEC8B5',
             borderRadius: '6px',
-            color: '#f0ede6',
+            color: '#3C3C3C',
             fontSize: '12px',
             outline: 'none',
             fontFamily: 'system-ui, sans-serif',
@@ -67,10 +67,10 @@ export default function InviteButton({
           disabled={loading || !isValid}
           style={{
             padding: '7px 12px',
-            background: '#1a1a2a',
-            border: '1px solid #2a3a4a',
+            background: '#E1DBC9',
+            border: '1px solid #E1DBC9',
             borderRadius: '6px',
-            color: '#8AA8D4',
+            color: '#6B7B84',
             fontSize: '12px',
             cursor: loading || !isValid ? 'default' : 'pointer',
             opacity: loading || !isValid ? 0.5 : 1,
@@ -83,7 +83,7 @@ export default function InviteButton({
       {message && (
         <div style={{
           fontSize: '11px',
-          color: message.type === 'success' ? '#8DB4A0' : '#e87461',
+          color: message.type === 'success' ? '#2D4530' : '#9b3b2f',
         }}>
           {message.text}
         </div>

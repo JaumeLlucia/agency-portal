@@ -10,11 +10,11 @@ type Props = {
 }
 
 const STATUS_LABELS: Record<string, { label: string; color: string }> = {
-  active:   { label: 'Active',    color: '#8DB4A0' },
-  trialing: { label: 'Trial',     color: '#C4956A' },
-  past_due: { label: 'Past due',  color: '#e87461' },
-  cancelled:{ label: 'Cancelled', color: '#555' },
-  unpaid:   { label: 'Unpaid',    color: '#e87461' },
+  active:   { label: 'Active',    color: '#2D4530' },
+  trialing: { label: 'Trial',     color: '#5E4B3B' },
+  past_due: { label: 'Past due',  color: '#9b3b2f' },
+  cancelled:{ label: 'Cancelled', color: '#6B7B84' },
+  unpaid:   { label: 'Unpaid',    color: '#9b3b2f' },
 }
 
 export default function BillingSection({ clientId, tier, subscriptionStatus, hasStripeCustomer }: Props) {
@@ -60,7 +60,7 @@ export default function BillingSection({ clientId, tier, subscriptionStatus, has
 
   return (
     <div style={{ marginBottom: '16px' }}>
-      <div style={{ fontSize: '10px', color: '#444', letterSpacing: '1px', textTransform: 'uppercase' as const, marginBottom: '8px' }}>
+      <div style={{ fontSize: '10px', color: '#6B7B84', letterSpacing: '1px', textTransform: 'uppercase' as const, marginBottom: '8px' }}>
         Billing
       </div>
 
@@ -70,16 +70,16 @@ export default function BillingSection({ clientId, tier, subscriptionStatus, has
             {status.label}
           </span>
         ) : (
-          <span style={{ fontSize: '11px', color: '#333' }}>No subscription</span>
+          <span style={{ fontSize: '11px', color: '#6B7B84' }}>No subscription</span>
         )}
         {isActive && hasStripeCustomer ? (
           <button
             onClick={openPortal}
             disabled={loading}
             style={{
-              padding: '5px 10px', background: '#111',
-              border: '1px solid #2a2a2a', borderRadius: '5px',
-              color: '#666', fontSize: '11px', cursor: 'pointer',
+              padding: '5px 10px', background: '#F5F2EB',
+              border: '1px solid #CEC8B5', borderRadius: '5px',
+              color: '#6B7B84', fontSize: '11px', cursor: 'pointer',
               opacity: loading ? 0.6 : 1,
             }}
           >
@@ -90,9 +90,9 @@ export default function BillingSection({ clientId, tier, subscriptionStatus, has
             onClick={openCheckout}
             disabled={loading}
             style={{
-              padding: '5px 10px', background: '#1a2e20',
-              border: '1px solid #8DB4A044', borderRadius: '5px',
-              color: '#8DB4A0', fontSize: '11px', cursor: 'pointer',
+              padding: '5px 10px', background: '#E1DBC9',
+              border: '1px solid #2D453044', borderRadius: '5px',
+              color: '#2D4530', fontSize: '11px', cursor: 'pointer',
               opacity: loading ? 0.6 : 1,
             }}
           >
@@ -101,7 +101,7 @@ export default function BillingSection({ clientId, tier, subscriptionStatus, has
         )}
       </div>
 
-      {error && <div style={{ fontSize: '11px', color: '#e87461', marginTop: '4px' }}>{error}</div>}
+      {error && <div style={{ fontSize: '11px', color: '#9b3b2f', marginTop: '4px' }}>{error}</div>}
     </div>
   )
 }

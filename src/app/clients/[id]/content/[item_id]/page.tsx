@@ -17,16 +17,16 @@ const STATUS_LABELS: Record<string, string> = {
 }
 
 const STATUS_COLORS: Record<string, string> = {
-  draft: '#555',
-  scheduled: '#8AA8D4',
-  pending_generation: '#6B8A7A',
-  generating: '#6B8A7A',
-  in_review: '#C4956A',
-  client_review: '#8AA8D4',
-  approved: '#8DB4A0',
-  published: '#8DB4A0',
-  revision_requested: '#e87461',
-  failed: '#e87461',
+  draft: '#6B7B84',
+  scheduled: '#6B7B84',
+  pending_generation: '#2D4530',
+  generating: '#2D4530',
+  in_review: '#5E4B3B',
+  client_review: '#6B7B84',
+  approved: '#2D4530',
+  published: '#2D4530',
+  revision_requested: '#9b3b2f',
+  failed: '#9b3b2f',
 }
 
 const PLATFORM_ICONS: Record<string, string> = {
@@ -640,22 +640,22 @@ export default function ContentDetailPage() {
   }
 
   const input: React.CSSProperties = {
-    width: '100%', padding: '10px 12px', background: '#111',
-    border: '1px solid #2a2a2a', borderRadius: '8px', color: '#f0ede6',
+    width: '100%', padding: '10px 12px', background: '#F5F2EB',
+    border: '1px solid #CEC8B5', borderRadius: '8px', color: '#3C3C3C',
     fontSize: '14px', boxSizing: 'border-box', outline: 'none',
     fontFamily: 'system-ui, sans-serif',
   }
 
   if (loading) return (
-    <div style={{ minHeight: '100vh', background: '#0f0f0f', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <span style={{ color: '#444' }}>Loading...</span>
+    <div style={{ minHeight: '100vh', background: '#F5F2EB', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <span style={{ color: '#6B7B84' }}>Loading...</span>
     </div>
   )
 
   if (loadError || !item) return (
-    <div style={{ minHeight: '100vh', background: '#0f0f0f', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '16px' }}>
-      <span style={{ color: '#555', fontSize: '14px' }}>{loadError || 'Content item not found'}</span>
-      <a href={`/clients/${clientId}`} style={{ color: '#444', fontSize: '13px' }}>← Back to client</a>
+    <div style={{ minHeight: '100vh', background: '#F5F2EB', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: '16px' }}>
+      <span style={{ color: '#6B7B84', fontSize: '14px' }}>{loadError || 'Content item not found'}</span>
+      <a href={`/clients/${clientId}`} style={{ color: '#6B7B84', fontSize: '13px' }}>← Back to client</a>
     </div>
   )
 
@@ -673,62 +673,62 @@ export default function ContentDetailPage() {
   const script = metadata.script || null
 
   return (
-    <div style={{ minHeight: '100vh', background: '#0f0f0f', color: '#f0ede6', fontFamily: 'system-ui, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: '#F5F2EB', color: '#3C3C3C', fontFamily: 'system-ui, sans-serif' }}>
 
       {/* Nav */}
-      <div style={{ borderBottom: '1px solid #1e1e1e', padding: '16px 32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+      <div style={{ borderBottom: '1px solid #CEC8B5', padding: '16px 32px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <a href={`/clients/${clientId}`} style={{ color: '#444', fontSize: '13px', textDecoration: 'none' }}>← {client?.name || 'Client'}</a>
-          <span style={{ color: '#2a2a2a' }}>|</span>
+          <a href={`/clients/${clientId}`} style={{ color: '#6B7B84', fontSize: '13px', textDecoration: 'none' }}>← {client?.name || 'Client'}</a>
+          <span style={{ color: '#CEC8B5' }}>|</span>
           <span style={{ fontSize: '11px', textTransform: 'capitalize' as const }}>
             {PLATFORM_ICONS[item.platform] || '○'} {item.platform} · {item.content_type}
           </span>
           <span style={{
             fontSize: '10px', padding: '2px 8px', borderRadius: '3px',
-            background: `${STATUS_COLORS[item.status] || '#555'}22`,
-            color: STATUS_COLORS[item.status] || '#555',
-            border: `1px solid ${STATUS_COLORS[item.status] || '#555'}44`,
+            background: `${STATUS_COLORS[item.status] || '#6B7B84'}22`,
+            color: STATUS_COLORS[item.status] || '#6B7B84',
+            border: `1px solid ${STATUS_COLORS[item.status] || '#6B7B84'}44`,
           }}>
             {STATUS_LABELS[item.status] || item.status}
           </span>
         </div>
         <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-          {success && <span style={{ fontSize: '13px', color: '#8DB4A0' }}>{success}</span>}
+          {success && <span style={{ fontSize: '13px', color: '#2D4530' }}>{success}</span>}
           {!isPublished && (
-            <button onClick={saveEdits} disabled={saving} style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#666', fontSize: '13px', cursor: 'pointer' }}>
+            <button onClick={saveEdits} disabled={saving} style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #CEC8B5', borderRadius: '8px', color: '#6B7B84', fontSize: '13px', cursor: 'pointer' }}>
               {saving ? 'Saving...' : 'Save'}
             </button>
           )}
           {canPublish && (
-            <button onClick={publishNow} disabled={publishing} style={{ padding: '8px 16px', background: '#1a2a1a', border: '1px solid #3a5a3a', borderRadius: '8px', color: '#8DB4A0', fontSize: '13px', cursor: 'pointer' }}>
+            <button onClick={publishNow} disabled={publishing} style={{ padding: '8px 16px', background: '#E1DBC9', border: '1px solid #2D4530', borderRadius: '8px', color: '#2D4530', fontSize: '13px', cursor: 'pointer' }}>
               {publishing ? 'Publishing...' : '→ Publish now'}
             </button>
           )}
           {item.status === 'in_review' && (
             <>
-              <button onClick={sendToClient} disabled={saving} style={{ padding: '8px 16px', background: '#f0ede6', border: 'none', borderRadius: '8px', color: '#0f0f0f', fontSize: '13px', fontWeight: '500', cursor: 'pointer' }}>
+              <button onClick={sendToClient} disabled={saving} style={{ padding: '8px 16px', background: '#3C3C3C', border: 'none', borderRadius: '8px', color: '#F5F2EB', fontSize: '13px', fontWeight: '500', cursor: 'pointer' }}>
                 Send to client →
               </button>
-              <button onClick={approveDirectly} disabled={saving} style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#666', fontSize: '12px', cursor: 'pointer' }}
+              <button onClick={approveDirectly} disabled={saving} style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #CEC8B5', borderRadius: '8px', color: '#6B7B84', fontSize: '12px', cursor: 'pointer' }}
                 title="Approve directly without client review">
                 Approve directly
               </button>
             </>
           )}
           {(item.status === 'in_review' || item.status === 'revision_requested') && (
-            <button onClick={() => regenerate(true)} disabled={saving || !revisionNotes.trim()} style={{ padding: '8px 16px', background: '#1a1410', border: '1px solid #8DB4A044', borderRadius: '8px', color: '#8DB4A0', fontSize: '12px', cursor: 'pointer', opacity: !revisionNotes.trim() ? 0.5 : 1 }}
+            <button onClick={() => regenerate(true)} disabled={saving || !revisionNotes.trim()} style={{ padding: '8px 16px', background: '#E1DBC9', border: '1px solid #2D453044', borderRadius: '8px', color: '#2D4530', fontSize: '12px', cursor: 'pointer', opacity: !revisionNotes.trim() ? 0.5 : 1 }}
               title={!revisionNotes.trim() ? 'Add revision notes below to regenerate' : 'Regenerate content with your feedback'}>
               🔄 Regenerate with feedback
             </button>
           )}
           {item.status === 'client_review' && (
-            <span style={{ fontSize: '13px', color: '#8AA8D4' }}>Sent to client ✓</span>
+            <span style={{ fontSize: '13px', color: '#6B7B84' }}>Sent to client ✓</span>
           )}
           {isApproved && (
-            <span style={{ fontSize: '13px', color: '#8DB4A0' }}>✓ Approved</span>
+            <span style={{ fontSize: '13px', color: '#2D4530' }}>✓ Approved</span>
           )}
           {!isPublished && (
-            <button onClick={discard} disabled={discarding} style={{ padding: '8px 16px', background: '#1a0a0a', border: '1px solid #4a2a2a', borderRadius: '8px', color: '#e87461', fontSize: '13px', cursor: 'pointer' }}>
+            <button onClick={discard} disabled={discarding} style={{ padding: '8px 16px', background: '#E1DBC9', border: '1px solid #E1DBC9', borderRadius: '8px', color: '#9b3b2f', fontSize: '13px', cursor: 'pointer' }}>
               {discarding ? 'Discarding...' : '✕ Discard'}
             </button>
           )}
@@ -737,7 +737,7 @@ export default function ContentDetailPage() {
 
       {error && (
         <div style={{ maxWidth: '1100px', margin: '20px auto 0', padding: '0 24px' }}>
-          <div style={{ background: '#2a1a1a', border: '1px solid #5a2a2a', borderRadius: '8px', padding: '12px 16px', fontSize: '14px', color: '#e87461' }}>
+          <div style={{ background: '#E1DBC9', border: '1px solid #E1DBC9', borderRadius: '8px', padding: '12px 16px', fontSize: '14px', color: '#9b3b2f' }}>
             {error}
           </div>
         </div>
@@ -745,11 +745,11 @@ export default function ContentDetailPage() {
 
       {item.status === 'generating' && isReel && (
         <div style={{ maxWidth: '1100px', margin: '20px auto 0', padding: '0 24px' }}>
-          <div style={{ background: '#0a0a1a', border: '1px solid #6B8A7A44', borderRadius: '8px', padding: '16px', fontSize: '14px', color: '#6B8A7A', display: 'flex', alignItems: 'center', gap: '12px' }}>
+          <div style={{ background: '#E1DBC9', border: '1px solid #2D453044', borderRadius: '8px', padding: '16px', fontSize: '14px', color: '#2D4530', display: 'flex', alignItems: 'center', gap: '12px' }}>
             <span style={{ fontSize: '18px' }}>⚙</span>
             <div>
               <div style={{ fontWeight: '500', marginBottom: '4px' }}>Seedance generating your reel…</div>
-              <p style={{ margin: 0, fontSize: '12px', color: '#555', lineHeight: '1.5' }}>
+              <p style={{ margin: 0, fontSize: '12px', color: '#6B7B84', lineHeight: '1.5' }}>
                 Seedance 2.0 is rendering a 15-second reel with music baked in. Usually takes 2–5 minutes.
                 This page refreshes automatically when the video is ready.
               </p>
@@ -760,12 +760,12 @@ export default function ContentDetailPage() {
 
       {item.status === 'draft' && (
         <div style={{ maxWidth: '1100px', margin: '20px auto 0', padding: '0 24px' }}>
-          <div style={{ background: '#1a1410', border: '1px solid #8DB4A044', borderRadius: '8px', padding: '16px', fontSize: '14px', color: '#8DB4A0' }}>
+          <div style={{ background: '#E1DBC9', border: '1px solid #2D453044', borderRadius: '8px', padding: '16px', fontSize: '14px', color: '#2D4530' }}>
             <div style={{ fontWeight: '500', marginBottom: '8px' }}>This item hasn't been generated yet</div>
-            <p style={{ margin: '0 0 12px 0', fontSize: '13px', color: '#888', lineHeight: '1.6' }}>
+            <p style={{ margin: '0 0 12px 0', fontSize: '13px', color: '#5E4B3B', lineHeight: '1.6' }}>
               To generate content (caption, image, hashtags), you need to approve this item from the calendar view. This keeps the topic planning review separate from content generation.
             </p>
-            <a href={`/clients/${clientId}/calendar`} style={{ display: 'inline-block', padding: '8px 16px', background: '#8DB4A0', border: 'none', borderRadius: '6px', color: '#0f0f0f', fontSize: '13px', fontWeight: '500', textDecoration: 'none', cursor: 'pointer' }}>
+            <a href={`/clients/${clientId}/calendar`} style={{ display: 'inline-block', padding: '8px 16px', background: '#2D4530', border: 'none', borderRadius: '6px', color: '#F5F2EB', fontSize: '13px', fontWeight: '500', textDecoration: 'none', cursor: 'pointer' }}>
               Go to calendar →
             </a>
           </div>
@@ -783,42 +783,42 @@ export default function ContentDetailPage() {
                 src={item.video_url}
                 controls
                 poster={item.image_url || undefined}
-                style={{ width: '100%', borderRadius: '12px', border: '1px solid #1e1e1e', display: 'block', background: '#141414' }}
+                style={{ width: '100%', borderRadius: '12px', border: '1px solid #CEC8B5', display: 'block', background: '#ffffff' }}
               />
             ) : isReel && item.status === 'generating' ? (
-              <div style={{ width: '100%', aspectRatio: '9/16', background: '#141414', border: '1px dashed #2a2a2a', borderRadius: '12px', display: 'flex', flexDirection: 'column' as const, alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
-                <span style={{ fontSize: '20px', color: '#333' }}>⚙</span>
-                <span style={{ fontSize: '12px', color: '#333' }}>Seedance rendering…</span>
+              <div style={{ width: '100%', aspectRatio: '9/16', background: '#ffffff', border: '1px dashed #CEC8B5', borderRadius: '12px', display: 'flex', flexDirection: 'column' as const, alignItems: 'center', justifyContent: 'center', gap: '8px' }}>
+                <span style={{ fontSize: '20px', color: '#6B7B84' }}>⚙</span>
+                <span style={{ fontSize: '12px', color: '#6B7B84' }}>Seedance rendering…</span>
               </div>
             ) : isReel ? (
-              <div style={{ width: '100%', aspectRatio: '9/16', background: '#141414', border: '1px dashed #2a2a2a', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <div style={{ width: '100%', aspectRatio: '9/16', background: '#ffffff', border: '1px dashed #CEC8B5', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                 {item.image_url ? (
                   <img src={item.image_url} alt="cover" style={{ width: '100%', height: '100%', objectFit: 'cover' as const, borderRadius: '12px' }} />
                 ) : (
-                  <span style={{ fontSize: '13px', color: '#333' }}>No reel generated yet</span>
+                  <span style={{ fontSize: '13px', color: '#6B7B84' }}>No reel generated yet</span>
                 )}
               </div>
             ) : item.image_url ? (
-              <img src={item.image_url} alt="" style={{ width: '100%', borderRadius: '12px', border: '1px solid #1e1e1e', display: 'block', opacity: generatingImage ? 0.4 : 1, transition: 'opacity 0.3s' }} />
+              <img src={item.image_url} alt="" style={{ width: '100%', borderRadius: '12px', border: '1px solid #CEC8B5', display: 'block', opacity: generatingImage ? 0.4 : 1, transition: 'opacity 0.3s' }} />
             ) : (
-              <div style={{ width: '100%', aspectRatio: '1', background: '#141414', border: '1px dashed #2a2a2a', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                <span style={{ fontSize: '13px', color: '#333' }}>No image generated</span>
+              <div style={{ width: '100%', aspectRatio: '1', background: '#ffffff', border: '1px dashed #CEC8B5', borderRadius: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                <span style={{ fontSize: '13px', color: '#6B7B84' }}>No image generated</span>
               </div>
             )}
             {generatingImage && !isReel && (
               <div style={{
                 position: 'absolute' as const, inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                borderRadius: '12px', background: '#0f0f0f88',
+                borderRadius: '12px', background: '#F5F2EB88',
               }}>
-                <span style={{ fontSize: '13px', color: '#8DB4A0' }}>Generating image...</span>
+                <span style={{ fontSize: '13px', color: '#2D4530' }}>Generating image...</span>
               </div>
             )}
           </div>
 
           {!isReel && item.image_prompt && (
-            <div style={{ marginTop: '12px', padding: '12px', background: '#0a0a0a', borderRadius: '8px', border: '1px solid #1a1a1a' }}>
-              <div style={{ fontSize: '10px', letterSpacing: '2px', color: '#333', marginBottom: '6px' }}>IMAGE PROMPT</div>
-              <p style={{ fontSize: '12px', color: '#444', margin: 0, lineHeight: 1.5 }}>{item.image_prompt}</p>
+            <div style={{ marginTop: '12px', padding: '12px', background: '#F5F2EB', borderRadius: '8px', border: '1px solid #E1DBC9' }}>
+              <div style={{ fontSize: '10px', letterSpacing: '2px', color: '#6B7B84', marginBottom: '6px' }}>IMAGE PROMPT</div>
+              <p style={{ fontSize: '12px', color: '#6B7B84', margin: 0, lineHeight: 1.5 }}>{item.image_prompt}</p>
             </div>
           )}
 
@@ -831,9 +831,9 @@ export default function ContentDetailPage() {
               { label: 'Published', value: item.published_at ? new Date(item.published_at).toLocaleDateString() : '—' },
               { label: 'Created', value: new Date(item.created_at).toLocaleDateString() },
             ].map(({ label, value }) => (
-              <div key={label} style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '8px', padding: '10px 12px' }}>
-                <div style={{ fontSize: '10px', color: '#444', letterSpacing: '1px', marginBottom: '3px' }}>{label.toUpperCase()}</div>
-                <div style={{ fontSize: '13px', color: '#888', textTransform: 'capitalize' as const }}>{value}</div>
+              <div key={label} style={{ background: '#ffffff', border: '1px solid #CEC8B5', borderRadius: '8px', padding: '10px 12px' }}>
+                <div style={{ fontSize: '10px', color: '#6B7B84', letterSpacing: '1px', marginBottom: '3px' }}>{label.toUpperCase()}</div>
+                <div style={{ fontSize: '13px', color: '#5E4B3B', textTransform: 'capitalize' as const }}>{value}</div>
               </div>
             ))}
           </div>
@@ -843,9 +843,9 @@ export default function ContentDetailPage() {
         <div>
           {/* Caption */}
           <div style={{ marginBottom: '20px' }}>
-            <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '8px', display: 'flex', justifyContent: 'space-between' }}>
+            <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#6B7B84', textTransform: 'uppercase' as const, marginBottom: '8px', display: 'flex', justifyContent: 'space-between' }}>
               <span>Caption</span>
-              <span style={{ color: '#333', letterSpacing: 0, textTransform: 'none' as const }}>{caption.length}/2200</span>
+              <span style={{ color: '#6B7B84', letterSpacing: 0, textTransform: 'none' as const }}>{caption.length}/2200</span>
             </div>
             <textarea
               style={{ ...input, minHeight: '180px', resize: 'vertical' as const }}
@@ -857,26 +857,26 @@ export default function ContentDetailPage() {
 
           {/* Hashtags chip UI */}
           <div style={{ marginBottom: '20px' }}>
-            <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '8px' }}>
+            <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#6B7B84', textTransform: 'uppercase' as const, marginBottom: '8px' }}>
               Hashtags
             </div>
             <div style={{
               display: 'flex', flexWrap: 'wrap' as const, gap: '6px', alignItems: 'center',
-              padding: '8px 10px', background: '#111', border: '1px solid #2a2a2a',
+              padding: '8px 10px', background: '#F5F2EB', border: '1px solid #CEC8B5',
               borderRadius: '8px', minHeight: '42px',
               opacity: isPublished ? 0.6 : 1,
             }}>
               {hashtagList.map(tag => (
                 <span key={tag} style={{
                   display: 'inline-flex', alignItems: 'center', gap: '4px',
-                  padding: '4px 10px', background: '#1a1a1a', border: '1px solid #2a2a2a',
-                  borderRadius: '20px', fontSize: '12px', color: '#888',
+                  padding: '4px 10px', background: '#E1DBC9', border: '1px solid #CEC8B5',
+                  borderRadius: '20px', fontSize: '12px', color: '#5E4B3B',
                 }}>
                   #{tag}
                   {!isPublished && (
                     <button
                       onClick={() => removeHashtag(tag)}
-                      style={{ background: 'transparent', border: 'none', color: '#555', cursor: 'pointer', fontSize: '11px', padding: '0', lineHeight: 1 }}
+                      style={{ background: 'transparent', border: 'none', color: '#6B7B84', cursor: 'pointer', fontSize: '11px', padding: '0', lineHeight: 1 }}
                     >
                       ×
                     </button>
@@ -892,7 +892,7 @@ export default function ContentDetailPage() {
                   placeholder={hashtagList.length === 0 ? 'Type a tag and press Enter' : '+tag'}
                   style={{
                     background: 'transparent', border: 'none', outline: 'none',
-                    color: '#f0ede6', fontSize: '12px', minWidth: '80px', flex: 1,
+                    color: '#3C3C3C', fontSize: '12px', minWidth: '80px', flex: 1,
                     fontFamily: 'system-ui, sans-serif',
                   }}
                 />
@@ -902,7 +902,7 @@ export default function ContentDetailPage() {
 
           {/* Schedule */}
           <div style={{ marginBottom: '24px' }}>
-            <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '8px' }}>Schedule</div>
+            <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#6B7B84', textTransform: 'uppercase' as const, marginBottom: '8px' }}>Schedule</div>
             <input
               type="datetime-local"
               style={input}
@@ -915,35 +915,35 @@ export default function ContentDetailPage() {
           {/* Carousel slides */}
           {slides.length > 0 && (
             <div style={{ marginBottom: '24px' }}>
-              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#6B7B84', textTransform: 'uppercase' as const, marginBottom: '12px' }}>
                 Carousel Slides
               </div>
 
               {metadata.visual_series_anchor && (
-                <div style={{ background: '#0a1a0a', border: '1px solid #1a3a1a', borderRadius: '8px', padding: '12px', marginBottom: '12px' }}>
-                  <div style={{ fontSize: '10px', letterSpacing: '2px', color: '#4a6a4a', textTransform: 'uppercase' as const, marginBottom: '6px' }}>Visual Series</div>
-                  <p style={{ fontSize: '12px', color: '#6a8a6a', margin: 0, fontStyle: 'italic' as const, lineHeight: 1.5 }}>{metadata.visual_series_anchor}</p>
+                <div style={{ background: '#E1DBC9', border: '1px solid #E1DBC9', borderRadius: '8px', padding: '12px', marginBottom: '12px' }}>
+                  <div style={{ fontSize: '10px', letterSpacing: '2px', color: '#2D4530', textTransform: 'uppercase' as const, marginBottom: '6px' }}>Visual Series</div>
+                  <p style={{ fontSize: '12px', color: '#2D4530', margin: 0, fontStyle: 'italic' as const, lineHeight: 1.5 }}>{metadata.visual_series_anchor}</p>
                 </div>
               )}
 
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
                 {slides.map((slide: any, idx: number) => (
-                  <div key={idx} style={{ background: '#141414', border: '1px solid #1e1e1e', borderRadius: '10px', padding: '12px', position: 'relative' as const }}>
-                    <div style={{ fontSize: '10px', color: '#444', letterSpacing: '1px', marginBottom: '8px' }}>SLIDE {idx + 1}</div>
+                  <div key={idx} style={{ background: '#ffffff', border: '1px solid #CEC8B5', borderRadius: '10px', padding: '12px', position: 'relative' as const }}>
+                    <div style={{ fontSize: '10px', color: '#6B7B84', letterSpacing: '1px', marginBottom: '8px' }}>SLIDE {idx + 1}</div>
                     {slide.headline && (
-                      <div style={{ fontSize: '14px', fontWeight: 500, color: '#f0ede6', marginBottom: '6px', lineHeight: 1.4 }}>{slide.headline}</div>
+                      <div style={{ fontSize: '14px', fontWeight: 500, color: '#3C3C3C', marginBottom: '6px', lineHeight: 1.4 }}>{slide.headline}</div>
                     )}
                     {slide.body && (
-                      <div style={{ fontSize: '13px', color: '#888', marginBottom: '8px', lineHeight: 1.5 }}>{slide.body}</div>
+                      <div style={{ fontSize: '13px', color: '#5E4B3B', marginBottom: '8px', lineHeight: 1.5 }}>{slide.body}</div>
                     )}
                     {slide.image_url ? (
                       <img src={slide.image_url} alt="" style={{ width: '100%', borderRadius: '6px', display: 'block' }} />
                     ) : awaitingCarouselImages ? (
-                      <div style={{ aspectRatio: '1', background: '#1a1a1a', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                        <span style={{ fontSize: '11px', color: '#444' }}>generating...</span>
+                      <div style={{ aspectRatio: '1', background: '#E1DBC9', borderRadius: '6px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                        <span style={{ fontSize: '11px', color: '#6B7B84' }}>generating...</span>
                       </div>
                     ) : slide.image_prompt ? (
-                      <p style={{ fontSize: '11px', color: '#444', fontStyle: 'italic' as const, margin: 0, lineHeight: 1.4 }}>
+                      <p style={{ fontSize: '11px', color: '#6B7B84', fontStyle: 'italic' as const, margin: 0, lineHeight: 1.4 }}>
                         {slide.image_prompt.slice(0, 80)}{slide.image_prompt.length > 80 ? '…' : ''}
                       </p>
                     ) : null}
@@ -958,26 +958,26 @@ export default function ContentDetailPage() {
             <div style={{ marginBottom: '20px' }}>
               <button
                 onClick={() => setShowMasterPrompt(p => !p)}
-                style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', background: '#0a0a14', border: '1px solid #2a2a3a', borderRadius: '8px', color: '#6a6aaa', fontSize: '12px', cursor: 'pointer', textAlign: 'left' as const }}
+                style={{ width: '100%', display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '10px 14px', background: '#E1DBC9', border: '1px solid #E1DBC9', borderRadius: '8px', color: '#6B7B84', fontSize: '12px', cursor: 'pointer', textAlign: 'left' as const }}
               >
                 <span>Seedance master prompt {metadata.reel_director.picker_reason ? `· ${metadata.reel_director.picker_reason.slice(0, 60)}…` : ''}</span>
                 <span>{showMasterPrompt ? '▲' : '▼'}</span>
               </button>
               {showMasterPrompt && (
-                <div style={{ marginTop: '8px', padding: '12px', background: '#0a0a0a', border: '1px solid #1a1a2a', borderRadius: '8px' }}>
-                  <div style={{ fontSize: '10px', letterSpacing: '2px', color: '#444', marginBottom: '8px' }}>REEL DIRECTOR PROMPT (Seedance input)</div>
-                  <pre style={{ fontSize: '11px', color: '#555', margin: 0, whiteSpace: 'pre-wrap' as const, lineHeight: 1.6 }}>
+                <div style={{ marginTop: '8px', padding: '12px', background: '#F5F2EB', border: '1px solid #E1DBC9', borderRadius: '8px' }}>
+                  <div style={{ fontSize: '10px', letterSpacing: '2px', color: '#6B7B84', marginBottom: '8px' }}>REEL DIRECTOR PROMPT (Seedance input)</div>
+                  <pre style={{ fontSize: '11px', color: '#6B7B84', margin: 0, whiteSpace: 'pre-wrap' as const, lineHeight: 1.6 }}>
                     {metadata.reel_director.master_prompt}
                   </pre>
                   {metadata.reel_director.voiceover_script && (
-                    <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #1e1e1e' }}>
-                      <div style={{ fontSize: '10px', letterSpacing: '2px', color: '#4a6a4a', marginBottom: '4px' }}>VOICEOVER SCRIPT</div>
-                      <p style={{ fontSize: '12px', color: '#6a8a6a', margin: 0, lineHeight: 1.6 }}>{metadata.reel_director.voiceover_script}</p>
+                    <div style={{ marginTop: '12px', paddingTop: '12px', borderTop: '1px solid #CEC8B5' }}>
+                      <div style={{ fontSize: '10px', letterSpacing: '2px', color: '#2D4530', marginBottom: '4px' }}>VOICEOVER SCRIPT</div>
+                      <p style={{ fontSize: '12px', color: '#2D4530', margin: 0, lineHeight: 1.6 }}>{metadata.reel_director.voiceover_script}</p>
                     </div>
                   )}
                   {metadata.reel_director.music_mood && (
                     <div style={{ marginTop: '8px' }}>
-                      <span style={{ fontSize: '11px', color: '#555' }}>Music: {metadata.reel_director.music_mood}</span>
+                      <span style={{ fontSize: '11px', color: '#6B7B84' }}>Music: {metadata.reel_director.music_mood}</span>
                     </div>
                   )}
                 </div>
@@ -991,13 +991,13 @@ export default function ContentDetailPage() {
               {!showVoiceoverPanel ? (
                 <button
                   onClick={() => setShowVoiceoverPanel(true)}
-                  style={{ padding: '8px 16px', background: '#0a1a0a', border: '1px solid #2a4a2a', borderRadius: '8px', color: '#8DB4A0', fontSize: '13px', cursor: 'pointer' }}
+                  style={{ padding: '8px 16px', background: '#E1DBC9', border: '1px solid #E1DBC9', borderRadius: '8px', color: '#2D4530', fontSize: '13px', cursor: 'pointer' }}
                 >
                   + Add voiceover
                 </button>
               ) : (
-                <div style={{ background: '#141414', border: '1px solid #2a2a2a', borderRadius: '10px', padding: '16px' }}>
-                  <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '12px' }}>Add voiceover</div>
+                <div style={{ background: '#ffffff', border: '1px solid #CEC8B5', borderRadius: '10px', padding: '16px' }}>
+                  <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#6B7B84', textTransform: 'uppercase' as const, marginBottom: '12px' }}>Add voiceover</div>
 
                   <textarea
                     style={{ ...input, minHeight: '90px', resize: 'vertical' as const, marginBottom: '10px', fontSize: '13px', lineHeight: '1.7' }}
@@ -1009,12 +1009,12 @@ export default function ContentDetailPage() {
                   <div style={{ display: 'flex', gap: '6px', flexWrap: 'wrap' as const, marginBottom: '10px' }}>
                     {TONES.map(t => (
                       <button key={t.id} onClick={() => setSelectedTone(t.id)} title={t.desc}
-                        style={{ padding: '4px 12px', borderRadius: '20px', fontSize: '11px', cursor: 'pointer', border: selectedTone === t.id ? '1px solid #8DB4A0' : '1px solid #2a2a2a', background: selectedTone === t.id ? '#0a1a14' : 'transparent', color: selectedTone === t.id ? '#8DB4A0' : '#555' }}>
+                        style={{ padding: '4px 12px', borderRadius: '20px', fontSize: '11px', cursor: 'pointer', border: selectedTone === t.id ? '1px solid #2D4530' : '1px solid #CEC8B5', background: selectedTone === t.id ? '#E1DBC9' : 'transparent', color: selectedTone === t.id ? '#2D4530' : '#6B7B84' }}>
                         {t.label}
                       </button>
                     ))}
                     <select value={selectedVoice} onChange={e => setSelectedVoice(e.target.value)}
-                      style={{ background: '#111', border: '1px solid #2a2a2a', borderRadius: '6px', color: '#888', fontSize: '12px', padding: '4px 8px', outline: 'none', fontFamily: 'system-ui, sans-serif' }}>
+                      style={{ background: '#F5F2EB', border: '1px solid #CEC8B5', borderRadius: '6px', color: '#5E4B3B', fontSize: '12px', padding: '4px 8px', outline: 'none', fontFamily: 'system-ui, sans-serif' }}>
                       {VOICES.map(v => <option key={v.id} value={v.id}>{v.name}</option>)}
                     </select>
                   </div>
@@ -1023,19 +1023,19 @@ export default function ContentDetailPage() {
                     <button
                       onClick={addReelVoiceover}
                       disabled={addingVoiceover || !voiceoverText.trim()}
-                      style={{ padding: '8px 16px', background: '#1a2a1a', border: '1px solid #3a5a3a', borderRadius: '8px', color: '#8DB4A0', fontSize: '13px', cursor: 'pointer', fontWeight: '500' }}
+                      style={{ padding: '8px 16px', background: '#E1DBC9', border: '1px solid #2D4530', borderRadius: '8px', color: '#2D4530', fontSize: '13px', cursor: 'pointer', fontWeight: '500' }}
                     >
                       {addingVoiceover ? 'Mixing voiceover…' : '▶ Mix voiceover'}
                     </button>
                     <button onClick={() => setShowVoiceoverPanel(false)}
-                      style={{ padding: '8px 14px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#555', fontSize: '12px', cursor: 'pointer' }}>
+                      style={{ padding: '8px 14px', background: 'transparent', border: '1px solid #CEC8B5', borderRadius: '8px', color: '#6B7B84', fontSize: '12px', cursor: 'pointer' }}>
                       Cancel
                     </button>
                   </div>
 
                   {voiceoverUrl && (
                     <div style={{ marginTop: '12px' }}>
-                      <div style={{ fontSize: '10px', color: '#4a6a4a', letterSpacing: '1px', marginBottom: '6px' }}>CURRENT VOICEOVER</div>
+                      <div style={{ fontSize: '10px', color: '#2D4530', letterSpacing: '1px', marginBottom: '6px' }}>CURRENT VOICEOVER</div>
                       <audio controls src={voiceoverUrl} style={{ width: '100%', borderRadius: '4px' }} />
                     </div>
                   )}
@@ -1047,7 +1047,7 @@ export default function ContentDetailPage() {
           {/* Revision notes */}
           {!isPublished && (
             <div style={{ marginBottom: '24px' }}>
-              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#555', textTransform: 'uppercase' as const, marginBottom: '8px' }}>
+              <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#6B7B84', textTransform: 'uppercase' as const, marginBottom: '8px' }}>
                 Revision feedback
               </div>
               <textarea
@@ -1060,7 +1060,7 @@ export default function ContentDetailPage() {
                 <button
                   onClick={() => regenerate(true)}
                   disabled={isReel ? (regeneratingReel || !revisionNotes.trim()) : (saving || generatingImage || !revisionNotes.trim())}
-                  style={{ padding: '8px 16px', background: '#0a1a0a', border: '1px solid #2a4a2a', borderRadius: '8px', color: '#8DB4A0', fontSize: '13px', cursor: 'pointer' }}
+                  style={{ padding: '8px 16px', background: '#E1DBC9', border: '1px solid #E1DBC9', borderRadius: '8px', color: '#2D4530', fontSize: '13px', cursor: 'pointer' }}
                 >
                   {isReel
                     ? (regeneratingReel ? 'Submitting to Seedance...' : '↺ Regenerate reel with these notes')
@@ -1069,12 +1069,12 @@ export default function ContentDetailPage() {
                 <button
                   onClick={requestRevision}
                   disabled={isReel ? (regeneratingReel || !revisionNotes.trim()) : (saving || generatingImage || !revisionNotes.trim())}
-                  style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #5a2a2a', borderRadius: '8px', color: '#e87461', fontSize: '13px', cursor: 'pointer' }}
+                  style={{ padding: '8px 16px', background: 'transparent', border: '1px solid #E1DBC9', borderRadius: '8px', color: '#9b3b2f', fontSize: '13px', cursor: 'pointer' }}
                 >
                   Flag for revision
                 </button>
               </div>
-              <p style={{ fontSize: '11px', color: '#444', marginTop: '6px', marginBottom: 0 }}>
+              <p style={{ fontSize: '11px', color: '#6B7B84', marginTop: '6px', marginBottom: 0 }}>
                 {isReel
                   ? '"Regenerate reel" re-runs the Reel Director with your notes and queues a new Seedance render. "Flag" saves the note for manual follow-up.'
                   : '"Regenerate" rewrites caption and image using your notes as the new brief. "Flag" saves the note for manual follow-up without regenerating.'}
@@ -1083,9 +1083,9 @@ export default function ContentDetailPage() {
           )}
 
           {item.revision_notes && (
-            <div style={{ marginBottom: '20px', padding: '12px 16px', background: '#1a0a0a', border: '1px solid #3a1a1a', borderRadius: '8px' }}>
-              <div style={{ fontSize: '11px', color: '#555', marginBottom: '6px' }}>PREVIOUS NOTES</div>
-              <p style={{ fontSize: '13px', color: '#888', margin: 0 }}>{item.revision_notes}</p>
+            <div style={{ marginBottom: '20px', padding: '12px 16px', background: '#E1DBC9', border: '1px solid #E1DBC9', borderRadius: '8px' }}>
+              <div style={{ fontSize: '11px', color: '#6B7B84', marginBottom: '6px' }}>PREVIOUS NOTES</div>
+              <p style={{ fontSize: '13px', color: '#5E4B3B', margin: 0 }}>{item.revision_notes}</p>
             </div>
           )}
 
@@ -1093,7 +1093,7 @@ export default function ContentDetailPage() {
             <button
               onClick={() => regenerate(false)}
               disabled={isReel ? regeneratingReel : (saving || generatingImage)}
-              style={{ padding: '10px 20px', background: 'transparent', border: '1px solid #2a2a2a', borderRadius: '8px', color: '#555', fontSize: '13px', cursor: 'pointer' }}
+              style={{ padding: '10px 20px', background: 'transparent', border: '1px solid #CEC8B5', borderRadius: '8px', color: '#6B7B84', fontSize: '13px', cursor: 'pointer' }}
             >
               {isReel
                 ? (regeneratingReel ? 'Submitting to Seedance...' : '↺ Regenerate reel (same brief)')

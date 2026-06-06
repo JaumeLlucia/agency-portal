@@ -12,9 +12,9 @@ type Account = {
 }
 
 const PLATFORM_INFO: Record<string, { label: string; icon: string; color: string }> = {
-  instagram: { label: 'Instagram', icon: '◈', color: '#C4956A' },
-  linkedin:  { label: 'LinkedIn',  icon: '◆', color: '#8AA8D4' },
-  tiktok:    { label: 'TikTok',    icon: '◉', color: '#e87461' },
+  instagram: { label: 'Instagram', icon: '◈', color: '#5E4B3B' },
+  linkedin:  { label: 'LinkedIn',  icon: '◆', color: '#6B7B84' },
+  tiktok:    { label: 'TikTok',    icon: '◉', color: '#9b3b2f' },
 }
 
 export default function ConnectionsPage() {
@@ -68,8 +68,8 @@ export default function ConnectionsPage() {
   }
 
   const card: React.CSSProperties = {
-    background: '#141414',
-    border: '1px solid #1e1e1e',
+    background: '#ffffff',
+    border: '1px solid #CEC8B5',
     borderRadius: '12px',
     padding: '24px',
   }
@@ -77,14 +77,14 @@ export default function ConnectionsPage() {
   const PLATFORMS = ['instagram', 'linkedin', 'tiktok']
 
   return (
-    <div style={{ minHeight: '100vh', background: '#0f0f0f', color: '#f0ede6', fontFamily: 'system-ui, sans-serif' }}>
+    <div style={{ minHeight: '100vh', background: '#F5F2EB', color: '#3C3C3C', fontFamily: 'system-ui, sans-serif' }}>
 
-      <div style={{ borderBottom: '1px solid #1e1e1e', padding: '16px 32px', display: 'flex', alignItems: 'center', gap: '16px' }}>
-        <Link href={`/clients/${clientId}`} style={{ fontSize: '13px', color: '#555', textDecoration: 'none' }}>
+      <div style={{ borderBottom: '1px solid #CEC8B5', padding: '16px 32px', display: 'flex', alignItems: 'center', gap: '16px' }}>
+        <Link href={`/clients/${clientId}`} style={{ fontSize: '13px', color: '#6B7B84', textDecoration: 'none' }}>
           {'←'} {clientName || 'Client'}
         </Link>
-        <span style={{ color: '#2a2a2a' }}>|</span>
-        <span style={{ fontSize: '13px', color: '#888' }}>Social Connections</span>
+        <span style={{ color: '#CEC8B5' }}>|</span>
+        <span style={{ fontSize: '13px', color: '#5E4B3B' }}>Social Connections</span>
       </div>
 
       <div style={{ maxWidth: '640px', margin: '0 auto', padding: '40px 24px' }}>
@@ -92,9 +92,9 @@ export default function ConnectionsPage() {
         {banner && (
           <div style={{
             marginBottom: '24px', padding: '12px 16px', borderRadius: '8px', fontSize: '13px',
-            background: banner.type === 'success' ? '#0a1a0a' : '#1a0a0a',
-            border: `1px solid ${banner.type === 'success' ? '#3a5a3a' : '#5a2a2a'}`,
-            color: banner.type === 'success' ? '#8DB4A0' : '#e87461',
+            background: banner.type === 'success' ? '#E1DBC9' : '#E1DBC9',
+            border: `1px solid ${banner.type === 'success' ? '#2D4530' : '#E1DBC9'}`,
+            color: banner.type === 'success' ? '#2D4530' : '#9b3b2f',
             display: 'flex', justifyContent: 'space-between', alignItems: 'center',
           }}>
             {banner.message}
@@ -104,14 +104,14 @@ export default function ConnectionsPage() {
 
         <div style={{ marginBottom: '32px' }}>
           <div style={{ fontSize: '18px', fontWeight: 300, marginBottom: '6px' }}>Social accounts</div>
-          <p style={{ fontSize: '13px', color: '#555', margin: 0 }}>
+          <p style={{ fontSize: '13px', color: '#6B7B84', margin: 0 }}>
             Connect social accounts to enable publishing directly from the portal.
             Tokens are long-lived (60 days) and auto-renew on reconnection.
           </p>
         </div>
 
         {loading ? (
-          <div style={{ fontSize: '13px', color: '#444' }}>Loading...</div>
+          <div style={{ fontSize: '13px', color: '#6B7B84' }}>Loading...</div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
             {PLATFORMS.map(platform => {
@@ -136,7 +136,7 @@ export default function ConnectionsPage() {
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: '14px', fontWeight: 500, marginBottom: '3px' }}>{info.label}</div>
                     {isConnected ? (
-                      <div style={{ fontSize: '12px', color: isExpired ? '#e87461' : daysLeft !== null && daysLeft <= 14 ? '#C4956A' : '#555' }}>
+                      <div style={{ fontSize: '12px', color: isExpired ? '#9b3b2f' : daysLeft !== null && daysLeft <= 14 ? '#5E4B3B' : '#6B7B84' }}>
                         {isExpired
                           ? 'Token expired - reconnect to resume publishing'
                           : daysLeft !== null && daysLeft <= 14
@@ -144,7 +144,7 @@ export default function ConnectionsPage() {
                           : `Connected - account ${account.platform_user_id}`}
                       </div>
                     ) : (
-                      <div style={{ fontSize: '12px', color: '#444' }}>Not connected</div>
+                      <div style={{ fontSize: '12px', color: '#6B7B84' }}>Not connected</div>
                     )}
                   </div>
 
@@ -154,8 +154,8 @@ export default function ConnectionsPage() {
                         onClick={() => disconnect(platform)}
                         disabled={disconnecting === platform}
                         style={{
-                          padding: '7px 14px', background: 'transparent', border: '1px solid #3a2a2a',
-                          borderRadius: '6px', color: '#884444', fontSize: '12px', cursor: 'pointer',
+                          padding: '7px 14px', background: 'transparent', border: '1px solid #E1DBC9',
+                          borderRadius: '6px', color: '#9b3b2f', fontSize: '12px', cursor: 'pointer',
                         }}
                       >
                         {disconnecting === platform ? 'Removing...' : 'Disconnect'}
@@ -166,9 +166,9 @@ export default function ConnectionsPage() {
                         href={`/api/auth/instagram?client_id=${clientId}`}
                         style={{
                           padding: '7px 14px', borderRadius: '6px', fontSize: '12px', textDecoration: 'none',
-                          background: isConnected ? 'transparent' : '#1a2a1a',
-                          border: isConnected ? '1px solid #2a2a2a' : '1px solid #3a5a3a',
-                          color: isConnected ? '#666' : '#8DB4A0',
+                          background: isConnected ? 'transparent' : '#E1DBC9',
+                          border: isConnected ? '1px solid #CEC8B5' : '1px solid #2D4530',
+                          color: isConnected ? '#6B7B84' : '#2D4530',
                           display: 'inline-block',
                         }}
                       >
@@ -177,7 +177,7 @@ export default function ConnectionsPage() {
                     ) : (
                       <span style={{
                         padding: '7px 14px', borderRadius: '6px', fontSize: '12px',
-                        border: '1px solid #2a2a2a', color: '#333',
+                        border: '1px solid #CEC8B5', color: '#6B7B84',
                       }}>
                         Coming soon
                       </span>
@@ -189,9 +189,9 @@ export default function ConnectionsPage() {
           </div>
         )}
 
-        <div style={{ marginTop: '32px', padding: '16px', background: '#0a0a0a', border: '1px solid #1a1a1a', borderRadius: '8px' }}>
-          <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#444', textTransform: 'uppercase' as const, marginBottom: '8px' }}>Requirements</div>
-          <ul style={{ fontSize: '12px', color: '#555', margin: 0, padding: '0 0 0 16px', lineHeight: '1.8' }}>
+        <div style={{ marginTop: '32px', padding: '16px', background: '#F5F2EB', border: '1px solid #E1DBC9', borderRadius: '8px' }}>
+          <div style={{ fontSize: '11px', letterSpacing: '2px', color: '#6B7B84', textTransform: 'uppercase' as const, marginBottom: '8px' }}>Requirements</div>
+          <ul style={{ fontSize: '12px', color: '#6B7B84', margin: 0, padding: '0 0 0 16px', lineHeight: '1.8' }}>
             <li>Instagram must be a Professional account (Business or Creator)</li>
             <li>Your account must be added as a Tester in the Meta App (while app is in development mode)</li>
             <li>Uses Instagram Login API — no Facebook Page required</li>
