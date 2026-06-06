@@ -9,12 +9,12 @@ import { motion, AnimatePresence } from 'framer-motion'
 type Prefs = { necessary: boolean; analytics: boolean; marketing: boolean }
 
 const T = {
-  bg:       '#1C1C1A',
-  fg:       '#F8F5EF',
-  muted:    '#9A9590',
-  border:   '#2E2E2C',
-  accent:   '#C05535',
-  card:     '#242422',
+  bg:       '#1C2420',
+  fg:       '#F5F2EB',
+  muted:    '#9DAE9F',
+  border:   'rgba(245,242,235,0.16)',
+  accent:   '#9DAE9F',
+  card:     '#243029',
 }
 
 export default function LandingCookieBanner() {

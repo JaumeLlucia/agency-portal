@@ -1,98 +1,48 @@
-import Link from 'next/link'
+import Wordmark from '../../_components/brand/Wordmark'
 
-const S = {
-  bg:      '#F8F5EF',
-  fg:      '#1C1C1A',
-  muted:   '#5A5855',
-  subtle:  '#8A8580',
-  accent:  '#C05535',
-  border:  '#D8D4CC',
-  card:    '#FFFFFF',
-}
+const CONTACT = 'jaumellucia1@gmail.com'
 
 export default function SignupSuccessPage() {
   return (
     <div style={{
-      background: S.bg, minHeight: '100vh',
+      background: 'var(--skapa-bg)', minHeight: '100vh',
       display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-      padding: '40px 24px',
-      fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
-      color: S.fg,
+      padding: '40px 24px', fontFamily: 'var(--font-body)', color: 'var(--skapa-fg)',
     }}>
-      <div style={{ textAlign: 'center', maxWidth: '540px' }}>
+      <div style={{ textAlign: 'center', maxWidth: 540 }}>
+        <div style={{ marginBottom: 48, display: 'flex', justifyContent: 'center' }}><Wordmark size={30} /></div>
 
-        {/* Logo */}
-        <div style={{ fontFamily: 'Georgia, serif', fontSize: '24px', color: S.accent, marginBottom: '48px' }}>
-          Skapa
-        </div>
+        <div style={{ width: 64, height: 64, borderRadius: '50%', border: '2px solid var(--skapa-forest)', display: 'flex', alignItems: 'center', justifyContent: 'center', margin: '0 auto 32px', color: 'var(--skapa-forest)', fontSize: 28 }}>✓</div>
 
-        {/* Check mark */}
-        <div style={{
-          width: '64px', height: '64px', borderRadius: '50%',
-          border: `2px solid ${S.accent}`, display: 'flex',
-          alignItems: 'center', justifyContent: 'center',
-          margin: '0 auto 32px',
-          color: S.accent, fontSize: '28px',
-        }}>
-          ✓
-        </div>
-
-        <h1 style={{
-          fontFamily: 'Georgia, serif', fontSize: '36px',
-          fontWeight: '400', letterSpacing: '-1px',
-          marginBottom: '20px',
-        }}>
+        <h1 style={{ fontFamily: 'var(--font-display)', fontSize: 'clamp(36px,6vw,56px)', fontWeight: 600, letterSpacing: '-0.035em', color: 'var(--skapa-forest)', marginBottom: 20 }}>
           You&apos;re in.
         </h1>
 
-        <p style={{ fontSize: '17px', lineHeight: '1.7', color: S.muted, marginBottom: '40px' }}>
-          Your subscription is confirmed. We&apos;ve sent an invitation email to set up
-          your Skapa account — check your inbox (and your spam folder, just in case).
+        <p style={{ fontSize: 17, lineHeight: 1.7, color: 'var(--skapa-bark)', marginBottom: 40 }}>
+          Your subscription is confirmed. We&apos;ve sent an invitation email to set up your Skapa account — check your inbox (and your spam folder, just in case).
         </p>
 
-        {/* Steps */}
-        <div style={{
-          background: S.card, border: `1px solid ${S.border}`,
-          borderRadius: '16px', padding: '32px',
-          textAlign: 'left', marginBottom: '40px',
-        }}>
-          <div style={{ fontSize: '11px', letterSpacing: '2px', textTransform: 'uppercase', color: S.subtle, marginBottom: '24px' }}>
-            What happens next
-          </div>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+        <div style={{ background: '#fff', border: '1px solid var(--skapa-border)', borderRadius: 18, padding: 32, textAlign: 'left', marginBottom: 40 }}>
+          <div style={{ fontSize: 11, letterSpacing: '0.16em', textTransform: 'uppercase', color: 'var(--skapa-slate)', marginBottom: 24, fontWeight: 500 }}>What happens next</div>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
             {[
-              { n: '1', title: 'Check your email', body: 'Click the invitation link to create your Skapa account and access your portal.' },
-              { n: '2', title: 'Tell us about your brand', body: 'Once inside, you can fill in a quick brand profile — or leave it for your content manager to complete with you.' },
-              { n: '3', title: 'Your first content plan', body: 'We\'ll build your first monthly content calendar and send it for your approval within days.' },
+              { n: '1', title: 'Check your email', body: 'Click the invitation link to create your account and access your portal.' },
+              { n: '2', title: 'Tell us about your brand', body: 'Inside, fill in a quick brand profile — or leave it for your content manager to complete with you.' },
+              { n: '3', title: 'Your first content plan', body: 'We’ll build your first monthly content calendar and send it for your approval within days.' },
             ].map(step => (
-              <div key={step.n} style={{ display: 'flex', gap: '16px', alignItems: 'flex-start' }}>
-                <div style={{
-                  flexShrink: 0, width: '28px', height: '28px',
-                  borderRadius: '50%', background: S.accent,
-                  color: '#FFFFFF', fontSize: '12px', fontWeight: '600',
-                  display: 'flex', alignItems: 'center', justifyContent: 'center',
-                }}>
-                  {step.n}
-                </div>
+              <div key={step.n} style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
+                <div style={{ flexShrink: 0, width: 28, height: 28, borderRadius: '50%', background: 'var(--skapa-forest)', color: 'var(--skapa-bg)', fontSize: 12, fontWeight: 600, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{step.n}</div>
                 <div>
-                  <div style={{ fontSize: '14px', fontWeight: '600', color: S.fg, marginBottom: '4px' }}>
-                    {step.title}
-                  </div>
-                  <div style={{ fontSize: '13px', lineHeight: '1.65', color: S.muted }}>
-                    {step.body}
-                  </div>
+                  <div style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--skapa-fg)', marginBottom: 4 }}>{step.title}</div>
+                  <div style={{ fontSize: 13.5, lineHeight: 1.65, color: 'var(--skapa-bark)' }}>{step.body}</div>
                 </div>
               </div>
             ))}
           </div>
         </div>
 
-        <p style={{ fontSize: '13px', color: S.subtle }}>
-          Questions? Reach us at{' '}
-          <a href={`mailto:${process.env.NEXT_PUBLIC_CONTACT_EMAIL || 'hello@skapa.agency'}`}
-            style={{ color: S.accent, textDecoration: 'none' }}>
-            {process.env.NEXT_PUBLIC_CONTACT_EMAIL || 'hello@skapa.agency'}
-          </a>
+        <p style={{ fontSize: 13.5, color: 'var(--skapa-slate)' }}>
+          Questions? Reach us at <a href={`mailto:${CONTACT}`} style={{ color: 'var(--skapa-forest)', textDecoration: 'underline', textUnderlineOffset: '3px' }}>{CONTACT}</a>
         </p>
       </div>
     </div>
