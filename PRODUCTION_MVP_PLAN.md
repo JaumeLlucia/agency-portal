@@ -6,7 +6,7 @@
 >
 > Status legend: ✅ done · 🔶 in progress · ⬜ not started · 🔁 manual (operator action)
 
-**Last updated:** 2026-06-01 (session 10)
+**Last updated:** 2026-06-07 (session 20 — launch audit + fixes)
 **Launch platform (decided):** Instagram first
 **Data access model (decided):** Service-role-only + deny-anon RLS
 **Live DB:** `agency-prod` / `wfkfeekblyihgwzhjhrg` (eu-central-1)
@@ -114,6 +114,17 @@ Verify against code, not the doc. Key real-state facts:
 ---
 
 ## Session log (auto-maintained — append newest at top, never delete history)
+
+### 2026-06-07 — session 20 (CEO launch audit + live fixes)
+- **Full live-verified audit** (build, Supabase MCP, n8n, IG Graph API, prod endpoints) — docs were stale; reconciled to reality.
+- **LAUNCH BLOCKER FIXED — Stripe self-service checkout 500.** Root cause was a code bug, not env: `checkout-public` passed `customer_creation:'always'` in subscription mode (Stripe rejects it). Removed param + added try/catch. Verified locally a session creates. Committed+pushed (`ada64ee`). **After deploy now returns 502 = Vercel STRIPE_SECRET_KEY/PRICE mismatch (different account or test/live).** Exact reason logged in Vercel under `[checkout-public]`.
+- **Security: live IG token encrypted at rest** (was plaintext legacy seed). Operator confirmed `TOKEN_ENCRYPTION_KEY` in Vercel; ran one-shot AES-256-GCM encrypt, round-trip verified, DB now `enc:v1:`. New OAuth connections already encrypt automatically.
+- **Portal 404 fixed:** calendar linked to non-existent `/portal/content/[item_id]`; now deep-links to `#item-<id>` on the review list (anchor added).
+- **Contact route hardened:** 503 when `RESEND_API_KEY` unset, try/catch on send, escape all fields.
+- **context.md → v3.1:** real `social_accounts` schema, 15-table reality (4 undocumented), Stripe fix, plaintext-token note, Skapa/Ariata-licence flag.
+- **Verified working (no change):** IG token live 27d, 60-day refresh logic correct, multi-client OAuth onboarding complete, auth gates on 30 routes.
+- **Operator decisions:** GO LIVE on Stripe + free/discounted **test clients via 100%-off coupon** (`allow_promotion_codes` already on). Webhook NOT yet registered → guided setup pending. IG-only operationally; site advertises all platforms (accepted gap).
+- **Operator TODO:** fix Vercel Stripe env (live key+prices+webhook), register webhook → `/api/stripe/webhook`, create live 100%-off coupon, set `SENTRY_DSN`/`ADMIN_EMAIL`, buy Ariata web licence.
 
 ### 2026-06-01 — session 9
 - **Skapa brand + landing page built:** replaced `/` redirect with a full public marketing page — editorial serif design, terracotta accent, warm off-white palette. `PricingSection` client component triggers Stripe checkout. Nav links to `#pricing` and `#how-it-works`.
