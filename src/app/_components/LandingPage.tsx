@@ -44,6 +44,9 @@ function Nav({ dashboardUrl }: { dashboardUrl: string | null }) {
         <a href="#top" style={{ textDecoration: 'none' }}><Wordmark size={26} /></a>
         <nav className="hide-sm" style={{ display: 'flex', alignItems: 'center', gap: 'clamp(20px,2.8vw,36px)', fontFamily: 'var(--font-body)', fontSize: 14, color: 'var(--skapa-bark)' }}>
           {NAV.map(([l, h]) => <a key={h} href={h} style={{ textDecoration: 'none', color: 'inherit' }}>{l}</a>)}
+          {!dashboardUrl && (
+            <a href="/portal" style={{ textDecoration: 'none', color: 'var(--skapa-bark)', fontSize: 13.5 }}>Log in</a>
+          )}
           <Magnetic strength={0.5}>
             <a href={cta[1]} style={{ textDecoration: 'none', background: 'var(--skapa-forest)', color: 'var(--skapa-bg)', padding: '10px 20px', borderRadius: 100, fontSize: 13.5, fontWeight: 500, display: 'inline-block', boxShadow: '0 6px 18px rgba(45,69,48,0.18)' }}>{cta[0]}</a>
           </Magnetic>
@@ -70,7 +73,12 @@ function Nav({ dashboardUrl }: { dashboardUrl: string | null }) {
                   style={{ textDecoration: 'none', fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 'clamp(38px,9vw,60px)', color: 'var(--skapa-forest)', padding: '6px 0', letterSpacing: '-0.03em' }}>{l}</motion.a>
               ))}
             </nav>
-            <a href={cta[1]} onClick={() => setOpen(false)} style={{ textDecoration: 'none', textAlign: 'center', background: 'var(--skapa-forest)', color: 'var(--skapa-bg)', padding: '16px', borderRadius: 100, fontFamily: 'var(--font-body)', fontSize: 15, fontWeight: 500 }}>{cta[0]}</a>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <a href={cta[1]} onClick={() => setOpen(false)} style={{ textDecoration: 'none', textAlign: 'center', background: 'var(--skapa-forest)', color: 'var(--skapa-bg)', padding: '16px', borderRadius: 100, fontFamily: 'var(--font-body)', fontSize: 15, fontWeight: 500 }}>{cta[0]}</a>
+              {!dashboardUrl && (
+                <a href="/portal" onClick={() => setOpen(false)} style={{ textDecoration: 'none', textAlign: 'center', border: '1px solid var(--skapa-border)', color: 'var(--skapa-bark)', padding: '14px', borderRadius: 100, fontFamily: 'var(--font-body)', fontSize: 14 }}>Log in</a>
+              )}
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

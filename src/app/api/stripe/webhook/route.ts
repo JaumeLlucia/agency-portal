@@ -1,6 +1,7 @@
 import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 import Stripe from 'stripe'
+import { Resend } from 'resend'
 
 function getStripe() {
   return new Stripe(process.env.STRIPE_SECRET_KEY!, { apiVersion: '2026-03-25.dahlia' })
@@ -15,6 +16,36 @@ function getTierFromPrice(): Record<string, string> {
 }
 
 function getSupabase() { return createServiceClient() }
+
+async function emailAdminNewClient(name: string, email: string, tier: string, clientId: string) {
+  const resendKey = process.env.RESEND_API_KEY
+  if (!resendKey) return
+  const to = process.env.ADMIN_EMAIL || process.env.NEXT_PUBLIC_CONTACT_EMAIL || 'jaumellucia1@gmail.com'
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app').replace(/\/$/, '')
+  const resend = new Resend(resendKey)
+  try {
+    await resend.emails.send({
+      from: process.env.RESEND_FROM_EMAIL || 'Skapa <noreply@skapa.agency>',
+      to,
+      subject: `New client signed up: ${name} (${tier})`,
+      html: `
+        <div style="font-family:system-ui,sans-serif;max-width:600px;padding:32px;color:#1C1C1A;background:#F8F5EF">
+          <p style="font-size:11px;letter-spacing:3px;text-transform:uppercase;color:#8A8580;margin:0 0 24px">New Skapa client — action needed</p>
+          <h2 style="font-size:24px;font-weight:400;margin:0 0 24px;font-family:Georgia,serif">${name}</h2>
+          <table style="width:100%;border-collapse:collapse;margin-bottom:28px">
+            <tr><td style="padding:10px 0;border-bottom:1px solid #D8D4CC;font-size:12px;color:#8A8580;width:100px">Email</td><td style="padding:10px 0;border-bottom:1px solid #D8D4CC;font-size:14px">${email}</td></tr>
+            <tr><td style="padding:10px 0;border-bottom:1px solid #D8D4CC;font-size:12px;color:#8A8580">Plan</td><td style="padding:10px 0;border-bottom:1px solid #D8D4CC;font-size:14px;text-transform:capitalize;font-weight:600">${tier}</td></tr>
+            <tr><td style="padding:10px 0;font-size:12px;color:#8A8580">Client ID</td><td style="padding:10px 0;font-size:13px;font-family:monospace">${clientId}</td></tr>
+          </table>
+          <a href="${appUrl}/clients/${clientId}" style="display:inline-block;background:#2D4530;color:#F8F5EF;padding:12px 24px;border-radius:100px;text-decoration:none;font-size:14px;font-weight:500">Open client in dashboard →</a>
+          <p style="font-size:12px;color:#B0ACA6;margin-top:24px">A Clerk invitation has been sent to ${email}. Brand profile and IG connection still pending.</p>
+        </div>
+      `,
+    })
+  } catch (err) {
+    console.error('[webhook] admin email failed:', err)
+  }
+}
 
 async function sendClerkInvite(email: string, clientId: string) {
   const appUrl = (process.env.NEXT_PUBLIC_APP_URL || '').replace(/\/$/, '')
@@ -138,7 +169,10 @@ export async function POST(req: NextRequest) {
           console.error('Clerk invite failed for', email, err)
         }
 
-        // Notify operator
+        // Email admin immediately (in parallel with DB notification)
+        void emailAdminNewClient(displayName, email, tier, newClientId)
+
+        // Notify operator (DB record for the dashboard)
         await supabase.from('operator_notifications').insert({
           type:      'new_client_signup',
           client_id: newClientId,
