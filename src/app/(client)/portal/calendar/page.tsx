@@ -221,7 +221,7 @@ export default function ClientCalendarPage() {
                       <div style={{ fontSize: 12, color: isToday ? 'var(--skapa-bg)' : 'var(--skapa-bark)', fontWeight: isToday ? 600 : 400, marginBottom: 6, width: 22, height: 22, borderRadius: '50%', background: isToday ? 'var(--skapa-forest)' : 'transparent', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>{day}</div>
                       <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
                         {dayItems.map((item: any) => (
-                          <Link key={item.id} href={`/portal/content/${item.id}`} style={{ display: 'block', fontSize: 10, padding: '3px 6px', borderRadius: 4, background: `${PLATFORM_COLORS[item.platform] || '#6B7B84'}1A`, color: PLATFORM_COLORS[item.platform] || '#6B7B84', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', textDecoration: 'none' }} title={item.title || item.content_type}>
+                          <Link key={item.id} href={`/portal/content#item-${item.id}`} style={{ display: 'block', fontSize: 10, padding: '3px 6px', borderRadius: 4, background: `${PLATFORM_COLORS[item.platform] || '#6B7B84'}1A`, color: PLATFORM_COLORS[item.platform] || '#6B7B84', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', textDecoration: 'none' }} title={item.title || item.content_type}>
                             {CONTENT_TYPE_ICONS[item.content_type] || ''} {item.title || item.pillar || item.content_type}{item.status === 'published' && ' ✓'}
                           </Link>
                         ))}

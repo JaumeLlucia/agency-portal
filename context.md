@@ -1,6 +1,13 @@
 # AI Content Agency Portal — Claude Code Context
-**Version:** 3.0 — June 2026 (Sessions 18–22 — Production hardening, live publishing, Clerk/Stripe/Sentry)
+**Version:** 3.1 — 2026-06-07 (Session 20 — launch audit: Stripe self-service fix, schema reconciliation, Skapa brand)
 **Use:** Read at the start of every session to understand current reality.
+
+> **2026-06-07 launch-audit corrections (verified against live infra, not assumed):**
+> - **Stripe self-service was broken** — `checkout-public` passed `customer_creation:'always'` in subscription mode (invalid → 500 on every call). **Fixed** (param removed + try/catch). Operator route was always fine.
+> - **`social_accounts` real schema differs from the old doc** (see §5) — per-platform ID columns (`ig_user_id`, `fb_page_id`, `linkedin_person_urn`, `tiktok_open_id`, `platform_user_id`, `refresh_token`, `connected_at`). No `account_handle`/`account_id`.
+> - **15 tables exist**, not 11 — 4 undocumented legacy tables also have RLS: `agencies`, `agency_users`, `knowledge_chunks`, `prompt_templates` (verify if still used before relying on them).
+> - **Live IG token (Goiko) is plaintext** (legacy seed). New OAuth connections ARE encrypted (callback calls `encryptToken`). Multi-client model = each client connects once → WF-15 refreshes all 60-day tokens.
+> - **Brand = "Skapa"** (Ariata Display logo — COMMERCIAL font, buy Monotype web licence before public launch). Landing advertises IG/TikTok/LinkedIn/Facebook + reels, but only IG publishing is operational.
 
 ---
 
@@ -257,18 +264,25 @@ created_at              timestamptz
 updated_at              timestamptz
 ```
 
-### social_accounts
+### social_accounts  (real columns, verified 2026-06-07)
 ```sql
-id                uuid PRIMARY KEY DEFAULT gen_random_uuid()
-client_id         uuid REFERENCES clients(id) ON DELETE CASCADE
-platform          text   -- instagram / linkedin / tiktok
-account_handle    text
-account_id        text   -- platform user ID
-access_token      text   -- encrypted: "enc:v1:<iv>:<tag>:<cipher>" or legacy plaintext
-token_expires_at  timestamptz
-created_at        timestamptz DEFAULT now()
-updated_at        timestamptz DEFAULT now()
+id                  uuid PRIMARY KEY DEFAULT gen_random_uuid()
+client_id           uuid REFERENCES clients(id) ON DELETE CASCADE
+platform            text   -- instagram / linkedin / tiktok / facebook
+access_token        text   -- encrypted: "enc:v1:<iv>:<tag>:<cipher>" or legacy plaintext
+refresh_token       text
+token_expires_at    timestamptz
+ig_user_id          text   -- IG Business account id used for Graph publishing
+fb_page_id          text
+linkedin_person_urn text
+linkedin_org_urn    text
+tiktok_open_id      text
+platform_user_id    text   -- generic per-platform user id
+connected_at        timestamptz DEFAULT now()
+updated_at          timestamptz DEFAULT now()
 ```
+-- NOTE: the old doc listed account_handle/account_id/created_at — those do NOT exist.
+-- IG callback writes encryptToken(longToken) + ig_user_id + platform_user_id.
 
 ### operator_notifications
 ```sql

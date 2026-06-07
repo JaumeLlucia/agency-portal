@@ -107,10 +107,10 @@ export default function ClientContentPage() {
   function renderItem(item: Item, isReview: boolean) {
     const isLoading = actionLoading === item.id || actionLoading === item.id + '_rev'
     return (
-      <div key={item.id} style={{
+      <div key={item.id} id={`item-${item.id}`} style={{
         background: isReview ? 'rgba(45,69,48,0.04)' : '#fff',
         border: `1px solid ${isReview ? 'var(--skapa-forest)' : 'var(--skapa-border)'}`,
-        borderRadius: 'var(--r-md)', padding: 20,
+        borderRadius: 'var(--r-md)', padding: 20, scrollMarginTop: 90,
         display: 'grid', gridTemplateColumns: '90px 1fr auto', gap: 20, alignItems: 'start',
       }}>
         {item.image_url ? (
