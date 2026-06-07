@@ -23,10 +23,9 @@ export default function Wordmark({
   className,
   style,
 }: Props) {
-  // The first 'a' is set slightly smaller than the rest of the wordmark so the
-  // leaf has room to nest against it — turning the logotype into a recognisable
-  // mark rather than plain text.
-  const leafSize = size * 0.44
+  // Leaf sits above the 'a' like an acute accent, making it read as 'á'.
+  // All letters are the same size — the leaf is the only distinguishing mark.
+  const leafSize = size * 0.36
   return (
     <span
       className={className}
@@ -44,7 +43,7 @@ export default function Wordmark({
       }}
     >
       Sk
-      <span style={{ position: 'relative', display: 'inline-block', fontSize: size * 0.76 }}>
+      <span style={{ position: 'relative', display: 'inline-block' }}>
         a
         {leaf && (
           <svg
@@ -52,7 +51,7 @@ export default function Wordmark({
             height={leafSize}
             viewBox="0 0 24 24"
             aria-hidden="true"
-            style={{ position: 'absolute', top: -size * 0.22, left: '50%', transform: 'translateX(-50%) rotate(24deg)' }}
+            style={{ position: 'absolute', top: -size * 0.28, left: '50%', transform: 'translateX(-50%) rotate(24deg)' }}
           >
             <path d="M12 1.5 C 18.5 6, 18.5 15, 12 21 C 5.5 15, 5.5 6, 12 1.5 Z" fill={leafColor} />
             <path d="M12 4 L 12 18" stroke={color} strokeWidth="0.9" opacity="0.22" />
