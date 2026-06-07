@@ -10,9 +10,8 @@ export default function Wordmark({ size = 26, className, style }: Props) {
     <img
       src="/logo.png"
       alt="Skapa"
-      height={size}
       className={className}
-      style={{ display: 'inline-block', width: 'auto', userSelect: 'none', ...style }}
+      style={{ display: 'inline-block', height: size, width: 'auto', userSelect: 'none', ...style }}
     />
   )
 }
