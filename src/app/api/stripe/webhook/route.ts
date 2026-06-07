@@ -136,8 +136,11 @@ export async function POST(req: NextRequest) {
         }
 
         // Create new client record
-        const newClientId = crypto.randomUUID()
-        const displayName = session.customer_details?.name || email.split('@')[0]
+        const newClientId   = crypto.randomUUID()
+        // company → the brand/entity name; name → the contact person
+        const companyName   = session.metadata?.company || ''
+        const contactName   = session.metadata?.name    || session.customer_details?.name || email.split('@')[0]
+        const displayName   = companyName || contactName
 
         await supabase.from('clients').insert({
           id:                     newClientId,
@@ -170,7 +173,8 @@ export async function POST(req: NextRequest) {
         }
 
         // Email admin immediately (in parallel with DB notification)
-        void emailAdminNewClient(displayName, email, tier, newClientId)
+        const adminLabel = companyName ? `${companyName} (${contactName})` : contactName
+        void emailAdminNewClient(adminLabel, email, tier, newClientId)
 
         // Notify operator (DB record for the dashboard)
         await supabase.from('operator_notifications').insert({

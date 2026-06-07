@@ -12,8 +12,11 @@ function getTierPrices(): Record<string, string> {
 }
 
 export async function POST(req: NextRequest) {
-  const body = await req.json().catch(() => ({}))
-  const tier = String(body.tier || '').toLowerCase().trim()
+  const body    = await req.json().catch(() => ({}))
+  const tier    = String(body.tier    || '').toLowerCase().trim()
+  const name    = String(body.name    || '').trim().slice(0, 200)   // contact person
+  const email   = String(body.email   || '').trim().slice(0, 254)
+  const company = String(body.company || '').trim().slice(0, 200)   // brand/company name → clients.name
 
   if (!VALID_TIERS.includes(tier as (typeof VALID_TIERS)[number])) {
     return NextResponse.json({ error: 'Invalid tier. Must be starter, growth, or pro.' }, { status: 400 })
@@ -38,13 +41,14 @@ export async function POST(req: NextRequest) {
     const session = await stripe.checkout.sessions.create({
       mode: 'subscription',
       line_items: [{ price: priceId, quantity: 1 }],
-      // NOTE: `customer_creation` is invalid in subscription mode — Stripe always
-      // creates the customer automatically. Setting it throws on every call.
+      // Prefill the Stripe form with the info collected in the pre-checkout modal.
+      // customer_creation is invalid in subscription mode — Stripe creates it automatically.
+      ...(email ? { customer_email: email } : {}),
       billing_address_collection: 'auto',
       allow_promotion_codes: true,
       success_url: `${appUrl}/signup/success?session_id={CHECKOUT_SESSION_ID}&tier=${tier}`,
       cancel_url:  `${appUrl}/`,
-      metadata: { tier, source: 'web_signup' },
+      metadata: { tier, source: 'web_signup', name, email, company },
     })
 
     return NextResponse.json({ url: session.url })

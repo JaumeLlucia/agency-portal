@@ -93,6 +93,7 @@ const isPublicRoute = createRouteMatcher([
   '/api/auth/(.*)',
   '/api/csp-report(.*)',
   '/api/stripe/checkout-public(.*)',
+  '/api/stripe/session-status(.*)',
   '/api/contact(.*)',
 ])
 
