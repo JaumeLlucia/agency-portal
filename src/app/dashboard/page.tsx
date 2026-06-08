@@ -2,6 +2,7 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { currentUser } from '@clerk/nextjs/server'
+import { UserButton } from '@clerk/nextjs'
 import { PLATFORM_COLORS } from '@/lib/constants'
 import { createServiceClient } from '@/lib/supabase-server'
 import Wordmark from '@/app/_components/brand/Wordmark'
@@ -261,6 +262,7 @@ export default async function DashboardPage() {
         <div style={{ display: 'flex', gap: '24px', alignItems: 'center' }}>
           <Link href="/dashboard" style={{ fontSize: '13px', color: 'var(--skapa-fg)', textDecoration: 'none' }}>Dashboard</Link>
           <Link href="/clients/new" style={{ fontSize: '13px', color: '#6B7B84', textDecoration: 'none' }}>+ New client</Link>
+          <UserButton />
         </div>
       </div>
 

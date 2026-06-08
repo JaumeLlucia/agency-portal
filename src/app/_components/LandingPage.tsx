@@ -28,7 +28,7 @@ function Nav({ dashboardUrl }: { dashboardUrl: string | null }) {
     return () => window.removeEventListener('scroll', on)
   }, [])
 
-  const cta = dashboardUrl ? ['Open dashboard', dashboardUrl] : ['Log in', '/portal']
+  const cta = dashboardUrl ? ['Open dashboard', dashboardUrl] : ['Log in', '/login']
 
   return (
     <>

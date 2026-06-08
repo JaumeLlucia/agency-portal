@@ -48,7 +48,11 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <ClerkProvider>
+    <ClerkProvider
+      signInUrl="/login"
+      signUpUrl="/"
+      afterSignOutUrl="/"
+    >
       <html lang="en" className={`${bricolage.variable} ${inter.variable} ${cormorant.variable} ${ariata.variable}`} suppressHydrationWarning>
         <body className="antialiased">{children}</body>
       </html>

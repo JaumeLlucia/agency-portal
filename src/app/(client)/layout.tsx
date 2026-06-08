@@ -1,4 +1,5 @@
 import { auth, currentUser } from '@clerk/nextjs/server'
+import { UserButton } from '@clerk/nextjs'
 import { createClient } from '@supabase/supabase-js'
 import { redirect } from 'next/navigation'
 import Wordmark from '../_components/brand/Wordmark'
@@ -49,6 +50,7 @@ export default async function ClientLayout({ children }: { children: React.React
             }}>Set up brand →</a>
           )}
           <span style={{ fontSize: 13, color: 'var(--skapa-slate)' }}>{client.name}</span>
+          <UserButton />
         </div>
       </header>
 

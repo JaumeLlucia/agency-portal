@@ -24,7 +24,7 @@ export default function LoginPage() {
 
       <SignIn
         fallbackRedirectUrl="/auth/callback"
-        signUpUrl="/signup/success"
+        signUpUrl="/"
         appearance={{
           variables: {
             colorBackground:      '#ffffff',
