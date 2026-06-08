@@ -6,7 +6,7 @@
 >
 > Status legend: ✅ done · 🔶 in progress · ⬜ not started · 🔁 manual (operator action)
 
-**Last updated:** 2026-06-08 (session 22 — build fix, checkout fix, IVA note, middleware rename)
+**Last updated:** 2026-06-08 (session 23 — launch readiness sweep: auth UX, sign-out, Clerk routing)
 **Launch platform (decided):** Instagram first
 **Data access model (decided):** Service-role-only + deny-anon RLS
 **Live DB:** `agency-prod` / `wfkfeekblyihgwzhjhrg` (eu-central-1)
@@ -114,6 +114,15 @@ Verify against code, not the doc. Key real-state facts:
 ---
 
 ## Session log (auto-maintained — append newest at top, never delete history)
+
+### 2026-06-08 — session 23 (launch readiness sweep — user-facing auth + UX fixes)
+- **Full launch readiness audit** — traced every user-facing path a real client takes (landing → checkout → success → portal → onboarding → content → sign-out). DB schema verified via Supabase MCP: all 5 migration columns present, all FK constraints are CASCADE.
+- **Sign-out added everywhere.** Neither portal (clients) nor dashboard (operator) had any sign-out mechanism — users were permanently stuck logged in. Added Clerk `UserButton` to portal layout header and dashboard nav.
+- **ClerkProvider routing fixed.** `<ClerkProvider>` now explicitly sets `signInUrl="/login"`, `signUpUrl="/"`, `afterSignOutUrl="/"`. Without these, Clerk used its own hosted pages or sent users to wrong destinations.
+- **Login page `signUpUrl` bug fixed.** `signUpUrl` was pointing to `/signup/success` — clicking "Sign up" on the Clerk widget would show an empty, unconfigured success page. Now correctly points to `/`.
+- **Landing nav "Log in" fixed.** Link was pointing to `/portal` (causing a 302 to `/login` via Clerk middleware) — now links directly to `/login`.
+- **Session 9 SQL migration confirmed done** — `onboarding_status`, `portal_tutorial_done`, `payment_method`, `client_submission`, `client_submitted_at` all verified present in the live DB. H-8 closed.
+- **deleteClient FK safety confirmed** — all child tables have CASCADE delete rules. No FK violations possible.
 
 ### 2026-06-08 — session 22 (build fix + checkout unblock + IVA note + middleware rename)
 - **Build conflict fixed:** deleted `src/app/auth/callback/page.tsx` — conflicted with `route.ts` in same dir (Next.js Turbopack build was failing with "Conflicting route and page"). `route.ts` is canonical (checks Supabase clients table for operator vs client routing).
