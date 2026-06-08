@@ -63,9 +63,22 @@ export default function TermsPage() {
           <p>You confirm you are authorised to connect the social accounts you link, and you authorise Skapa to publish approved content on your behalf on schedule. We are not responsible for platform-side moderation, post removal, account actions or algorithm changes on third-party platforms.</p>
         </Section>
 
-        <Section title="7. AI-generated content">
+        <Section title="7. AI-generated content and disclosure">
           <p>Content is produced using AI language and image models. While we work to ensure quality and brand alignment, you are responsible for reviewing content before approving it — the revision workflow exists for exactly this reason.</p>
-          <p style={{ marginTop: 12 }}>You are responsible for ensuring published content complies with applicable advertising rules, including disclosure of sponsored content where required.</p>
+          <p style={{ marginTop: 12 }}>
+            Regulation (EU) 2024/1689 (the EU AI Act, Article 50) and the
+            content policies of major social platforms (including Meta&apos;s
+            branded-content and AI-generated-content rules and TikTok&apos;s
+            AI-generated-content disclosure policy) require that AI-generated
+            or AI-modified content be disclosed to viewers in clearly visible
+            form. Because publication happens on accounts owned and controlled
+            by you, <strong>you</strong> are the publisher of record and are
+            responsible for applying any platform-required AI disclosure label,
+            disclaimer or hashtag (for example Meta&apos;s &quot;AI info&quot;
+            label or an &quot;#ai&quot; / &quot;Created with AI&quot; tag in
+            the caption) before approving a post for publication.
+          </p>
+          <p style={{ marginTop: 12 }}>You are also responsible for ensuring published content complies with applicable advertising rules, including disclosure of sponsored content where required.</p>
         </Section>
 
         <Section title="8. Limitation of liability">

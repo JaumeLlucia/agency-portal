@@ -17,6 +17,7 @@ import { ElevenLabsClient } from 'elevenlabs'
 import { fal } from '@fal-ai/client'
 import { audioModelChain, FAL_AUDIO_MODELS, type Language } from '@/lib/model-router'
 import { verifyVoiceover } from '@/lib/providers/whisper/whisperVerifier'
+import { verifyOperatorAccess } from '@/lib/publish-auth'
 
 export const runtime = 'nodejs'
 export const dynamic = 'force-dynamic'
@@ -144,6 +145,10 @@ function getSupabase() { return createServiceClient() }
 const OUTPUT_FORMAT = 'mp3_44100_128'
 
 export async function POST(req: NextRequest) {
+  if (!(await verifyOperatorAccess(req))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
   const body = await req.json()
   const client_id         = String(body.client_id || '').trim().slice(0, 36)
   const item_id           = String(body.item_id || '').trim().slice(0, 36)

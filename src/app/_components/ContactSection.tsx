@@ -12,7 +12,9 @@ const inputStyle: React.CSSProperties = {
 
 export default function ContactSection() {
   const [state, setState] = useState<'idle' | 'sending' | 'sent' | 'error'>('idle')
-  const [form, setForm] = useState({ name: '', company: '', email: '', message: '', preference: 'email' })
+  // `website` is a honeypot field hidden from real users. Bots fill every field,
+  // so a non-empty value flags the submission as spam (server discards it silently).
+  const [form, setForm] = useState({ name: '', company: '', email: '', message: '', preference: 'email', website: '' })
 
   async function submit(e: React.FormEvent) {
     e.preventDefault()
@@ -52,6 +54,12 @@ export default function ContactSection() {
           </motion.div>
         ) : (
           <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            {/* Honeypot — hidden from real users via aria + offscreen positioning. */}
+            <input
+              type="text" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true"
+              value={form.website} onChange={set('website')}
+              style={{ position: 'absolute', left: '-10000px', width: 1, height: 1, opacity: 0, pointerEvents: 'none' }}
+            />
             <div className="form-row" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
               <input required placeholder="Your name" value={form.name} onChange={set('name')} style={inputStyle} />
               <input placeholder="Company (optional)" value={form.company} onChange={set('company')} style={inputStyle} />

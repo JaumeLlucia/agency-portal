@@ -6,6 +6,7 @@ import { buildSystemPrompt, buildBrandDNACard, estimateCost, getBrandImageUrls, 
 import { routeTextModel, type RoutingContext } from '@/lib/model-router'
 import { TIER_CONFIG, isValidTier, type Tier } from '@/lib/tier-config'
 import { parseBody, ContentGenerateSchema } from '@/lib/validate'
+import { verifyOperatorAccess } from '@/lib/publish-auth'
 
 export const maxDuration = 60
 
@@ -285,6 +286,10 @@ Ground everything in this brand's specific world. No generic advice.`
 }
 
 export async function POST(req: NextRequest) {
+  if (!(await verifyOperatorAccess(req))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
   const ip = req.headers.get('x-forwarded-for') ?? 'unknown'
   if (!checkRateLimit(ip)) {
     return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 })

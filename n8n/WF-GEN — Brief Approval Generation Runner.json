@@ -69,7 +69,10 @@
         "url": "https://agency-portal-chi.vercel.app/api/content/generate",
         "sendHeaders": true,
         "headerParameters": {
-          "parameters": [{ "name": "content-type", "value": "application/json" }]
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "USE_HEADER_AUTH_CREDENTIAL" },
+            { "name": "content-type", "value": "application/json" }
+          ]
         },
         "sendBody": true,
         "contentType": "raw",
@@ -88,7 +91,10 @@
         "url": "https://agency-portal-chi.vercel.app/api/content/generate-image",
         "sendHeaders": true,
         "headerParameters": {
-          "parameters": [{ "name": "content-type", "value": "application/json" }]
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "USE_HEADER_AUTH_CREDENTIAL" },
+            { "name": "content-type", "value": "application/json" }
+          ]
         },
         "sendBody": true,
         "contentType": "raw",
@@ -107,7 +113,10 @@
         "url": "https://agency-portal-chi.vercel.app/api/content/generate-carousel",
         "sendHeaders": true,
         "headerParameters": {
-          "parameters": [{ "name": "content-type", "value": "application/json" }]
+          "parameters": [
+            { "name": "x-webhook-secret", "value": "USE_HEADER_AUTH_CREDENTIAL" },
+            { "name": "content-type", "value": "application/json" }
+          ]
         },
         "sendBody": true,
         "contentType": "raw",

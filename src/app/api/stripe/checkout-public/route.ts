@@ -44,8 +44,11 @@ export async function POST(req: NextRequest) {
       // Prefill the Stripe form with the info collected in the pre-checkout modal.
       // customer_creation is invalid in subscription mode — Stripe creates it automatically.
       ...(email ? { customer_email: email } : {}),
-      billing_address_collection: 'auto',
+      billing_address_collection: 'required',
       allow_promotion_codes: true,
+      automatic_tax: { enabled: true },
+      tax_id_collection: { enabled: true },
+      customer_update: { address: 'auto', name: 'auto' },
       success_url: `${appUrl}/signup/success?session_id={CHECKOUT_SESSION_ID}&tier=${tier}`,
       cancel_url:  `${appUrl}/`,
       metadata: { tier, source: 'web_signup', name, email, company },

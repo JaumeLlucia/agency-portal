@@ -18,6 +18,7 @@ import {
 } from '@/lib/brand-prompt'
 import { routeImageModel, estimateImageCost, toStandardAspectRatio, FAL_IMAGE_MODELS, type RoutingContext } from '@/lib/model-router'
 import { pickReferenceImages, hydrateReferenceImages } from '@/lib/image-picker'
+import { verifyOperatorAccess } from '@/lib/publish-auth'
 
 export const maxDuration = 300
 
@@ -52,6 +53,10 @@ function extractJSON(text: string): any {
 }
 
 export async function POST(req: NextRequest) {
+  if (!(await verifyOperatorAccess(req))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
   const body          = await req.json()
   const client_id     = String(body.client_id || '').trim().slice(0, 36)
   const item_id       = String(body.item_id || '').trim().slice(0, 36)
@@ -272,11 +277,12 @@ export async function POST(req: NextRequest) {
 
           const imageRes = await fetch(imageUrl)
           const buffer = Buffer.from(await imageRes.arrayBuffer() as ArrayBuffer)
-          const filename = `${client_id}/${item_id}-slide-${i + 1}-${Date.now()}.jpg`
+          const suffix = crypto.randomUUID().slice(0, 8)
+          const filename = `${client_id}/${item_id}-slide-${i + 1}-${Date.now()}-${suffix}.jpg`
 
           const { error: uploadErr } = await supabase.storage
             .from('content-images')
-            .upload(filename, buffer, { contentType: 'image/jpeg', upsert: true })
+            .upload(filename, buffer, { contentType: 'image/jpeg', upsert: false })
 
           if (uploadErr) return { ...slide, image_url: imageUrl }
 

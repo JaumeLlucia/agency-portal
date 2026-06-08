@@ -9,12 +9,23 @@
 import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 import { encryptToken } from '@/lib/crypto-tokens'
+import { timingSafeEqual } from 'crypto'
 
 function getSupabase() { return createServiceClient() }
 
+function verifySecret(req: NextRequest): boolean {
+  const incoming = req.headers.get('x-webhook-secret') || ''
+  const expected = process.env.WEBHOOK_SECRET || ''
+  if (!incoming || !expected) return false
+  try {
+    return timingSafeEqual(Buffer.from(incoming), Buffer.from(expected))
+  } catch {
+    return false
+  }
+}
+
 export async function POST(req: NextRequest) {
-  const secret = req.headers.get('x-webhook-secret')
-  if (secret !== process.env.WEBHOOK_SECRET) {
+  if (!verifySecret(req)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   }
 

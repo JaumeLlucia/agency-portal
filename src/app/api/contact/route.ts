@@ -3,10 +3,20 @@ import { NextResponse, type NextRequest } from 'next/server'
 
 export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}))
-  const { name, company, email, message, preference } = body
+  const { name, company, email, message, preference, website } = body
+
+  // Honeypot: real users never see/fill `website`. Bots fill every field.
+  // Return 200 to avoid signalling rejection to the bot.
+  if (typeof website === 'string' && website.trim().length > 0) {
+    return NextResponse.json({ success: true })
+  }
 
   if (!name?.trim() || !email?.trim() || !message?.trim()) {
     return NextResponse.json({ error: 'Name, email, and message are required' }, { status: 400 })
+  }
+
+  if (String(message).length > 5000 || String(name).length > 200) {
+    return NextResponse.json({ error: 'Message too long' }, { status: 400 })
   }
 
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {

@@ -230,6 +230,62 @@ export async function POST(req: NextRequest) {
       }
       break
     }
+
+    case 'invoice.payment_failed': {
+      const invoice    = event.data.object as Stripe.Invoice
+      const customerId = invoice.customer as string
+      if (!customerId) break
+
+      const { data: client } = await supabase
+        .from('clients').select('id, name, email, tier')
+        .eq('stripe_customer_id', customerId).single()
+
+      if (client) {
+        await supabase
+          .from('clients')
+          .update({ subscription_status: 'past_due', updated_at: new Date().toISOString() })
+          .eq('id', client.id)
+
+        await supabase.from('operator_notifications').insert({
+          type: 'payment_failed',
+          client_id: client.id,
+          message: `Payment failed for ${client.name} (${client.email}) — ${client.tier} plan. Stripe will retry; check the customer's billing portal.`,
+          data: {
+            invoice_id: invoice.id,
+            amount_due: invoice.amount_due,
+            currency: invoice.currency,
+            attempt_count: invoice.attempt_count,
+            hosted_invoice_url: invoice.hosted_invoice_url,
+          },
+          read: false,
+          created_at: new Date().toISOString(),
+        })
+      }
+      break
+    }
+
+    case 'customer.subscription.paused': {
+      const subscription = event.data.object as Stripe.Subscription
+      const customerId   = subscription.customer as string
+      const { data: client } = await supabase
+        .from('clients').select('id, name')
+        .eq('stripe_customer_id', customerId).single()
+      if (client) {
+        await supabase
+          .from('clients')
+          .update({ subscription_status: 'paused', updated_at: new Date().toISOString() })
+          .eq('id', client.id)
+        await supabase.from('operator_notifications').insert({
+          type: 'subscription_paused',
+          client_id: client.id,
+          message: `Subscription paused for ${client.name}.`,
+          data: {},
+          read: false,
+          created_at: new Date().toISOString(),
+        })
+      }
+      break
+    }
   }
 
   return NextResponse.json({ received: true })

@@ -16,6 +16,7 @@ import { NextResponse, type NextRequest } from 'next/server'
 import { fal } from '@fal-ai/client'
 import { runReelDirector } from '@/lib/reel-director'
 import { SEEDANCE_REEL_MODEL, SEEDANCE_REEL_MAX_DURATION } from '@/lib/model-router'
+import { verifyOperatorAccess } from '@/lib/publish-auth'
 
 export const runtime = 'nodejs'
 export const maxDuration = 60
@@ -58,6 +59,10 @@ async function submitToFal(
 }
 
 export async function POST(req: NextRequest) {
+  if (!(await verifyOperatorAccess(req))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
   const body         = await req.json()
   const client_id    = String(body.client_id || '').trim().slice(0, 36)
   const item_id      = String(body.item_id || '').trim().slice(0, 36)

@@ -76,7 +76,6 @@ const isGenerationRoute = createRouteMatcher([
   '/api/content/generate-voiceover(.*)',
   '/api/content/generate-music(.*)',
   '/api/content/generate-sfx(.*)',
-  '/api/content/assemble-video(.*)',
   '/api/calendars/generate(.*)',
 ])
 
@@ -89,6 +88,7 @@ const isPublicRoute = createRouteMatcher([
   '/signup(.*)',
   '/privacy(.*)',
   '/terms(.*)',
+  '/account/delete(.*)',
   '/api/health(.*)',
   '/api/auth/(.*)',
   '/api/csp-report(.*)',

@@ -6,7 +6,7 @@
 >
 > Status legend: ✅ done · 🔶 in progress · ⬜ not started · 🔁 manual (operator action)
 
-**Last updated:** 2026-06-07 (session 20 — launch audit + fixes)
+**Last updated:** 2026-06-08 (session 21 — ultraplan launch audit execution)
 **Launch platform (decided):** Instagram first
 **Data access model (decided):** Service-role-only + deny-anon RLS
 **Live DB:** `agency-prod` / `wfkfeekblyihgwzhjhrg` (eu-central-1)
@@ -115,6 +115,22 @@ Verify against code, not the doc. Key real-state facts:
 
 ## Session log (auto-maintained — append newest at top, never delete history)
 
+### 2026-06-08 — session 21 (ultraplan audit execution — pre-launch hardening)
+- **Audit source:** remote ultraplan session produced BLOCKER/HIGH/MEDIUM/LOW findings against the live codebase. Verdict was **NOT READY** with 9 blockers. This session executed every code-level fix; remaining items are operator dashboard actions captured at the bottom of this file.
+- **B-2 (BLOCKER) — orphaned ffmpeg-service deleted.** `ffmpeg-service/` folder + `docker-compose.yml` removed. The service held the Supabase service-role key and was open on DO port 3000 (SSRF + service-role exfil surface). Verified zero callers from `src/` (only a stale comment in `generate-reel/route.ts:4`) and zero callers from `n8n/`. The Seedance pipeline at `generate-reel` already replaced it. `/api/content/assemble-video(.*)` removed from `middleware.ts` (route doesn't exist).
+- **B-4 (BLOCKER) — generation routes auth-gated.** Added `verifyOperatorAccess(req)` 401 gate to all 7 expensive generation routes: `generate`, `generate-image`, `generate-carousel`, `generate-music`, `generate-sfx`, `generate-voiceover`, `generate-reel`. Routes accept Clerk session OR `x-webhook-secret`. Closed unbounded AI-cost exposure (~€0.10-€3 per call × 10/min × edge nodes = potential daily 5-figure burn).
+- **B-9 (BLOCKER) — Stripe IVA/tax compliance.** `checkout-public/route.ts` now sets `automatic_tax: { enabled: true }`, `tax_id_collection: { enabled: true }`, `customer_update: { address: 'auto', name: 'auto' }`, `billing_address_collection: 'required'`. **Operator must enable Stripe Tax in Stripe Dashboard** for this to work + register tax obligation for Spain.
+- **H-5 (HIGH) — timing-safe webhook secret comparison.** `auth/instagram/seed/route.ts` switched from `!=` to `timingSafeEqual` Buffer compare (matches the pattern in `webhooks/notify` and `publish-auth.ts`).
+- **H-7 (HIGH) — contact form honeypot.** `/api/contact` now silently 200s on submissions with a non-empty `website` field. `ContactSection.tsx` hides the input via offscreen position + `aria-hidden`. Real users never see it; bots fill every field. Also added 5000-char message cap + 200-char name cap.
+- **M-4 — Stripe `invoice.payment_failed` + `customer.subscription.paused` webhook handlers.** Both write `clients.subscription_status` (`past_due` / `paused`) and emit `operator_notifications` rows with billing-portal links. Closes the 21-day silent service-continuation window before `customer.subscription.deleted` fires.
+- **M-5 — Random suffix on storage paths.** `generate-image` and `generate-carousel` filenames now include `crypto.randomUUID().slice(0,8)` — `${client_id}/${item_id}-${ts}-${suffix}.jpg`. Bucket paths no longer guessable from (client_id, item_id, ±1ms). Carousel switched from `upsert:true` to `upsert:false` so a path collision is a hard fail rather than a silent overwrite.
+- **M-6 — WF-GEN HTTP nodes carry `x-webhook-secret`.** Required because of B-4. Added the header to `Generate Caption`, `Generate Image`, `Generate Carousel` nodes (Reel already had it). **Operator must re-import `n8n/WF-GEN — Brief Approval Generation Runner.json` into n8n and re-link the Header Auth credential on the three updated nodes.**
+- **M-8 — Dead `src/lib/supabase.ts` deleted.** Confirmed zero imports. Removed to prevent future accidental anon-key client-side leaks.
+- **L-1 — 70+ empty shell-artifact files at repo root deleted.** `find . -maxdepth 1 -type f -empty -delete`. Stop noise in `git status`.
+- **B-8 — AI-generated content disclosure clause** added to `src/app/terms/page.tsx` section 7. Cites EU AI Act Art. 50 + Meta/TikTok policies; makes the client the publisher-of-record responsible for AI labels/hashtags. Operator decided contract-clause-only (no automated caption append).
+- **B-5 prerequisite — `/account/delete` page built** so Meta App Review submission has a working Data Deletion URL. Server-rendered explainer + GDPR Art. 17 framing + a deletion-request form (`DeleteRequestForm.tsx`) that re-uses `/api/contact` with the honeypot. Added to public-routes matcher in `middleware.ts`.
+- **Operator action list rewritten** (bottom of file) — sequenced from "blocks launch today" to "first week" to "first month". Every item maps back to a finding in the ultraplan audit.
+
 ### 2026-06-07 — session 20 (CEO launch audit + live fixes)
 - **Full live-verified audit** (build, Supabase MCP, n8n, IG Graph API, prod endpoints) — docs were stale; reconciled to reality.
 - **LAUNCH BLOCKER FIXED — Stripe self-service checkout 500.** Root cause was a code bug, not env: `checkout-public` passed `customer_creation:'always'` in subscription mode (Stripe rejects it). Removed param + added try/catch. Verified locally a session creates. Committed+pushed (`ada64ee`). **After deploy now returns 502 = Vercel STRIPE_SECRET_KEY/PRICE mismatch (different account or test/live).** Exact reason logged in Vercel under `[checkout-public]`.
@@ -207,16 +223,35 @@ Verify against code, not the doc. Key real-state facts:
 
 ---
 
-## 🔁 Pending operator actions
-- [ ] **Run SQL migration — Session 9** (see end of file) — adds onboarding_status, portal_tutorial_done, payment_method to clients; client_submission + client_submitted_at to brand_profiles
-- [ ] Set `RESEND_API_KEY` in Vercel — activates client review + publish confirmation emails
-- [ ] Set `RESEND_FROM_EMAIL` in Vercel (optional) — defaults to `noreply@agency.app`; use a verified Resend domain
-- [ ] Set `NEXT_PUBLIC_CONTACT_EMAIL` in Vercel — replaces the "Contact us" link (now shows `hello@skapa.agency` as fallback)
-- [ ] Set `SENTRY_DSN` in Vercel — activates error tracking
-- [ ] Dashboard toggles: leaked-password protection (Auth) + daily backups/PITR (Database) — still WARN
-- [ ] Run remaining-WARN hardening SQL below (optional, clears the rest of the advisor)
-- [ ] Import `n8n/wf-15-token-refresh.json` and activate WF-13 brand learning in n8n
-- [ ] Verify Stripe webhook endpoint is registered in Stripe Dashboard pointing to `<APP_URL>/api/stripe/webhook`
+## 🔁 Pending operator actions (post-session-21 ultraplan)
+
+### BLOCK launch today — must do before pitching first paying client
+- [ ] **B-1 — Fix Vercel Stripe env mismatch** (currently 502s checkout). In Stripe Dashboard create live `Starter/Growth/Pro` recurring prices, copy `STRIPE_SECRET_KEY` + the three `STRIPE_PRICE_*` ids into Vercel **Production** scope. Redeploy. Verify: `curl -X POST https://agency-portal-chi.vercel.app/api/stripe/checkout-public -H 'content-type: application/json' -d '{"tier":"starter","email":"test@you.com","name":"Test","company":"Test"}'` returns 200 + `{ url: "https://checkout.stripe.com/..." }`.
+- [ ] **B-1b — Register Stripe webhook.** Stripe Dashboard → Webhooks → add `https://agency-portal-chi.vercel.app/api/stripe/webhook` listening to `checkout.session.completed`, `customer.subscription.updated`, `customer.subscription.deleted`, `customer.subscription.paused`, `invoice.payment_failed`. Copy `STRIPE_WEBHOOK_SECRET` to Vercel.
+- [ ] **B-3 — Lock down n8n droplet.** SSH `144.126.238.132`, run `ufw status` + `docker ps`. If n8n on port 5678 is internet-reachable: enable `N8N_BASIC_AUTH_ACTIVE=true` + strong password, restrict UFW port 5678 to your office IP, **rotate every credential in n8n's vault** (IG app secret, WEBHOOK_SECRET).
+- [ ] **B-3b — DO firewall.** Block port 3000 outright (ffmpeg-service is deleted but port may still be open). `sudo ufw deny 3000`.
+- [ ] **B-5 — Meta App Review for IG content publishing.** Meta Developer Console → Skapa app → App Mode = Live → submit `instagram_business_content_publish` for review. Needs: screencast of OAuth + publish flow, Privacy URL (`/privacy` ✓), Terms URL (`/terms` ✓), **Data Deletion URL — does not exist yet, build `/account/delete` or document email process**. Median Meta review = 5-10 business days, ~30% first-try rejection. Without this, **the first non-tester client's IG publish 400s with (#10)**.
+- [ ] **B-7 — Buy Ariata Display web licence** from Monotype before the public landing is launched. Self-hosted at `src/app/fonts/AriataDisplayBlack.woff2` — page-view tier licence required.
+- [x] **B-8 — AI-disclosure clause added to ToS** (session 21, section 7 of `/terms`).
+- [ ] **B-9b — Enable Stripe Tax** in Stripe Dashboard → register EU IVA obligation for Spain. The code already sends `automatic_tax: { enabled: true }`, so checkout will start returning 400 until Tax is enabled in Dashboard.
+- [ ] **H-8 — Run session-9 SQL migration** (`PRODUCTION_MVP_PLAN.md` lines 274-287). Adds `onboarding_status`, `portal_tutorial_done`, `payment_method`, `client_submission`, `client_submitted_at`. Web-signup webhook fails silently without these columns. Verify with `select column_name from information_schema.columns where table_name in ('clients','brand_profiles') order by table_name, column_name`.
+
+### First-week hardening
+- [ ] **H-1 — Activate WF-15 in n8n.** Import `n8n/wf-15-token-refresh.json`, configure `x-webhook-secret` Header Auth credential, activate workflow, manually fire once. Goiko's IG token expires ~2026-07-04 (~26 days from today). Verify on 2026-06-25 that `social_accounts.token_expires_at` jumps to +60 days.
+- [ ] **H-2 — Set `SENTRY_DSN` + `SENTRY_AUTH_TOKEN`** in Vercel Production. Add Sentry alert rule: any `error` event → email to operator inbox.
+- [ ] **H-3 — Enable Supabase daily backups + PITR.** Supabase Dashboard → Database → Backups.
+- [ ] **H-4 — Confirm Vercel plan = Pro** (Hobby caps serverless at 60s; carousel needs 300s).
+- [ ] **H-6 — Set `RESEND_API_KEY`, `RESEND_FROM_EMAIL`, `NEXT_PUBLIC_CONTACT_EMAIL`, `ADMIN_EMAIL`** in Vercel. Domain `skapa.agency` must be DKIM+SPF verified in Resend or mail goes to spam.
+- [ ] **M-6 follow-up — Re-import `n8n/WF-GEN — Brief Approval Generation Runner.json`** into n8n. Re-link the Header Auth credential on `Generate Caption`, `Generate Image`, `Generate Carousel` nodes (the placeholder `USE_HEADER_AUTH_CREDENTIAL` is overridden by n8n's credential mechanism — same pattern as the Reel node).
+
+### First-month hardening
+- [ ] **H-9 — Sign sub-processor DPAs.** Supabase (dashboard accept), Vercel (team settings), Stripe (settings), Clerk (dashboard), Anthropic (commercial DPA), fal.ai (request), Resend (dashboard). Keep PDFs in a Drive folder.
+- [ ] **H-10 — Verify commercial-use rights** for fal.ai (resale clause), ElevenLabs (commercial Music tier), Kling AI (commercial reuse). Document in a one-page note.
+- [ ] **B-6 — LinkedIn/TikTok OAuth gap.** Operator-acknowledged: landing page sells all 4 platforms but only IG OAuth exists. First Growth/Pro client who tries to connect LinkedIn/TikTok self-service will hit a dead path. Operator must onboard those clients manually via `POST /api/clients/[id]/connections` for now.
+- [ ] **M-1 — Schema drift cleanup.** Supabase: drop undocumented orphan tables (`agencies`, `agency_users`, `knowledge_chunks`, `prompt_templates`) after confirming no `src/` references.
+- [ ] **M-3 — `operator_notifications` cron.** Enable `pg_cron` extension + schedule the daily-purge SQL at the end of this file.
+- [ ] **M-2 — Flip CSP to enforcement.** After 1 week of zero `csp.violation` in Sentry, rename `Content-Security-Policy-Report-Only` → `Content-Security-Policy` in `next.config.ts:40`.
+- [ ] Dashboard toggles: leaked-password protection (Auth).
 
 
 ### M4 — durable notification retention (optional; pg_cron)

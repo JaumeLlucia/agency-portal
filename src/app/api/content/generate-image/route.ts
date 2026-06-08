@@ -12,6 +12,7 @@ import {
   type RoutingContext,
 } from '@/lib/model-router'
 import { pickReferenceImages, hydrateReferenceImages } from '@/lib/image-picker'
+import { verifyOperatorAccess } from '@/lib/publish-auth'
 
 export const maxDuration = 60
 
@@ -146,6 +147,10 @@ async function runFalWithRetry(model: string, input: Record<string, any>, maxAtt
 }
 
 export async function POST(req: NextRequest) {
+  if (!(await verifyOperatorAccess(req))) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
+  }
+
   const body = await req.json()
 
   const item_id       = String(body.item_id || '').trim().slice(0, 36) || null
@@ -344,7 +349,9 @@ export async function POST(req: NextRequest) {
   try {
     const imageRes = await fetch(imageUrl)
     const buffer = Buffer.from(await imageRes.arrayBuffer() as ArrayBuffer)
-    const filename = `${client_id}/${item_id || 'temp'}-${Date.now()}.jpg`
+    // Random suffix so file paths can't be guessed from (client_id, item_id) alone.
+    const suffix = crypto.randomUUID().slice(0, 8)
+    const filename = `${client_id}/${item_id || 'temp'}-${Date.now()}-${suffix}.jpg`
 
     const { error: uploadError } = await supabase.storage
       .from('content-images')
