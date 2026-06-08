@@ -152,6 +152,9 @@ export default function BrandPricing() {
           <p style={{ textAlign: 'center', marginTop: 36, fontFamily: 'var(--font-body)', fontSize: 13.5, color: 'var(--skapa-slate)' }}>
             Pick from Instagram, TikTok, LinkedIn and Facebook — whichever fit your brand.
           </p>
+          <p style={{ textAlign: 'center', marginTop: 6, fontFamily: 'var(--font-body)', fontSize: 12, color: 'var(--skapa-slate)' }}>
+            All prices in EUR, excluding applicable taxes.
+          </p>
           <p style={{ textAlign: 'center', marginTop: 8, fontFamily: 'var(--font-body)', fontSize: 13.5, color: 'var(--skapa-slate)' }}>
             Not sure which plan fits?{' '}
             <a href="#contact" style={{ color: 'var(--skapa-forest)', textDecoration: 'underline', textUnderlineOffset: 3 }}>Tell us about your brand</a>

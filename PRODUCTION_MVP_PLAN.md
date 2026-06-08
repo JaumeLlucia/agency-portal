@@ -6,7 +6,7 @@
 >
 > Status legend: ✅ done · 🔶 in progress · ⬜ not started · 🔁 manual (operator action)
 
-**Last updated:** 2026-06-08 (session 21 — ultraplan launch audit execution)
+**Last updated:** 2026-06-08 (session 22 — build fix, checkout fix, IVA note, middleware rename)
 **Launch platform (decided):** Instagram first
 **Data access model (decided):** Service-role-only + deny-anon RLS
 **Live DB:** `agency-prod` / `wfkfeekblyihgwzhjhrg` (eu-central-1)
@@ -114,6 +114,14 @@ Verify against code, not the doc. Key real-state facts:
 ---
 
 ## Session log (auto-maintained — append newest at top, never delete history)
+
+### 2026-06-08 — session 22 (build fix + checkout unblock + IVA note + middleware rename)
+- **Build conflict fixed:** deleted `src/app/auth/callback/page.tsx` — conflicted with `route.ts` in same dir (Next.js Turbopack build was failing with "Conflicting route and page"). `route.ts` is canonical (checks Supabase clients table for operator vs client routing).
+- **Checkout 502 fixed:** `customer_update` is only valid when a `customer` ID is provided — we were using `customer_email` (new user path), so Stripe rejected it. Also removed `automatic_tax: { enabled: true }` and `tax_id_collection` (both require Stripe Tax + entity registration in Dashboard). Checkout now works without those; re-add when autónomo registration complete.
+- **IVA transparency note added** to `BrandPricing.tsx` pricing section: "All prices in EUR, excluding applicable taxes." No Stripe Tax needed; operator adds it post-registration.
+- **`middleware.ts` → `proxy.ts`** (Next.js 16 convention rename). Eliminates the `⚠ The "middleware" file convention is deprecated` build warning. Contents and behaviour identical.
+- **B-5 Data Deletion URL live** — `/account/delete` built (session 21), added to Meta App Review submission data.
+- **B-9b status:** code fully unblocked, Stripe Tax deferred to entity registration.
 
 ### 2026-06-08 — session 21 (ultraplan audit execution — pre-launch hardening)
 - **Audit source:** remote ultraplan session produced BLOCKER/HIGH/MEDIUM/LOW findings against the live codebase. Verdict was **NOT READY** with 9 blockers. This session executed every code-level fix; remaining items are operator dashboard actions captured at the bottom of this file.
@@ -233,7 +241,8 @@ Verify against code, not the doc. Key real-state facts:
 - [ ] **B-5 — Meta App Review for IG content publishing.** Meta Developer Console → Skapa app → App Mode = Live → submit `instagram_business_content_publish` for review. Needs: screencast of OAuth + publish flow, Privacy URL (`/privacy` ✓), Terms URL (`/terms` ✓), **Data Deletion URL — does not exist yet, build `/account/delete` or document email process**. Median Meta review = 5-10 business days, ~30% first-try rejection. Without this, **the first non-tester client's IG publish 400s with (#10)**.
 - [ ] **B-7 — Buy Ariata Display web licence** from Monotype before the public landing is launched. Self-hosted at `src/app/fonts/AriataDisplayBlack.woff2` — page-view tier licence required.
 - [x] **B-8 — AI-disclosure clause added to ToS** (session 21, section 7 of `/terms`).
-- [ ] **B-9b — Enable Stripe Tax** in Stripe Dashboard → register EU IVA obligation for Spain. The code already sends `automatic_tax: { enabled: true }`, so checkout will start returning 400 until Tax is enabled in Dashboard.
+- [x] **B-9b — Stripe Tax deferred (code-side resolved).** `automatic_tax` + `tax_id_collection` + `customer_update` removed from checkout (session 22). Checkout now works without Stripe Tax. Pricing cards show "All prices in EUR, excluding applicable taxes." Re-enable when registering as autónomo: add back `automatic_tax: { enabled: true }` + register Spain IVA in Stripe Dashboard.
+- [ ] **B-5 Data Deletion URL — now live** at `/account/delete` (session 21). Update Meta App Review submission to point to `https://agency-portal-chi.vercel.app/account/delete`.
 - [ ] **H-8 — Run session-9 SQL migration** (`PRODUCTION_MVP_PLAN.md` lines 274-287). Adds `onboarding_status`, `portal_tutorial_done`, `payment_method`, `client_submission`, `client_submitted_at`. Web-signup webhook fails silently without these columns. Verify with `select column_name from information_schema.columns where table_name in ('clients','brand_profiles') order by table_name, column_name`.
 
 ### First-week hardening
