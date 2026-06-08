@@ -82,7 +82,21 @@ export async function GET(req: NextRequest) {
     const expiresIn: number = longData.expires_in || 5184000 // 60 days fallback
     const tokenExpiresAt = new Date(Date.now() + expiresIn * 1000).toISOString()
 
-    // Step 3: upsert into social_accounts
+    // Step 3: fetch profile info (instagram_business_basic)
+    let igUsername: string | null = null
+    let igProfilePicture: string | null = null
+    try {
+      const profileRes = await fetch(
+        `https://graph.instagram.com/me?fields=id,username,profile_picture_url&access_token=${longToken}`
+      )
+      const profileData = await profileRes.json()
+      if (!profileData.error) {
+        igUsername = profileData.username || null
+        igProfilePicture = profileData.profile_picture_url || null
+      }
+    } catch { /* non-fatal — publish still works without profile info */ }
+
+    // Step 4: upsert into social_accounts
     const supabase = getSupabase()
     const { data: existing } = await supabase
       .from('social_accounts')
@@ -98,6 +112,8 @@ export async function GET(req: NextRequest) {
           access_token: encryptToken(longToken),
           platform_user_id: igUserId,
           token_expires_at: tokenExpiresAt,
+          ig_username: igUsername,
+          ig_profile_picture_url: igProfilePicture,
           updated_at: new Date().toISOString(),
         })
         .eq('id', existing.id)
@@ -111,11 +127,18 @@ export async function GET(req: NextRequest) {
           platform_user_id: igUserId,
           ig_user_id: igUserId,
           token_expires_at: tokenExpiresAt,
+          ig_username: igUsername,
+          ig_profile_picture_url: igProfilePicture,
           connected_at: new Date().toISOString(),
         })
     }
 
-    return NextResponse.redirect(`${appUrl}/clients/${clientId}/connections?connected=instagram`)
+    // Step 5: redirect — portal clients go to /portal/settings, operator goes to /clients/{id}/connections
+    const returnCookie = req.cookies.get('ig_oauth_return')?.value
+    const successDest = returnCookie || `${appUrl}/clients/${clientId}/connections`
+    const res = NextResponse.redirect(`${successDest}?connected=instagram`)
+    res.cookies.delete('ig_oauth_return')
+    return res
 
   } catch (err: any) {
     return NextResponse.redirect(

@@ -6,6 +6,7 @@ const LINKS = [
   ['Overview', '/portal'],
   ['Calendar', '/portal/calendar'],
   ['Content', '/portal/content'],
+  ['Settings', '/portal/settings'],
 ]
 
 export default function PortalNav() {
