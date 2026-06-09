@@ -125,3 +125,21 @@ html.lenis body {
 @media (max-width: 760px) {
   .pillar-row { grid-template-columns: 1fr !important; gap: 8px !important; }
 }
+@media (max-width: 780px) {
+  .feature-grid { grid-template-columns: 1fr !important; }
+}
+
+/* Ticker scroll animations (pure CSS — zero JS, zero jank) */
+@keyframes skapa-scroll-l {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+@keyframes skapa-scroll-r {
+  from { transform: translateX(-50%); }
+  to   { transform: translateX(0); }
+}
+
+/* Respect reduced-motion for tickers */
+@media (prefers-reduced-motion: reduce) {
+  .skapa-ticker-l, .skapa-ticker-r { animation: none !important; }
+}
