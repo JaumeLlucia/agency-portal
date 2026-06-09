@@ -9,7 +9,6 @@
  */
 
 import { useRef, useState } from 'react'
-import Image from 'next/image'
 import { motion, AnimatePresence, useScroll, useMotionValueEvent } from 'framer-motion'
 
 const EASE = [0.16, 1, 0.3, 1] as const
@@ -88,11 +87,24 @@ function PostBlock() {
   return (
     <div style={{ background: '#fff', border: '1px solid var(--skapa-border)', borderRadius: 14, overflow: 'hidden' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 10px' }}>
-        <div style={{ width: 20, height: 20, borderRadius: '50%', background: 'var(--skapa-forest)' }} />
-        <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--skapa-fg)' }}>yourbrand</span>
+        <div style={{ width: 20, height: 20, borderRadius: '50%', background: 'var(--skapa-forest)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+          <span style={{ fontFamily: 'var(--font-ariata)', fontSize: 8, color: 'var(--skapa-bg)', fontWeight: 900, lineHeight: 1 }}>S</span>
+        </div>
+        <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--skapa-fg)', flex: 1 }}>yourbrand</span>
+        <span style={{ fontSize: 14, color: 'var(--skapa-slate)', letterSpacing: '0.1em' }}>•••</span>
       </div>
-      <div style={{ position: 'relative', width: '100%', aspectRatio: '1' }}>
-        <Image src="/brand/hero-still.jpg" alt="Generated post" fill sizes="280px" style={{ objectFit: 'cover' }} />
+      {/* CSS-composed brand post — no third-party imagery */}
+      <div style={{ width: '100%', aspectRatio: '1', background: 'linear-gradient(145deg, #192c1c 0%, var(--skapa-forest) 58%, #3a5340 100%)', position: 'relative', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div style={{ position: 'absolute', top: '-20%', left: '-12%', width: '64%', aspectRatio: '1', borderRadius: '50%', border: '1px solid rgba(157,174,159,0.2)', background: 'rgba(157,174,159,0.05)' }} />
+        <div style={{ position: 'absolute', bottom: '-16%', right: '-8%', width: '52%', aspectRatio: '1', borderRadius: '50%', border: '1px solid rgba(245,242,235,0.08)' }} />
+        <div style={{ textAlign: 'center', padding: '0 14px', zIndex: 1 }}>
+          <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 12.5, color: 'rgba(245,242,235,0.92)', letterSpacing: '-0.01em', lineHeight: 1.3 }}>Slow mornings,<br />considered work.</div>
+          <div style={{ marginTop: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
+            <div style={{ width: 18, height: 1, background: 'rgba(157,174,159,0.45)' }} />
+            <span style={{ fontFamily: 'var(--font-body)', fontSize: 8, color: 'rgba(157,174,159,0.7)', letterSpacing: '0.12em', textTransform: 'uppercase' }}>New collection</span>
+            <div style={{ width: 18, height: 1, background: 'rgba(157,174,159,0.45)' }} />
+          </div>
+        </div>
       </div>
     </div>
   )
@@ -167,7 +179,7 @@ export default function PhonePipeline() {
   const Screen = SCREENS[step]
 
   return (
-    <section ref={ref} id="how" style={{ position: 'relative', height: `${STEPS.length * 62}vh`, background: 'var(--skapa-bg)' }}>
+    <section ref={ref} id="how" style={{ position: 'relative', height: `${STEPS.length * 100}vh`, background: 'var(--skapa-bg)' }}>
       <div style={{ position: 'sticky', top: 0, height: '100vh', display: 'flex', alignItems: 'center', overflow: 'hidden' }}>
         <div className="pipe-grid" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', alignItems: 'center', gap: 'clamp(24px,5vw,80px)', maxWidth: 1240, width: '100%', margin: '0 auto', padding: '0 clamp(20px,5vw,56px)' }}>
           {/* copy side */}
@@ -190,14 +202,17 @@ export default function PhonePipeline() {
               </AnimatePresence>
             </div>
 
-            {/* step rail */}
-            <div style={{ display: 'flex', gap: 10, marginTop: 30 }}>
-              {STEPS.map((s, i) => (
-                <div key={s.k} style={{ flex: 1, maxWidth: 60 }}>
-                  <div style={{ height: 3, borderRadius: 3, background: i <= step ? 'var(--skapa-forest)' : 'var(--skapa-border)', transition: 'background 0.4s' }} />
-                </div>
-              ))}
-            </div>
+            {/* Double-chevron scroll cue — fades out on last step */}
+            <motion.div
+              animate={{ y: [0, 7, 0] }}
+              transition={{ duration: 2.2, repeat: Infinity, ease: 'easeInOut' }}
+              style={{ marginTop: 34, opacity: step < STEPS.length - 1 ? 1 : 0, transition: 'opacity 0.55s' }}
+            >
+              <svg width="26" height="30" viewBox="0 0 26 30" fill="none">
+                <path d="M3 4L13 14L23 4" stroke="var(--skapa-forest)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" opacity="0.65"/>
+                <path d="M3 14L13 24L23 14" stroke="var(--skapa-forest)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" opacity="0.22"/>
+              </svg>
+            </motion.div>
           </div>
 
           {/* phone side */}

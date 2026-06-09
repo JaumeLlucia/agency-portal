@@ -128,6 +128,16 @@ html.lenis body {
 @media (max-width: 780px) {
   .feature-grid { grid-template-columns: 1fr !important; }
 }
+@media (max-width: 860px) {
+  .learn-grid { grid-template-columns: 1fr !important; gap: 48px !important; }
+  .pillars-header-grid { grid-template-columns: 1fr !important; gap: 16px !important; }
+}
+@media (max-width: 960px) {
+  .showcase-grid { grid-template-columns: 1fr 1fr !important; }
+}
+@media (max-width: 600px) {
+  .showcase-grid { grid-template-columns: 1fr !important; }
+}
 
 /* Ticker scroll animations (pure CSS — zero JS, zero jank) */
 @keyframes skapa-scroll-l {
