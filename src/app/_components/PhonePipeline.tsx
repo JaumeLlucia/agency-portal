@@ -86,25 +86,37 @@ function ScreenPlan() {
 function PostBlock() {
   return (
     <div style={{ background: '#fff', border: '1px solid var(--skapa-border)', borderRadius: 14, overflow: 'hidden' }}>
+      {/* Instagram-style header */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 10px' }}>
         <div style={{ width: 20, height: 20, borderRadius: '50%', background: 'var(--skapa-forest)', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-          <span style={{ fontFamily: 'var(--font-ariata)', fontSize: 8, color: 'var(--skapa-bg)', fontWeight: 900, lineHeight: 1 }}>S</span>
+          <span style={{ fontFamily: 'var(--font-ariata)', fontSize: 8, color: 'var(--skapa-bg)', fontWeight: 900, lineHeight: 1 }}>A</span>
         </div>
-        <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--skapa-fg)', flex: 1 }}>yourbrand</span>
+        <span style={{ fontSize: 11, fontWeight: 600, color: 'var(--skapa-fg)', flex: 1 }}>arcaestudio</span>
         <span style={{ fontSize: 14, color: 'var(--skapa-slate)', letterSpacing: '0.1em' }}>•••</span>
       </div>
-      {/* CSS-composed brand post — no third-party imagery */}
-      <div style={{ width: '100%', aspectRatio: '1', background: 'linear-gradient(145deg, #192c1c 0%, var(--skapa-forest) 58%, #3a5340 100%)', position: 'relative', overflow: 'hidden', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-        <div style={{ position: 'absolute', top: '-20%', left: '-12%', width: '64%', aspectRatio: '1', borderRadius: '50%', border: '1px solid rgba(157,174,159,0.2)', background: 'rgba(157,174,159,0.05)' }} />
-        <div style={{ position: 'absolute', bottom: '-16%', right: '-8%', width: '52%', aspectRatio: '1', borderRadius: '50%', border: '1px solid rgba(245,242,235,0.08)' }} />
-        <div style={{ textAlign: 'center', padding: '0 14px', zIndex: 1 }}>
-          <div style={{ fontFamily: 'var(--font-display)', fontWeight: 600, fontSize: 12.5, color: 'rgba(245,242,235,0.92)', letterSpacing: '-0.01em', lineHeight: 1.3 }}>Slow mornings,<br />considered work.</div>
-          <div style={{ marginTop: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 5 }}>
-            <div style={{ width: 18, height: 1, background: 'rgba(157,174,159,0.45)' }} />
-            <span style={{ fontFamily: 'var(--font-body)', fontSize: 8, color: 'rgba(157,174,159,0.7)', letterSpacing: '0.12em', textTransform: 'uppercase' }}>New collection</span>
-            <div style={{ width: 18, height: 1, background: 'rgba(157,174,159,0.45)' }} />
-          </div>
+      {/* Editorial post composition — luxury brand style, no real images */}
+      <div style={{ width: '100%', aspectRatio: '1', background: 'var(--skapa-bg)', position: 'relative', overflow: 'hidden' }}>
+        {/* Subtle line texture */}
+        <div style={{ position: 'absolute', inset: 0, backgroundImage: 'repeating-linear-gradient(90deg, rgba(94,75,59,0.025) 0px, rgba(94,75,59,0.025) 1px, transparent 1px, transparent 28px)' }} />
+
+        {/* Dark header band */}
+        <div style={{ position: 'absolute', top: 0, left: 0, right: 0, height: '36%', background: 'var(--skapa-dark)' }} />
+
+        {/* Floating product card — CSS-composed */}
+        <div style={{ position: 'absolute', top: '22%', left: '50%', transform: 'translateX(-50%)', width: '70%', aspectRatio: '3/2', background: 'var(--skapa-forest)', borderRadius: 10, boxShadow: '0 12px 32px rgba(28,36,32,0.35)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', zIndex: 2 }}>
+          <div style={{ fontFamily: 'var(--font-ariata)', fontWeight: 900, fontSize: 26, color: 'rgba(245,242,235,0.95)', letterSpacing: '-0.04em', lineHeight: 1 }}>ARCA</div>
+          <div style={{ width: 28, height: 1, background: 'rgba(157,174,159,0.45)', margin: '7px 0 6px' }} />
+          <div style={{ fontFamily: 'var(--font-body)', fontSize: 6.5, color: 'rgba(157,174,159,0.72)', letterSpacing: '0.18em', textTransform: 'uppercase' }}>Spring Collection</div>
         </div>
+
+        {/* Bottom label strip */}
+        <div style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: '10px 12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span style={{ fontFamily: 'var(--font-body)', fontSize: 7.5, color: 'var(--skapa-bark)', letterSpacing: '0.12em', textTransform: 'uppercase' }}>New arrivals</span>
+          <span style={{ fontFamily: 'var(--font-body)', fontSize: 9, color: 'var(--skapa-slate)' }}>↗ Shop</span>
+        </div>
+
+        {/* Decorative corner mark */}
+        <div style={{ position: 'absolute', top: 10, right: 12, fontFamily: 'var(--font-body)', fontSize: 7, color: 'rgba(245,242,235,0.35)', letterSpacing: '0.1em', textTransform: 'uppercase' }}>2025</div>
       </div>
     </div>
   )

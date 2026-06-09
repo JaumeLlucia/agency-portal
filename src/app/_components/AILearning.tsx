@@ -94,7 +94,7 @@ export default function AILearning() {
             </motion.div>
           </div>
 
-          {/* Right — loop diagram */}
+          {/* Right — loop diagram + improvement chart */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 0 }}>
             {LOOP_STEPS.map((s, i) => (
               <motion.div key={s.n}
@@ -134,6 +134,36 @@ export default function AILearning() {
               <div style={{ height: 1, flex: 1, background: 'var(--skapa-border)' }} />
               <span style={{ fontFamily: 'var(--font-body)', fontSize: 12, color: 'var(--skapa-slate)', letterSpacing: '0.06em', whiteSpace: 'nowrap' }}>Loop repeats every 5 approvals</span>
               <div style={{ height: 1, flex: 1, background: 'var(--skapa-border)' }} />
+            </motion.div>
+
+            {/* Brand-match improvement chart */}
+            <motion.div
+              initial={{ opacity: 0, y: 20 }} animate={inView ? { opacity: 1, y: 0 } : {}}
+              transition={{ duration: 0.8, ease: EASE, delay: 0.7 }}
+              style={{ marginTop: 28, padding: '18px 20px', background: 'rgba(45,69,48,0.06)', border: '1px solid var(--skapa-border)', borderRadius: 16 }}
+            >
+              <div style={{ fontFamily: 'var(--font-body)', fontSize: 10.5, letterSpacing: '0.14em', textTransform: 'uppercase', color: 'var(--skapa-slate)', fontWeight: 500, marginBottom: 14 }}>
+                Brand match score over time
+              </div>
+              {[{ label: 'Month 1', pct: 56 }, { label: 'Month 2', pct: 73 }, { label: 'Month 3', pct: 88 }, { label: 'Month 6', pct: 97 }].map((b, i) => (
+                <div key={b.label} style={{ marginBottom: i < 3 ? 10 : 0 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 5 }}>
+                    <span style={{ fontFamily: 'var(--font-body)', fontSize: 12, color: 'var(--skapa-bark)' }}>{b.label}</span>
+                    <span style={{ fontFamily: 'var(--font-body)', fontSize: 12, fontWeight: 600, color: 'var(--skapa-forest)' }}>{b.pct}%</span>
+                  </div>
+                  <div style={{ height: 6, borderRadius: 3, background: 'var(--skapa-border)', overflow: 'hidden' }}>
+                    <motion.div
+                      initial={{ width: 0 }}
+                      animate={inView ? { width: `${b.pct}%` } : { width: 0 }}
+                      transition={{ duration: 1.1, ease: EASE, delay: 0.8 + i * 0.18 }}
+                      style={{ height: '100%', background: 'var(--skapa-forest)', borderRadius: 3 }}
+                    />
+                  </div>
+                </div>
+              ))}
+              <div style={{ marginTop: 12, fontFamily: 'var(--font-body)', fontSize: 10.5, color: 'var(--skapa-slate)', textAlign: 'center', fontStyle: 'italic' }}>
+                Each improvement cycle is triggered by 5 new approvals.
+              </div>
             </motion.div>
           </div>
         </div>

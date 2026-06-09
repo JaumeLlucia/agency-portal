@@ -153,3 +153,12 @@ html.lenis body {
 @media (prefers-reduced-motion: reduce) {
   .skapa-ticker-l, .skapa-ticker-r { animation: none !important; }
 }
+
+/* Offer carousel — perpetual auto-scroll */
+@keyframes offer-scroll {
+  from { transform: translateX(0); }
+  to   { transform: translateX(-50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  [style*="offer-scroll"] { animation: none !important; }
+}
