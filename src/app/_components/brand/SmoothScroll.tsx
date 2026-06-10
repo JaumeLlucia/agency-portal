@@ -1,9 +1,13 @@
 'use client'
 
 /* Lenis momentum smooth-scroll — the premium "weight" that signals a serious site.
+ * Driven from framer-motion's frame loop (not its own rAF) so scroll mutation and
+ * scroll-scrubbed transforms (useScroll/useTransform) update in the same frame tick —
+ * otherwise scrubbed sections read last frame's position and judder on fast flicks.
  * Disables itself under prefers-reduced-motion. */
 
 import { useEffect } from 'react'
+import { frame, cancelFrame } from 'framer-motion'
 import Lenis from 'lenis'
 
 export default function SmoothScroll({ children }: { children: React.ReactNode }) {
@@ -15,14 +19,13 @@ export default function SmoothScroll({ children }: { children: React.ReactNode }
       easing: (t: number) => Math.min(1, 1.001 - Math.pow(2, -10 * t)),
       smoothWheel: true,
       touchMultiplier: 1.6,
+      autoRaf: false,
     })
 
-    let raf = 0
-    function loop(time: number) {
-      lenis.raf(time)
-      raf = requestAnimationFrame(loop)
+    const update = (data: { timestamp: number }) => {
+      lenis.raf(data.timestamp)
     }
-    raf = requestAnimationFrame(loop)
+    frame.update(update, true)
 
     // anchor links route through Lenis
     const onClick = (e: MouseEvent) => {
@@ -37,7 +40,7 @@ export default function SmoothScroll({ children }: { children: React.ReactNode }
     document.addEventListener('click', onClick)
 
     return () => {
-      cancelAnimationFrame(raf)
+      cancelFrame(update)
       document.removeEventListener('click', onClick)
       lenis.destroy()
     }
