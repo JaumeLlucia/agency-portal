@@ -6,7 +6,7 @@
 >
 > Status legend: ✅ done · 🔶 in progress · ⬜ not started · 🔁 manual (operator action)
 
-**Last updated:** 2026-06-08 (session 23 — launch readiness sweep: auth UX, sign-out, Clerk routing)
+**Last updated:** 2026-06-12 (session 26 — dashboard Kanban board)
 **Launch platform (decided):** Instagram first
 **Data access model (decided):** Service-role-only + deny-anon RLS
 **Live DB:** `agency-prod` / `wfkfeekblyihgwzhjhrg` (eu-central-1)
@@ -114,6 +114,23 @@ Verify against code, not the doc. Key real-state facts:
 ---
 
 ## Session log (auto-maintained — append newest at top, never delete history)
+
+### 2026-06-12 — session 26 (dashboard Kanban board — Task #6)
+- **Architecture decision (operator-approved): "Full board, resolves on revalidate."** One 7-column Kanban board replaces the 4 hand-rolled queue sections — `Attention | Briefs | Generating | In Review | Client Review | Approved | Discarded`. Dragging a card fires the same server action as its button equivalent; `generating`/`client_review`/`approved`/`discarded` are non-draggable (drop targets only) since those transitions are async or terminal — cards land there naturally on the next dashboard revalidation.
+- **`src/app/dashboard/actions.ts` (new)** — `moveItem(itemId, action, notes?)` server action consolidates the 5 existing item-action routes (`approve-brief`, `discard`, `forward-to-client`, `finalize`, `revise-brief`) behind one `assertOperator()`-gated entry point returning `{ok, item?, status?, error?}`. `retry` reuses `approve-brief` (which already resets stuck/failed items and re-fires generation). Calls `revalidatePath('/dashboard')` on every move.
+- **`src/app/dashboard/DashboardKanban.tsx` (new)** — dnd-kit board mirroring `CalendarShell`'s sensor config (`PointerSensor` distance:8, `TouchSensor` delay:200, `KeyboardSensor`). `VALID_MOVES` + `ACTION_RESULT` lookup tables are the single source of truth for both the drag-end handler and the per-card buttons, so the two interaction paths can't drift apart. Optimistic update with **compare-and-revert** (only reverts if the item's column/status still equals the just-applied optimistic value — avoids clobbering a newer concurrent change from a background poll). "Revise brief" requires notes, so dropping on its zone opens `ReviseModal` before committing. Existing labeled buttons (`COLUMN_ACTIONS`) remain as the accessible/mobile-parity path on every card.
+- **`src/app/dashboard/page.tsx`** (694 → 449 lines) — removed 5 inline server actions + ~220 lines of hand-rolled queue JSX (replaced by `<DashboardKanban columns={kanbanColumns} moveItem={moveItem} />`), removed now-dead `queueBtn` / `PLATFORM_BADGES` / `PLATFORM_COLORS` import. Added `toKanbanItems()` normalizer + 3 new queries (`generatingQueue`, `approvedQueue`, `discardedQueue`, 10-20 rows each). `generatingQueue` explicitly excludes items already surfaced in `attentionQueue` (`updated_at >= stuckCutoff`) so the two arrays never overlap; the stats-row `totalGenerating` count query is untouched.
+- **Verified:** `npx tsc --noEmit` clean. `npm run build` green (87/87 static pages, all dynamic routes including `/dashboard` compile). `npx eslint` on the 3 touched files shows 12 findings — all either `@typescript-eslint/no-explicit-any` (Supabase row typing, matches the `Record<string, any>` / `(item: any)` convention used throughout the codebase) or `react-hooks/purity` (`Date.now()` in `stuckCutoff`/`healthDot`, both pre-existing, not introduced this session). Confirmed pre-existing/non-blocking by linting an untouched route file (`revise-brief/route.ts` → 4 identical `any` errors) and by a full production build, neither of which fails on these.
+- **Thesis note:** the Kanban board collapses 4 separately-coded queue UIs (each with its own button wiring) into one declarative board driven by 2 lookup tables — fewer code paths to keep in sync as pipeline stages evolve, and the drag interaction removes a click+confirm step from the operator's per-item review loop.
+- Repo housekeeping carried over from session 25 (3 zero-byte files: `(items),+`, `,`, `i.status`) — still unactioned, pending operator confirmation before `git clean`.
+
+### 2026-06-11 — session 25 (calendar drag-and-drop reschedule)
+- **CalendarShell.tsx now supports drag-and-drop rescheduling**: items can be dragged between days in the month grid via `@dnd-kit/core` (`DndContext`, `PointerSensor`/`TouchSensor`/`KeyboardSensor`, `DragOverlay`). Grid cells extracted to `DroppableDayCell`, items to `DraggableItemChip` (dnd-kit's Rules-of-Hooks requires top-level components, not inline `.map()`).
+- **Optimistic update + compare-and-revert**: drop updates local state immediately; `persistReschedule` PATCHes `scheduled_at` via `/api/content/items/[item_id]`, and only reverts on failure if the item's `scheduled_at` still equals the optimistic value (avoids clobbering a newer concurrent edit).
+- **Accessible parity**: `ItemDetailPanel` gained a "Reschedule" `<select>` (days-in-month) next to the date display, calling the same persistence path — covers keyboard/screen-reader users and serves as the mobile fallback. `NON_DRAGGABLE_STATUSES` (`published`/`discarded`/`rejected`) gates both the drag and the select.
+- Verified: `npx tsc --noEmit` clean; `npx eslint` on the file shows only 3 pre-existing issues (lines 337/484/1405), none introduced by this change.
+- **Repo housekeeping flagged (not yet actioned)**: 3 zero-byte shell-artifact files found at root (`(items),+`, `,`, `i.status`) — same class as session 6's L2 cleanup. Left in place pending operator confirmation to delete.
+- **Next**: Task #6 — extend the same drag-to-status interaction model to the dashboard review queues (Kanban-style). Architectural proposal pending operator input on `approve-brief`'s async `fireRunGeneration` side effect (a drag to "In Review" can't be instant for brief→generation transitions).
 
 ### 2026-06-10 — session 24 (landing elevation pass — /preview-landing rebuilt to premium-agency standard)
 - **Research-driven redesign**: multi-agent critique + trend research (Awwwards-tier patterns) + motion-engineering audit ran first; verdict — "the page demonstrates beautifully and proves nothing", hero was a 2022 dark-SaaS template stack, showcase recycled duplicate stock JPGs, tickers were 1.2:1 contrast (invisible), zero social proof, dead cursor-glow code.

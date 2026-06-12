@@ -1,5 +1,5 @@
 # AI Content Agency Portal — Claude Code Context
-**Version:** 3.1 — 2026-06-07 (Session 20 — launch audit: Stripe self-service fix, schema reconciliation, Skapa brand)
+**Version:** 3.3 — 2026-06-12 (Session 26 — dashboard Kanban board)
 **Use:** Read at the start of every session to understand current reality.
 
 > **2026-06-07 launch-audit corrections (verified against live infra, not assumed):**
@@ -89,7 +89,9 @@ OAuth tokens in `social_accounts` are encrypted at rest. `src/lib/crypto-tokens.
 src/
   app/
     page.tsx                        → redirect to /dashboard (Clerk handles auth redirect)
-    dashboard/page.tsx              → operator dashboard: recovery queue + review queue
+    dashboard/page.tsx              → operator dashboard: stats, cost tracker, new clients, Kanban board, client health
+    dashboard/DashboardKanban.tsx   → 7-column Kanban board (Attention/Briefs/Generating/In Review/Client Review/Approved/Discarded) — drag-and-drop (dnd-kit) + button parity
+    dashboard/actions.ts            → moveItem() server action — consolidates approve-brief/discard/forward-to-client/finalize/revise-brief behind one optimistic-move result contract
     clients/
       new/page.tsx
       [id]/page.tsx                 → client detail (tier, platforms, content list, mini calendar)
@@ -610,6 +612,8 @@ Webhook handles: `checkout.session.completed`, `customer.subscription.updated`, 
 | Video assembly (FFmpeg + Remotion) | ✅ Built |
 | Brief lifecycle (approve/revise/discard) | ✅ Live |
 | Calendar generation (pure TS) | ✅ Live |
+| Calendar drag-and-drop reschedule (dnd-kit) | ✅ Live |
+| Dashboard Kanban board (drag-to-status + button actions) | ✅ Live |
 | Instagram publishing | ✅ LIVE (proven 2026-06-01) |
 | LinkedIn publishing | ✅ Built (needs OAuth token) |
 | TikTok publishing | ✅ Built (needs OAuth token) |
