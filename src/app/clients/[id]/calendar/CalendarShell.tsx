@@ -3,6 +3,20 @@
 import { useState, useEffect } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
+import {
+  DndContext,
+  DragOverlay,
+  PointerSensor,
+  TouchSensor,
+  KeyboardSensor,
+  useSensor,
+  useSensors,
+  useDraggable,
+  useDroppable,
+  closestCenter,
+  type DragEndEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core'
 
 const PLATFORM_COLORS: Record<string, string> = {
   instagram: '#5E4B3B',
@@ -56,6 +70,145 @@ function formatDate(iso: string) {
 }
 function formatShort(iso: string) {
   return new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' })
+}
+
+// Terminal states — date no longer means anything once a post has gone out
+// (or been killed), so these chips are not draggable/reschedulable.
+const NON_DRAGGABLE_STATUSES = new Set(['published', 'discarded', 'rejected'])
+
+function getChipStyle(item: Item, itemActions: Record<string, ItemAction>) {
+  const localAct = itemActions[item.id]
+  const effectiveStatus = localAct === 'approved'
+    ? 'approved'
+    : localAct === 'discarded'
+      ? 'discarded'
+      : item.status
+
+  const statusColor = STATUS_COLORS[effectiveStatus] || '#6B7B84'
+
+  const leftColor = ['approved', 'published'].includes(effectiveStatus)
+    ? '#2D4530'
+    : effectiveStatus === 'failed'
+      ? '#9b3b2f'
+      : effectiveStatus === 'in_review' || effectiveStatus === 'client_review' || effectiveStatus === 'script_review'
+        ? '#5E4B3B'
+        : PLATFORM_COLORS[item.platform] || '#6B7B84'
+
+  const bgColor = ['approved', 'published'].includes(effectiveStatus)
+    ? '#E1DBC9'
+    : effectiveStatus === 'failed'
+      ? '#E1DBC9'
+      : effectiveStatus === 'in_review' || effectiveStatus === 'client_review' || effectiveStatus === 'script_review'
+        ? '#E1DBC9'
+        : effectiveStatus === 'pending_generation' || effectiveStatus === 'generating'
+          ? '#E1DBC9'
+          : effectiveStatus === 'discarded'
+            ? '#F5F2EB'
+            : `${PLATFORM_COLORS[item.platform] || '#6B7B84'}0d`
+
+  return { effectiveStatus, statusColor, leftColor, bgColor }
+}
+
+function ChipContent({ item, statusColor, effectiveStatus }: { item: Item; statusColor: string; effectiveStatus: string }) {
+  return (
+    <>
+      <div style={{ display: 'flex', alignItems: 'center', gap: '3px', marginBottom: '1px' }}>
+        <span style={{ fontSize: '9px', color: PLATFORM_COLORS[item.platform] || '#6B7B84' }}>
+          {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
+        </span>
+        <span style={{
+          width: '5px', height: '5px', borderRadius: '50%',
+          background: statusColor,
+          display: 'inline-block', marginLeft: 'auto', flexShrink: 0,
+        }} />
+      </div>
+      {(item.title || item.pillar) && (
+        <div style={{
+          fontSize: '9px', color: ['approved', 'published'].includes(effectiveStatus) ? '#2D4530' : '#6B7B84',
+          overflow: 'hidden', display: '-webkit-box',
+          WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as const,
+          lineHeight: '1.3',
+        }}>
+          {item.title || item.pillar}
+        </div>
+      )}
+    </>
+  )
+}
+
+function DraggableItemChip({
+  item, itemActions, onSelect,
+}: {
+  item: Item
+  itemActions: Record<string, ItemAction>
+  onSelect: (item: Item) => void
+}) {
+  const disabled = NON_DRAGGABLE_STATUSES.has(item.status)
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({ id: item.id, disabled })
+  const { effectiveStatus, statusColor, leftColor, bgColor } = getChipStyle(item, itemActions)
+
+  return (
+    <div
+      ref={setNodeRef}
+      {...attributes}
+      {...listeners}
+      onClick={e => { e.stopPropagation(); if (!isDragging) onSelect(item) }}
+      style={{
+        padding: '4px 6px', borderRadius: '4px',
+        borderLeft: `2px solid ${leftColor}`,
+        background: bgColor,
+        opacity: isDragging ? 0.3 : (effectiveStatus === 'rejected' || effectiveStatus === 'discarded' ? 0.35 : 1),
+        cursor: disabled ? 'pointer' : 'grab',
+        touchAction: 'none',
+      }}
+    >
+      <ChipContent item={item} statusColor={statusColor} effectiveStatus={effectiveStatus} />
+    </div>
+  )
+}
+
+function DroppableDayCell({
+  day, isToday, isSelected, dayItems, itemActions, onSelectDay, onSelectItem,
+}: {
+  day: number
+  isToday: boolean
+  isSelected: boolean
+  dayItems: Item[]
+  itemActions: Record<string, ItemAction>
+  onSelectDay: (day: number) => void
+  onSelectItem: (item: Item) => void
+}) {
+  const { setNodeRef, isOver } = useDroppable({ id: `day-${day}` })
+
+  return (
+    <div
+      ref={setNodeRef}
+      onClick={() => onSelectDay(day)}
+      style={{
+        minHeight: '120px',
+        background: isOver ? '#E1DBC9' : (isSelected ? '#E1DBC9' : '#ffffff'),
+        border: `1px solid ${isOver ? '#5E4B3B' : isSelected ? '#CEC8B5' : isToday ? '#CEC8B5' : '#E1DBC9'}`,
+        borderRadius: '6px', padding: '6px',
+        cursor: 'pointer',
+        transition: 'background 0.1s, border-color 0.1s',
+      }}
+    >
+      <div style={{
+        fontSize: '11px', color: isToday ? '#3C3C3C' : '#CEC8B5',
+        fontWeight: isToday ? '600' : '400', marginBottom: '5px',
+        width: '20px', height: '20px', borderRadius: '50%',
+        background: isToday ? '#CEC8B5' : 'transparent',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+      }}>
+        {day}
+      </div>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
+        {dayItems.map(item => (
+          <DraggableItemChip key={item.id} item={item} itemActions={itemActions} onSelect={onSelectItem} />
+        ))}
+      </div>
+    </div>
+  )
 }
 
 type Item = {
@@ -138,6 +291,23 @@ export default function CalendarShell({
   const [generateError, setGenerateError] = useState<string | null>(null)
   const [generateBrief, setGenerateBrief] = useState('')
 
+  // Drag-and-drop rescheduling — local items mirror the `items` prop but can
+  // be optimistically mutated on drag/select before the server confirms.
+  const [localItems, setLocalItems] = useState<Item[]>(items)
+  const [activeDragId, setActiveDragId] = useState<string | null>(null)
+  const [reschedulingIds, setReschedulingIds] = useState<Set<string>>(new Set())
+  const [rescheduleError, setRescheduleError] = useState<string | null>(null)
+
+  useEffect(() => {
+    setLocalItems(items)
+  }, [items])
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 8 } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 8 } }),
+    useSensor(KeyboardSensor),
+  )
+
   // Calendar grid
   const today = new Date()
   const firstDay = new Date(year, month, 1)
@@ -150,7 +320,7 @@ export default function CalendarShell({
   })
 
   const itemsByDay: Record<number, Item[]> = {}
-  items.forEach(item => {
+  localItems.forEach(item => {
     if (!item.scheduled_at) return
     const day = new Date(item.scheduled_at).getDate()
     if (!itemsByDay[day]) itemsByDay[day] = []
@@ -158,10 +328,10 @@ export default function CalendarShell({
   })
 
   // Include pending_generation items so stuck items can be retried from the UI
-  const draftItems = items.filter(i => i.status === 'draft' || i.status === 'pending_generation')
-  const inFlightItems = items.filter(i => i.status === 'generating')
-  const failedItems = items.filter(i => i.status === 'failed')
-  const generatedItems = items.filter(i =>
+  const draftItems = localItems.filter(i => i.status === 'draft' || i.status === 'pending_generation')
+  const inFlightItems = localItems.filter(i => i.status === 'generating')
+  const failedItems = localItems.filter(i => i.status === 'failed')
+  const generatedItems = localItems.filter(i =>
     ['script_review', 'in_review', 'client_review', 'revision_requested', 'assembling', 'approved', 'published'].includes(i.status)
   )
   const calendarApproved = calendar?.status === 'approved'
@@ -177,13 +347,13 @@ export default function CalendarShell({
   const platformCounts: Record<string, number> = {}
   const typeCounts: Record<string, number> = {}
   const pillarCounts: Record<string, number> = {}
-  items.forEach(item => {
+  localItems.forEach(item => {
     if (item.status === 'rejected') return
     platformCounts[item.platform] = (platformCounts[item.platform] || 0) + 1
     typeCounts[item.content_type] = (typeCounts[item.content_type] || 0) + 1
     if (item.pillar) pillarCounts[item.pillar] = (pillarCounts[item.pillar] || 0) + 1
   })
-  const totalItems = items.filter(i => i.status !== 'rejected').length
+  const totalItems = localItems.filter(i => i.status !== 'rejected').length
 
   // Count locally actioned draft items
   const locallyActioned = draftItems.filter(i =>
@@ -329,10 +499,89 @@ export default function CalendarShell({
     setRejecting(false)
   }
 
+  // Optimistically move an item to `newIso`, persist via PATCH, and revert
+  // (only if nothing else has moved it again in the meantime) on failure.
+  async function persistReschedule(itemId: string, oldIso: string, newIso: string, itemLabel: string) {
+    setLocalItems(prev => prev.map(i => i.id === itemId ? { ...i, scheduled_at: newIso } : i))
+    setSelectedItem(prev => prev && prev.id === itemId ? { ...prev, scheduled_at: newIso } : prev)
+    setRescheduleError(null)
+    setReschedulingIds(prev => new Set(prev).add(itemId))
+
+    try {
+      const res = await fetch(`/api/content/items/${itemId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ scheduled_at: newIso }),
+      })
+      if (!res.ok) {
+        const data: { error?: string } = await res.json().catch(() => ({}))
+        throw new Error(data.error || `HTTP ${res.status}`)
+      }
+    } catch (err: unknown) {
+      console.error('Reschedule error:', err)
+      setLocalItems(prev => prev.map(i =>
+        i.id === itemId && i.scheduled_at === newIso ? { ...i, scheduled_at: oldIso } : i
+      ))
+      setSelectedItem(prev => prev && prev.id === itemId && prev.scheduled_at === newIso ? { ...prev, scheduled_at: oldIso } : prev)
+      setRescheduleError(`Couldn't move "${itemLabel}" to ${formatShort(newIso)} — reverted. ${(err as Error).message || 'Network error'}`)
+    } finally {
+      setReschedulingIds(prev => {
+        const next = new Set(prev)
+        next.delete(itemId)
+        return next
+      })
+    }
+  }
+
+  function handleDragStart(event: DragStartEvent) {
+    setActiveDragId(String(event.active.id))
+  }
+
+  function handleDragEnd(event: DragEndEvent) {
+    const { active, over } = event
+    setActiveDragId(null)
+    if (!over) return
+
+    const itemId = String(active.id)
+    const overId = String(over.id)
+    if (!overId.startsWith('day-')) return
+
+    const targetDay = parseInt(overId.slice(4), 10)
+    if (isNaN(targetDay)) return
+
+    const item = localItems.find(i => i.id === itemId)
+    if (!item || !item.scheduled_at) return
+    if (reschedulingIds.has(itemId)) return // a previous move for this item is still in flight
+
+    const oldIso = item.scheduled_at
+    const oldDate = new Date(oldIso)
+    if (oldDate.getDate() === targetDay) return // dropped back on the same day — no-op
+
+    const newDate = new Date(year, month, targetDay, oldDate.getHours(), oldDate.getMinutes(), oldDate.getSeconds())
+    void persistReschedule(itemId, oldIso, newDate.toISOString(), item.title || item.content_type)
+  }
+
+  // Accessible alternative to drag — used by the "Scheduled for" select in the detail panel.
+  function handleRescheduleToDay(itemId: string, targetDay: number) {
+    const item = localItems.find(i => i.id === itemId)
+    if (!item || !item.scheduled_at) return
+    if (reschedulingIds.has(itemId)) return
+
+    const oldIso = item.scheduled_at
+    const oldDate = new Date(oldIso)
+    if (oldDate.getDate() === targetDay) return
+
+    const newDate = new Date(year, month, targetDay, oldDate.getHours(), oldDate.getMinutes(), oldDate.getSeconds())
+    void persistReschedule(itemId, oldIso, newDate.toISOString(), item.title || item.content_type)
+  }
+
   const section: React.CSSProperties = {
     background: '#ffffff', border: '1px solid #CEC8B5', borderRadius: '12px',
     padding: '20px 24px', marginBottom: '16px',
   }
+
+  const activeDragItem = activeDragId ? localItems.find(i => i.id === activeDragId) : null
+  const overlayStyle = activeDragItem ? getChipStyle(activeDragItem, itemActions) : null
 
   return (
     <div style={{ minHeight: '100vh', background: '#F5F2EB', color: '#3C3C3C', fontFamily: 'system-ui, sans-serif' }}>
@@ -411,6 +660,13 @@ export default function CalendarShell({
         {activateError && (
           <div style={{ padding: '10px 16px', background: '#E1DBC9', border: '1px solid #9b3b2f33', borderRadius: '8px', marginBottom: '12px', fontSize: '13px', color: '#9b3b2f' }}>
             {activateError}
+          </div>
+        )}
+
+        {rescheduleError && (
+          <div style={{ padding: '10px 16px', background: '#E1DBC9', border: '1px solid #9b3b2f33', borderRadius: '8px', marginBottom: '12px', fontSize: '13px', color: '#9b3b2f', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '12px' }}>
+            <span>{rescheduleError}</span>
+            <button onClick={() => setRescheduleError(null)} style={{ background: 'none', border: 'none', color: '#9b3b2f', fontSize: '14px', cursor: 'pointer', flexShrink: 0, lineHeight: 1 }}>×</button>
           </div>
         )}
 
@@ -558,6 +814,7 @@ export default function CalendarShell({
         </div>
 
         {/* Calendar grid + side panel */}
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
         <div style={{ display: 'grid', gridTemplateColumns: panelItem || (selectedDay && detailItems.length > 0) ? '1fr 360px' : '1fr', gap: '16px', alignItems: 'start' }}>
 
           <div>
@@ -587,111 +844,24 @@ export default function CalendarShell({
 
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(7, 1fr)', gap: '3px' }}>
               {cells.map((day, i) => {
+                if (!day) return <div key={i} style={{ minHeight: '120px' }} />
                 const isToday = day === today.getDate() && month === today.getMonth() && year === today.getFullYear()
                 const isSelected = day === selectedDay
-                const dayItems = day ? (itemsByDay[day] || []) : []
-
+                const dayItems = itemsByDay[day] || []
                 return (
-                  <div
+                  <DroppableDayCell
                     key={i}
-                    onClick={() => {
-                      if (!day) return
-                      if (selectedDay === day) { setSelectedDay(null); setSelectedItem(null) }
-                      else { setSelectedDay(day); setSelectedItem(null) }
+                    day={day}
+                    isToday={isToday}
+                    isSelected={isSelected}
+                    dayItems={dayItems}
+                    itemActions={itemActions}
+                    onSelectDay={(d) => {
+                      if (selectedDay === d) { setSelectedDay(null); setSelectedItem(null) }
+                      else { setSelectedDay(d); setSelectedItem(null) }
                     }}
-                    style={{
-                      minHeight: '120px',
-                      background: day ? (isSelected ? '#E1DBC9' : '#ffffff') : 'transparent',
-                      border: day ? `1px solid ${isSelected ? '#CEC8B5' : isToday ? '#CEC8B5' : '#E1DBC9'}` : 'none',
-                      borderRadius: '6px', padding: '6px',
-                      cursor: day ? 'pointer' : 'default',
-                    }}
-                  >
-                    {day && (
-                      <>
-                        <div style={{
-                          fontSize: '11px', color: isToday ? '#3C3C3C' : '#CEC8B5',
-                          fontWeight: isToday ? '600' : '400', marginBottom: '5px',
-                          width: '20px', height: '20px', borderRadius: '50%',
-                          background: isToday ? '#CEC8B5' : 'transparent',
-                          display: 'flex', alignItems: 'center', justifyContent: 'center',
-                        }}>
-                          {day}
-                        </div>
-                        <div style={{ display: 'flex', flexDirection: 'column', gap: '2px' }}>
-                          {dayItems.map(item => {
-                            // Merge local action with persisted status so the color
-                            // is correct both during the session and after navigation.
-                            const localAct = itemActions[item.id]
-                            const effectiveStatus = localAct === 'approved'
-                              ? 'approved'
-                              : localAct === 'discarded'
-                                ? 'discarded'
-                                : item.status
-
-                            const statusColor = STATUS_COLORS[effectiveStatus] || '#6B7B84'
-
-                            // Left border: status-driven for terminal states, platform otherwise
-                            const leftColor = ['approved', 'published'].includes(effectiveStatus)
-                              ? '#2D4530'
-                              : effectiveStatus === 'failed'
-                                ? '#9b3b2f'
-                                : effectiveStatus === 'in_review' || effectiveStatus === 'client_review' || effectiveStatus === 'script_review'
-                                  ? '#5E4B3B'
-                                  : PLATFORM_COLORS[item.platform] || '#6B7B84'
-
-                            // Background tint driven by status
-                            const bgColor = ['approved', 'published'].includes(effectiveStatus)
-                              ? '#E1DBC9'
-                              : effectiveStatus === 'failed'
-                                ? '#E1DBC9'
-                                : effectiveStatus === 'in_review' || effectiveStatus === 'client_review' || effectiveStatus === 'script_review'
-                                  ? '#E1DBC9'
-                                  : effectiveStatus === 'pending_generation' || effectiveStatus === 'generating'
-                                    ? '#E1DBC9'
-                                    : effectiveStatus === 'discarded'
-                                      ? '#F5F2EB'
-                                      : `${PLATFORM_COLORS[item.platform] || '#6B7B84'}0d`
-
-                            return (
-                              <div
-                                key={item.id}
-                                onClick={e => { e.stopPropagation(); setSelectedItem(item); setSelectedDay(null) }}
-                                style={{
-                                  padding: '4px 6px', borderRadius: '4px',
-                                  borderLeft: `2px solid ${leftColor}`,
-                                  background: bgColor,
-                                  opacity: effectiveStatus === 'rejected' || effectiveStatus === 'discarded' ? 0.35 : 1,
-                                  cursor: 'pointer',
-                                }}
-                              >
-                                <div style={{ display: 'flex', alignItems: 'center', gap: '3px', marginBottom: '1px' }}>
-                                  <span style={{ fontSize: '9px', color: PLATFORM_COLORS[item.platform] || '#6B7B84' }}>
-                                    {TYPE_ICONS[item.content_type] || '▪'} {item.content_type}
-                                  </span>
-                                  <span style={{
-                                    width: '5px', height: '5px', borderRadius: '50%',
-                                    background: statusColor,
-                                    display: 'inline-block', marginLeft: 'auto', flexShrink: 0,
-                                  }} />
-                                </div>
-                                {(item.title || item.pillar) && (
-                                  <div style={{
-                                    fontSize: '9px', color: ['approved', 'published'].includes(effectiveStatus) ? '#2D4530' : '#6B7B84',
-                                    overflow: 'hidden', display: '-webkit-box',
-                                    WebkitLineClamp: 2, WebkitBoxOrient: 'vertical' as const,
-                                    lineHeight: '1.3',
-                                  }}>
-                                    {item.title || item.pillar}
-                                  </div>
-                                )}
-                              </div>
-                            )
-                          })}
-                        </div>
-                      </>
-                    )}
-                  </div>
+                    onSelectItem={(item) => { setSelectedItem(item); setSelectedDay(null) }}
+                  />
                 )
               })}
             </div>
@@ -734,6 +904,10 @@ export default function CalendarShell({
                   onApprove={() => handleApproveItem(panelItem.id)}
                   onDiscard={() => handleDiscardItem(panelItem.id)}
                   onRevise={onReviseItemBrief ? () => handleReviseItemBrief(panelItem.id) : undefined}
+                  year={year}
+                  month={month}
+                  isRescheduling={reschedulingIds.has(panelItem.id)}
+                  onReschedule={(day) => handleRescheduleToDay(panelItem.id, day)}
                 />
               )}
 
@@ -774,6 +948,20 @@ export default function CalendarShell({
             </div>
           )}
         </div>
+        <DragOverlay dropAnimation={{ duration: 150, easing: 'ease' }}>
+          {activeDragItem && overlayStyle ? (
+            <div style={{
+              padding: '4px 6px', borderRadius: '4px',
+              borderLeft: `2px solid ${overlayStyle.leftColor}`,
+              background: overlayStyle.bgColor,
+              boxShadow: '0 8px 24px rgba(60,60,60,0.25)',
+              cursor: 'grabbing', width: '160px',
+            }}>
+              <ChipContent item={activeDragItem} statusColor={overlayStyle.statusColor} effectiveStatus={overlayStyle.effectiveStatus} />
+            </div>
+          ) : null}
+        </DragOverlay>
+        </DndContext>
 
         {/* ── Draft review list ─────────────────────────────────────────────── */}
         {draftItems.length > 0 && !generationTriggered && (
@@ -1037,6 +1225,7 @@ function ItemDetailPanel({
   reviseOpen, setReviseOpen,
   reviseNote, onReviseNoteChange,
   onNoteChange, onApprove, onDiscard, onRevise,
+  year, month, isRescheduling, onReschedule,
 }: {
   item: Item
   clientId: string
@@ -1052,8 +1241,14 @@ function ItemDetailPanel({
   onApprove: () => Promise<void>
   onDiscard: () => Promise<void>
   onRevise?: () => Promise<void>
+  year: number
+  month: number
+  isRescheduling: boolean
+  onReschedule: (day: number) => void
 }) {
   const isDone = localAction === 'approved' || localAction === 'discarded'
+  const canReschedule = !NON_DRAGGABLE_STATUSES.has(item.status)
+  const daysInMonth = new Date(year, month + 1, 0).getDate()
 
   return (
     <div style={{ padding: '16px 18px' }}>
@@ -1070,7 +1265,28 @@ function ItemDetailPanel({
       </div>
 
       {item.scheduled_at && (
-        <div style={{ fontSize: '11px', color: '#6B7B84', marginBottom: '12px' }}>{formatShort(item.scheduled_at)}</div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '12px' }}>
+          <span style={{ fontSize: '11px', color: '#6B7B84' }}>{formatShort(item.scheduled_at)}</span>
+          {canReschedule && (
+            <label style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', color: '#CEC8B5', marginLeft: 'auto' }}>
+              Reschedule:
+              <select
+                value={new Date(item.scheduled_at).getDate()}
+                onChange={e => onReschedule(parseInt(e.target.value, 10))}
+                disabled={isRescheduling}
+                style={{
+                  fontSize: '11px', padding: '3px 6px', borderRadius: '5px',
+                  border: '1px solid #CEC8B5', background: '#F5F2EB', color: '#3C3C3C',
+                  cursor: isRescheduling ? 'not-allowed' : 'pointer', opacity: isRescheduling ? 0.6 : 1,
+                }}
+              >
+                {Array.from({ length: daysInMonth }, (_, idx) => idx + 1).map(d => (
+                  <option key={d} value={d}>{d}</option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
       )}
 
       {item.title && (
