@@ -66,7 +66,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://agency-portal-chi.vercel.app/api/content/generate",
+        "url": "https://skapa-content.vercel.app/api/content/generate",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -88,7 +88,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://agency-portal-chi.vercel.app/api/content/generate-image",
+        "url": "https://skapa-content.vercel.app/api/content/generate-image",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -110,7 +110,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://agency-portal-chi.vercel.app/api/content/generate-carousel",
+        "url": "https://skapa-content.vercel.app/api/content/generate-carousel",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -132,7 +132,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://agency-portal-chi.vercel.app/api/content/generate-reel",
+        "url": "https://skapa-content.vercel.app/api/content/generate-reel",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -154,7 +154,7 @@
     {
       "parameters": {
         "method": "PATCH",
-        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $('Webhook Trigger').item.json.body.item_id }}",
+        "url": "=https://skapa-content.vercel.app/api/content/items/{{ $('Webhook Trigger').item.json.body.item_id }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [{ "name": "content-type", "value": "application/json" }]
@@ -173,7 +173,7 @@
     {
       "parameters": {
         "method": "PATCH",
-        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $('Webhook Trigger').item.json.body.item_id }}",
+        "url": "=https://skapa-content.vercel.app/api/content/items/{{ $('Webhook Trigger').item.json.body.item_id }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [{ "name": "content-type", "value": "application/json" }]

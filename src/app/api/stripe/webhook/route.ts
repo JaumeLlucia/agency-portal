@@ -21,7 +21,7 @@ async function emailAdminNewClient(name: string, email: string, tier: string, cl
   const resendKey = process.env.RESEND_API_KEY
   if (!resendKey) return
   const to = process.env.ADMIN_EMAIL || process.env.NEXT_PUBLIC_CONTACT_EMAIL || 'jaumellucia1@gmail.com'
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app').replace(/\/$/, '')
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://skapa-content.vercel.app').replace(/\/$/, '')
   const resend = new Resend(resendKey)
   try {
     await resend.emails.send({

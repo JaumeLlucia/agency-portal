@@ -13,7 +13,7 @@ async function callItemEndpoint(
   suffix: string,
   body: Record<string, unknown> = {}
 ): Promise<{ ok: boolean; error?: string; data?: unknown }> {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app'
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://skapa-content.vercel.app'
   try {
     const res = await fetch(`${appUrl}/api/content/items/${itemId}/${suffix}`, {
       method: 'POST',

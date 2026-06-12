@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
   }
 
   const n8nWebhook = process.env.N8N_RUN_GENERATION_WEBHOOK?.trim()
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app').replace(/\/$/, '')
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://skapa-content.vercel.app').replace(/\/$/, '')
   const secret = process.env.WEBHOOK_SECRET || ''
 
   if (n8nWebhook) {

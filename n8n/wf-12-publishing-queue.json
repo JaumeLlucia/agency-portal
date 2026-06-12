@@ -25,7 +25,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://agency-portal-chi.vercel.app/api/webhooks/publishing-queue",
+        "url": "=https://skapa-content.vercel.app/api/webhooks/publishing-queue",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -78,7 +78,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://agency-portal-chi.vercel.app/api/webhooks/notify",
+        "url": "=https://skapa-content.vercel.app/api/webhooks/notify",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [

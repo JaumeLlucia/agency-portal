@@ -85,7 +85,7 @@ export async function GET(req: NextRequest) {
 
   // If completed and we have a URL, fire reel-complete inline (webhook may have been missed)
   if (falStatus === 'COMPLETED' && falVideoUrl) {
-    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app').replace(/\/$/, '')
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://skapa-content.vercel.app').replace(/\/$/, '')
     try {
       await fetch(`${appUrl}/api/webhooks/reel-complete`, {
         method: 'POST',

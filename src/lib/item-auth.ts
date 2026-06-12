@@ -125,7 +125,7 @@ export function getServiceSupabase() {
  * stuck at pending_generation.
  */
 export async function fireRunGeneration(item_id: string): Promise<void> {
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app').replace(/\/$/, '')
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://skapa-content.vercel.app').replace(/\/$/, '')
   const secret = process.env.WEBHOOK_SECRET || ''
   console.log(`[fireRunGeneration] triggering for item ${item_id} via ${appUrl}`)
   const res = await fetch(`${appUrl}/api/webhooks/run-generation`, {

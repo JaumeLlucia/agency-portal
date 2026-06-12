@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ checked: 0, completed: [], failed: [], pending: [] })
   }
 
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app').replace(/\/$/, '')
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://skapa-content.vercel.app').replace(/\/$/, '')
   const secret = process.env.WEBHOOK_SECRET || ''
 
   const completed: string[] = []

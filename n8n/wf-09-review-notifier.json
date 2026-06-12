@@ -37,7 +37,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://agency-portal-chi.vercel.app/api/webhooks/notify",
+        "url": "=https://skapa-content.vercel.app/api/webhooks/notify",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -53,7 +53,7 @@
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={{ JSON.stringify({ type: 'content_ready_for_review', item_id: $json.item_id, client_id: $json.client_id, message: 'New ' + $json.content_type + ' for ' + $json.platform + ' is ready for review.', link: 'https://agency-portal-chi.vercel.app' + '/dashboard' }) }}",
+        "body": "={{ JSON.stringify({ type: 'content_ready_for_review', item_id: $json.item_id, client_id: $json.client_id, message: 'New ' + $json.content_type + ' for ' + $json.platform + ' is ready for review.', link: 'https://skapa-content.vercel.app' + '/dashboard' }) }}",
         "options": {}
       },
       "id": "wf09-n02",
@@ -68,7 +68,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "=https://agency-portal-chi.vercel.app/api/webhooks/pending-review-count",
+        "url": "=https://skapa-content.vercel.app/api/webhooks/pending-review-count",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -140,7 +140,7 @@
         },
         "sendBody": true,
         "contentType": "raw",
-        "body": "={\n  \"from\": \"onboarding@resend.dev\",\n  \"to\": [\"jaumellucia1@gmail.com\"],\n  \"subject\": \"{{ $json.count }} items waiting for review\",\n  \"html\": \"<p>You have <strong>{{ $json.count }}</strong> content items waiting for your review in the <a href=\\\"{{ 'https://agency-portal-chi.vercel.app' }}/dashboard\\\">Agency Portal</a>.</p>\"\n}",
+        "body": "={\n  \"from\": \"onboarding@resend.dev\",\n  \"to\": [\"jaumellucia1@gmail.com\"],\n  \"subject\": \"{{ $json.count }} items waiting for review\",\n  \"html\": \"<p>You have <strong>{{ $json.count }}</strong> content items waiting for your review in the <a href=\\\"{{ 'https://skapa-content.vercel.app' }}/dashboard\\\">Agency Portal</a>.</p>\"\n}",
         "options": {
           "response": {
             "response": {

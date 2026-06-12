@@ -134,7 +134,7 @@ Solo-operated AI content agency. One operator, multiple client brands. Monthly r
 **Stack:** Next.js 16 (App Router, TypeScript) · Supabase · n8n on Digital Ocean · Vercel · Clerk auth · Stripe billing · Sentry monitoring
 
 **URLs:**
-- Production: https://agency-portal-chi.vercel.app
+- Production: https://skapa-content.vercel.app
 - n8n: 144.126.238.132:5678
 
 **Academic context:** Final thesis — demonstrating AI replaces human-led agency services.

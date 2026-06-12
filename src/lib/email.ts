@@ -16,7 +16,7 @@ function getResend(): Resend | null {
 }
 
 const FROM_ADDRESS = process.env.RESEND_FROM_EMAIL || 'Agency Portal <noreply@agency.app>'
-const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app').replace(/\/$/, '')
+const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://skapa-content.vercel.app').replace(/\/$/, '')
 
 export interface EmailResult {
   sent: boolean

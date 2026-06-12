@@ -27,7 +27,7 @@ export type MoveItemResult = {
 }
 
 function appUrl() {
-  return process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app'
+  return process.env.NEXT_PUBLIC_APP_URL || 'https://skapa-content.vercel.app'
 }
 
 /**

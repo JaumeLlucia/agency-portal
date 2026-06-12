@@ -17,7 +17,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "https://agency-portal-chi.vercel.app/api/content/generate-reel/check-queue",
+        "url": "https://skapa-content.vercel.app/api/content/generate-reel/check-queue",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [

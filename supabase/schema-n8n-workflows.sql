@@ -44,7 +44,7 @@ ALTER TABLE operator_notifications DISABLE ROW LEVEL SECURITY;
 -- ============================================================
 -- n8n Environment Variables to configure in n8n Settings → Variables
 -- ============================================================
--- APP_URL           = https://agency-portal-chi.vercel.app
+-- APP_URL           = https://skapa-content.vercel.app
 -- WEBHOOK_SECRET    = (same value as Vercel WEBHOOK_SECRET env var)
 -- ANTHROPIC_API_KEY = (Anthropic API key)
 -- RESEND_API_KEY    = (Resend API key for email digests)

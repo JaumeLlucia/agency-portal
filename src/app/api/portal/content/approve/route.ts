@@ -17,7 +17,7 @@ import { createClient } from '@supabase/supabase-js'
 import { NextResponse, type NextRequest } from 'next/server'
 
 function appUrl() {
-  return process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app'
+  return process.env.NEXT_PUBLIC_APP_URL || 'https://skapa-content.vercel.app'
 }
 
 async function callItem(itemId: string, suffix: string, body: Record<string, any> = {}) {

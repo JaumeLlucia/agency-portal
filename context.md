@@ -1,5 +1,5 @@
 # AI Content Agency Portal — Claude Code Context
-**Version:** 3.3 — 2026-06-12 (Session 26 — dashboard Kanban board)
+**Version:** 3.4 — 2026-06-12 (Session 27 — domain migration to skapa-content.vercel.app)
 **Use:** Read at the start of every session to understand current reality.
 
 > **2026-06-07 launch-audit corrections (verified against live infra, not assumed):**
@@ -20,7 +20,7 @@ Solo-operated AI content agency. One operator manages client brands. Each client
 - Growth €599/mo — 20 posts/month, 2 platforms, carousels
 - Pro €999/mo — 40 posts/month, all platforms, reels + video
 
-**Production URL:** https://agency-portal-chi.vercel.app
+**Production URL:** https://skapa-content.vercel.app
 **Repository:** GitHub — agency-portal (private)
 **Stack:** Next.js 16 (App Router, TypeScript) · Supabase · n8n on Digital Ocean 144.126.238.132 · Vercel
 
@@ -419,7 +419,7 @@ ALTER TABLE content_items ADD COLUMN IF NOT EXISTS engagement_rate numeric;
 | ANTHROPIC_API_KEY | ✅ Set |
 | FAL_API_KEY | ✅ Set |
 | ELEVENLABS_API_KEY | ✅ Set |
-| NEXT_PUBLIC_APP_URL | ✅ Set → https://agency-portal-chi.vercel.app |
+| NEXT_PUBLIC_APP_URL | ✅ Set → https://skapa-content.vercel.app |
 | WEBHOOK_SECRET | ✅ Set — same value in Vercel + n8n Docker |
 | TOKEN_ENCRYPTION_KEY | ✅ Set — AES-256-GCM key for OAuth token encryption |
 | CLERK_SECRET_KEY | ✅ Set |

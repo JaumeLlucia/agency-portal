@@ -25,7 +25,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "=https://agency-portal-chi.vercel.app/api/clients/active",
+        "url": "=https://skapa-content.vercel.app/api/clients/active",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -63,7 +63,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "=https://agency-portal-chi.vercel.app/api/clients/{{ $json.id }}/brand",
+        "url": "=https://skapa-content.vercel.app/api/clients/{{ $json.id }}/brand",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -113,7 +113,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://agency-portal-chi.vercel.app/api/brand/extract-learnings",
+        "url": "=https://skapa-content.vercel.app/api/brand/extract-learnings",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [

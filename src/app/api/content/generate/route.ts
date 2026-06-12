@@ -560,7 +560,7 @@ export async function POST(req: NextRequest) {
   const autoImage = Boolean(body.auto_image)
   const imagePrompt = String(parsed.image_prompt || '').trim()
   if (autoImage && existingItemId && imagePrompt && !dbError) {
-    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app').replace(/\/$/, '')
+    const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://skapa-content.vercel.app').replace(/\/$/, '')
     fetch(`${appUrl}/api/content/generate-image`, {
       method: 'POST',
       headers: {

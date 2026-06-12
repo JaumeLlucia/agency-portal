@@ -63,7 +63,7 @@ export async function POST(
   // 3. Kick off the first generation batch immediately (fire-and-forget)
   // process-queue is called every 5 min by n8n; this triggers the first run now
   try {
-    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app'
+    const appUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://skapa-content.vercel.app'
     await fetch(`${appUrl}/api/webhooks/process-queue`, {
       method: 'POST',
       headers: {

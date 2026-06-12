@@ -14,7 +14,7 @@ This is the operational translation of the TFG's primary hypothesis: that it is 
 
 The traditional content agency model is labour-intensive. A human team handles client onboarding, brand strategy, creative direction, copywriting, graphic design, scheduling, and community management. Each additional client linearly increases headcount and cost. The hypothesis driving this research is that the current generation of large language models (LLMs), vision-language models, and text-to-image diffusion models is sufficiently capable to automate all creative and operational tasks, with a single human operator serving primarily as a reviewer rather than a producer.
 
-The prototype is not a theoretical exercise. It is a deployed, functional system at https://agency-portal-chi.vercel.app that can onboard real clients, generate and store content, and publish to social platforms. Every design decision is constrained by operational viability, not just technical demonstration.
+The prototype is not a theoretical exercise. It is a deployed, functional system at https://skapa-content.vercel.app that can onboard real clients, generate and store content, and publish to social platforms. Every design decision is constrained by operational viability, not just technical demonstration.
 
 ---
 
@@ -313,7 +313,7 @@ This prototype sits at the intersection of several active research areas:
 
 **Stack summary:** Next.js 16 / TypeScript / Supabase (PostgreSQL + Storage) / n8n on Railway / Vercel / Anthropic Claude Sonnet 4.6 / fal.ai Flux / ElevenLabs / Kling
 
-**Production URL:** https://agency-portal-chi.vercel.app
+**Production URL:** https://skapa-content.vercel.app
 
 **Repository:** GitHub (private) — agency-portal
 

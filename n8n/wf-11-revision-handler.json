@@ -23,7 +23,7 @@
     {
       "parameters": {
         "method": "GET",
-        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $json.body.item_id }}",
+        "url": "=https://skapa-content.vercel.app/api/content/items/{{ $json.body.item_id }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -47,7 +47,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://agency-portal-chi.vercel.app/api/webhooks/save-version",
+        "url": "=https://skapa-content.vercel.app/api/webhooks/save-version",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -78,7 +78,7 @@
     {
       "parameters": {
         "method": "PATCH",
-        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $('Webhook Receiver').item.json.body.item_id }}",
+        "url": "=https://skapa-content.vercel.app/api/content/items/{{ $('Webhook Receiver').item.json.body.item_id }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -194,7 +194,7 @@
     {
       "parameters": {
         "method": "PATCH",
-        "url": "=https://agency-portal-chi.vercel.app/api/content/items/{{ $('Webhook Receiver').item.json.body.item_id }}",
+        "url": "=https://skapa-content.vercel.app/api/content/items/{{ $('Webhook Receiver').item.json.body.item_id }}",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [

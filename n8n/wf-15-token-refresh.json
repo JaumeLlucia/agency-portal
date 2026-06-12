@@ -22,7 +22,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://agency-portal-chi.vercel.app/api/cron/token-refresh",
+        "url": "=https://skapa-content.vercel.app/api/cron/token-refresh",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
@@ -75,7 +75,7 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "=https://agency-portal-chi.vercel.app/api/webhooks/notify",
+        "url": "=https://skapa-content.vercel.app/api/webhooks/notify",
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [

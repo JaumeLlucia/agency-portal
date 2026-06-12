@@ -71,7 +71,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'No video available to add voiceover to' }, { status: 400 })
   }
 
-  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://agency-portal-chi.vercel.app').replace(/\/$/, '')
+  const appUrl = (process.env.NEXT_PUBLIC_APP_URL || 'https://skapa-content.vercel.app').replace(/\/$/, '')
   const secret = process.env.WEBHOOK_SECRET || ''
 
   // ── Step 1: Generate voiceover via existing chain ────────────────────────────
