@@ -17,7 +17,7 @@ import { generateCalendarForClient } from '@/lib/generate-calendar'
 import { parseBody, CalendarGenerateSchema } from '@/lib/validate'
 import { verifyOperatorAccess } from '@/lib/publish-auth'
 
-export const maxDuration = 120
+export const maxDuration = 300
 
 export async function GET(req: NextRequest) {
   if (!await verifyOperatorAccess(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
