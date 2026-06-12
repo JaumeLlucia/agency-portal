@@ -15,13 +15,13 @@ const EASE = [0.16, 1, 0.3, 1] as const
 const LOOP_STEPS = [
   {
     n: '1',
-    label: 'You approve or revise',
-    body: 'You review the post in your queue. Approve it, tweak the caption, request a new image — every decision is recorded.',
+    label: 'You have the final saying',
+    body: 'Once each content piece is created, you can review it in your queue, and either approve it or flag any concern and it will get regenerated using your feedback.',
   },
   {
     n: '2',
-    label: 'Skapa extracts the rule',
-    body: 'After every 5 approvals, the system analyses what you consistently accept — and what you push back on — and writes specific rules from the pattern.',
+    label: 'Intelligent alignment system',
+    body: 'Every 5 approved content, the system analyses what you consistently approved and what you pushed back on, identifies a pattern and learns from its mistakes.',
   },
   {
     n: '3',
