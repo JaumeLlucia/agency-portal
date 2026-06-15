@@ -6,7 +6,7 @@
 >
 > Status legend: ✅ done · 🔶 in progress · ⬜ not started · 🔁 manual (operator action)
 
-**Last updated:** 2026-06-12 (session 26 — dashboard Kanban board)
+**Last updated:** 2026-06-15 (session 28 — pre-launch security & scalability audit)
 **Launch platform (decided):** Instagram first
 **Data access model (decided):** Service-role-only + deny-anon RLS
 **Live DB:** `agency-prod` / `wfkfeekblyihgwzhjhrg` (eu-central-1)
@@ -110,10 +110,44 @@ Verify against code, not the doc. Key real-state facts:
 | S9 | sendPublishConfirmationEmail existed but was never called — clients got no publish notification | Medium | 0.5h | ✅ done (session 8) — wired into all three publish routes (Instagram / LinkedIn / TikTok) |
 | S10 | Pro tier UI showed "40 posts" but tier-config.ts has posts_per_month: 50 | Low | 0.1h | ✅ done (session 8) |
 | S11 | Client portal contact link was hardcoded hello@youragency.com | Low | 0.1h | ✅ done (session 8) — now reads NEXT_PUBLIC_CONTACT_EMAIL env var |
+| A1 | **Clerk middleware auth-bypass CVE** (GHSA-vqx2-fgx2-5wq9, CRITICAL) — entire auth gate is Clerk middleware | Blocker | 1h | ✅ done (s28) — `@clerk/nextjs` 7.0.11→7.5.2; migrated deprecated `appearance.variables` (colorText→colorForeground etc.); build green |
+| A2 | **Next.js middleware-bypass + SSRF CVEs** (GHSA-492v-c6pp-mqqv / -267c / -c4j6) on 16.1.6 | Blocker | 0.5h | ✅ done (s28) — `next` 16.1.6→16.2.9 + `eslint-config-next` synced |
+| A3 | **6 unauthenticated `content/*` routes** — `content/[id]` IDOR (GET `select('*')` + PATCH any item), `upload-audio` (anon 25 MB upload, `upsert:true`), `upload-reference-image`/`suggest-directions` (anon Claude/Vision spend + brand leak), `items/create`, `save` | Critical | 1h | ✅ done (s28) — `verifyOperatorAccess` on all 6 (callers verified operator-browser/n8n) |
+| A4 | `auth/instagram/refresh` — unauthenticated token-refresh state mutation | High | 0.2h | ✅ done (s28) — `verifyOperatorAccess` added |
+| A5 | No HSTS header; CSP missing `object-src`/`base-uri`/`form-action`/`frame-ancestors` | Medium | 0.5h | ✅ done (s28) — HSTS 1yr+subdomains added; CSP directives added (still Report-Only pending nonces) |
+| A6 | Unindexed FKs (`generation_jobs.item_id`, `operator_notifications.client_id`, `clients.agency_id`, `deliverables.client_id`) | Medium | 0.5h | ⬜ SQL ready below (operator runs) — hot-path FKs `content_items/social_accounts/brand_profiles.client_id` already indexed |
+| A7 | Legacy/orphan tables + vestigial Supabase-Auth RLS (`revision_threads`,`deliverables`,`agencies`,`agency_users`,`knowledge_chunks`,`prompt_templates`) | Low | 1h | ⬜ flagged — policies key on `auth.uid()` (null under Clerk) ⇒ functionally deny-all; drop after confirming no `src/` refs |
+| A8 | Broken/orphan pages: `new-video` (calls 4 deleted endpoints) + `content/[id]` (legacy dup of `content/items/[item_id]`) | Low | 1h | ⬜ flagged — remove after operator confirms unlinked; also drop stale `generate-script`/`generate-video` from `proxy.ts` matcher |
+| A9 | **Zero automated tests** on a payment-handling, token-storing app | High (post-launch) | 8h | ⬜ flagged — add smoke + auth-gate regression harness (Vitest + route tests) |
+| A10 | Remaining `npm audit`: Remotion/esbuild/ws build-chain (5 high) needs `--force`/breaking bump; Remotion likely vestigial since reels = single Seedance video | Low | 1h | ⬜ deferred — not in Vercel request path; remove Remotion deps if unused |
 
 ---
 
 ## Session log (auto-maintained — append newest at top, never delete history)
+
+### 2026-06-15 — session 28 (full pre-launch audit: security · scalability · software status)
+- **Scope:** end-to-end audit verifying *code, not docs* — dependency CVEs, per-route auth coverage across all 88 API routes, CSP/headers, SSRF, live Supabase advisors (security+performance), serverless timeout config, type-check/build health, dead code. Executed every P0 fix in-session; build re-verified green.
+- **A1 — Clerk auth-bypass CVE (BLOCKER, fixed).** `@clerk/nextjs ^7.0.11` was in range of GHSA-vqx2-fgx2-5wq9 (CRITICAL "middleware-based route protection bypass") + GHSA-w24r-5266-9c3c. Since the whole auth gate is `clerkMiddleware` in `proxy.ts`, this was a real bypass. `npm audit fix` bumped to **7.5.2**. Breaking change surfaced: Clerk renamed `appearance.variables` keys — migrated `colorText→colorForeground`, `colorTextSecondary→colorMutedForeground`, `colorInputBackground→colorInput`, `colorInputText→colorInputForeground`, `colorTextOnPrimaryBackground→colorPrimaryForeground`, `spacingUnit→spacing`, and removed the now-invalid `layout` block (cosmetic; we render our own Wordmark) in `src/app/login/[[...rest]]/page.tsx`.
+- **A2 — Next.js middleware-bypass + SSRF CVEs (BLOCKER, fixed).** `next@16.1.6` carried GHSA-492v-c6pp-mqqv / -267c-6grr-h53f / -36qx-fr4f-26g5 (Middleware/Proxy bypass) + GHSA-c4j6-fc7j-m34r (SSRF via WebSocket upgrades) + image-opt DoS. Bumped **16.1.6→16.2.9** (+ `eslint-config-next` synced). `npm audit`: **2 critical + 9 high + 6 moderate → 0 critical**; remaining highs are all the Remotion/esbuild/ws build-chain (not in the Vercel request path) + `form-data` boundary.
+- **A3 — 6 unauthenticated `content/*` routes (CRITICAL, fixed).** Grep of all 88 routes against the auth-gate helpers found these absent: `content/[id]` (GET `select('*')` = IDOR read of any item by UUID; PATCH mutates status/caption/schedule), `content/upload-audio` (anon 25 MB upload, `upsert:true` overwrites any client path, sets any item's `voiceover_url`), `content/upload-reference-image` + `content/suggest-directions` (anon Claude/Vision spend + brand-profile leak), `content/items/create`, `content/save` (anon row insert). Verified callers first: the upload/suggest routes are operator-browser-only (`clients/[id]/content/*`), `items/create` browser-only, `save` has no caller — so `verifyOperatorAccess` (Clerk session OR `x-webhook-secret`) is safe for all. Added the 401 gate to each; also dropped 4 unused `cookies` imports.
+- **A4 — `auth/instagram/refresh` (HIGH, fixed).** Unauthenticated POST could force a client's IG token refresh. Added `verifyOperatorAccess`.
+- **A5 — security headers (MEDIUM, fixed).** `next.config.ts`: added `Strict-Transport-Security: max-age=31536000; includeSubDomains`; added `frame-ancestors 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'` to the CSP (still **Report-Only** — enforcement still needs nonces for Next/IntroCurtain inline scripts; that's L3/M-2, unchanged).
+- **A6 — DB indexes (MEDIUM, SQL ready).** Performance advisor flags unindexed FKs. Hot-path FKs (`content_items/social_accounts/brand_profiles.client_id`) are already indexed; gaps are on lower-traffic FKs. SQL proposed below for operator.
+- **A7 — legacy RLS (LOW, flagged).** Live `pg_policies` read: `revision_threads`/`deliverables` policies gate on `auth.uid()` / `agency_users`, i.e. the **old Supabase-Auth model**. Under Clerk `auth.uid()` is always NULL, so these are functionally deny-all (real access = service role). Not an anon hole — vestigial. Candidate for cleanup with the 4 orphan tables.
+- **A8 — dead code (LOW, flagged).** `new-video/page.tsx` calls 4 endpoints that no longer exist (`generate-script`, `generate-video`, `generate-video/status`, `assemble-video` — removed in B-2). `content/[id]/page.tsx` + its API are a legacy duplicate of `content/items/[item_id]`. `proxy.ts` rate-limit matcher still lists the dead `generate-script`/`generate-video`. Left for operator confirm-then-remove (not gating launch; the API is now auth-gated regardless).
+- **Scalability notes:** in-memory limiter unchanged (C3 deferred, documented); `generate-carousel` + `calendars/generate` declare `maxDuration=300` ⇒ **confirm Vercel plan = Pro** (Hobby silently caps at 60s — already tracked as H-4).
+- **Verified:** `npx tsc --noEmit` clean; `npm run build` green (Next 16.2.9, Turbopack, all routes compile). No behavioural change to legitimate callers (operator UI carries Clerk cookie; n8n carries `x-webhook-secret`).
+- **Thesis note:** the audit shows the AI-built portal reaching real production-security parity — patching two same-class middleware-bypass CVEs and closing an unauthenticated-AI-spend/IDOR cluster in one pass — the kind of hardening a human agency would bill a separate security engagement for.
+
+#### A6 — proposed FK index migration (operator runs in Supabase SQL editor; CONCURRENTLY = no table lock)
+```sql
+-- RUN THIS (one statement at a time; CREATE INDEX CONCURRENTLY cannot run in a txn block)
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_generation_jobs_item_id        ON public.generation_jobs(item_id);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_operator_notifications_client  ON public.operator_notifications(client_id);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_clients_agency_id              ON public.clients(agency_id);
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_deliverables_client_id         ON public.deliverables(client_id);
+-- Rollback: DROP INDEX CONCURRENTLY IF EXISTS idx_generation_jobs_item_id, idx_operator_notifications_client, idx_clients_agency_id, idx_deliverables_client_id;
+```
 
 ### 2026-06-12 — session 26 (dashboard Kanban board — Task #6)
 - **Architecture decision (operator-approved): "Full board, resolves on revalidate."** One 7-column Kanban board replaces the 4 hand-rolled queue sections — `Attention | Briefs | Generating | In Review | Client Review | Approved | Discarded`. Dragging a card fires the same server action as its button equivalent; `generating`/`client_review`/`approved`/`discarded` are non-draggable (drop targets only) since those transitions are async or terminal — cards land there naturally on the next dashboard revalidation.

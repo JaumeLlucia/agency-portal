@@ -4,8 +4,8 @@
 // Used as manual voiceover fallback when TTS quality is insufficient.
 
 import { createServiceClient } from '@/lib/supabase-server'
-import { cookies } from 'next/headers'
 import { NextResponse, type NextRequest } from 'next/server'
+import { verifyOperatorAccess } from '@/lib/publish-auth'
 
 function getSupabase() { return createServiceClient() }
 
@@ -13,6 +13,7 @@ const ALLOWED_TYPES = ['audio/mpeg', 'audio/mp3', 'audio/wav', 'audio/x-wav', 'a
 const MAX_SIZE_MB   = 25
 
 export async function POST(req: NextRequest) {
+  if (!await verifyOperatorAccess(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const formData  = await req.formData()
   const file      = formData.get('file') as File | null
   const client_id = String(formData.get('client_id') || '').trim().slice(0, 36)

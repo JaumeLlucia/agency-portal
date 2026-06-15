@@ -1,6 +1,7 @@
 import { createServiceClient } from '@/lib/supabase-server'
 import { NextResponse, type NextRequest } from 'next/server'
 import Anthropic from '@anthropic-ai/sdk'
+import { verifyOperatorAccess } from '@/lib/publish-auth'
 
 function getSupabase() { return createServiceClient() }
 
@@ -56,6 +57,7 @@ This description will be used to help write social media content about this imag
  * The caller should include returned data in the generate request as reference_images[].
  */
 export async function POST(req: NextRequest) {
+  if (!await verifyOperatorAccess(req)) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
   const supabase = getSupabase()
 
   let formData: FormData

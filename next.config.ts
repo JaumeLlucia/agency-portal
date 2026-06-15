@@ -18,6 +18,12 @@ const cspDirectives = [
   `media-src 'self' blob: https://*.supabase.co`,
   // Frames: none
   `frame-src 'none'`,
+  // Clickjacking defence (CSP-native, complements X-Frame-Options)
+  `frame-ancestors 'none'`,
+  // No plugins/embeds; lock <base> and form submission targets
+  `object-src 'none'`,
+  `base-uri 'self'`,
+  `form-action 'self'`,
   // Default fallback
   `default-src 'self'`,
   // Violation reports
@@ -35,6 +41,9 @@ const nextConfig: NextConfig = {
           { key: 'X-Content-Type-Options', value: 'nosniff' },
           { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
           { key: 'Permissions-Policy', value: 'camera=(), microphone=(), geolocation=()' },
+          // Force HTTPS for 1 year incl. subdomains. Vercel terminates TLS; this
+          // hardens against protocol-downgrade/SSL-strip on custom domains too.
+          { key: 'Strict-Transport-Security', value: 'max-age=31536000; includeSubDomains' },
           // Report-only mode: monitors violations without blocking.
           // After 1 week of clean logs, rename key to 'Content-Security-Policy'.
           { key: 'Content-Security-Policy-Report-Only', value: cspDirectives },

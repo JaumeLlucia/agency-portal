@@ -1,6 +1,13 @@
 # AI Content Agency Portal — Claude Code Context
-**Version:** 3.4 — 2026-06-12 (Session 27 — domain migration to skapa-content.vercel.app)
+**Version:** 3.5 — 2026-06-15 (Session 28 — pre-launch security & scalability audit)
 **Use:** Read at the start of every session to understand current reality.
+
+> **2026-06-15 security audit (session 28 — code-verified, build-green):**
+> - **Two same-class middleware-bypass CVEs patched:** `@clerk/nextjs` 7.0.11→**7.5.2** (GHSA-vqx2-fgx2-5wq9, CRITICAL) and `next` 16.1.6→**16.2.9** (GHSA-492v-c6pp-mqqv middleware-bypass + GHSA-c4j6 SSRF). `npm audit` criticals 2→0. Clerk renamed `appearance.variables` keys → login page migrated. Remaining audit highs = Remotion/esbuild/ws **build-chain only** (not in the Vercel request path).
+> - **6 unauthenticated `content/*` routes closed:** `content/[id]` (IDOR: GET `select('*')` + PATCH), `upload-audio`, `upload-reference-image`, `suggest-directions`, `items/create`, `save` now require `verifyOperatorAccess`. Same gate added to `auth/instagram/refresh`.
+> - **Headers hardened** (`next.config.ts`): HSTS added; CSP gained `object-src`/`base-uri`/`form-action`/`frame-ancestors` (still **Report-Only** — enforcement still needs nonces).
+> - **Legacy data model note:** `revision_threads`/`deliverables`/`agencies`/`agency_users`/`knowledge_chunks`/`prompt_templates` carry vestigial **Supabase-Auth** RLS (`auth.uid()` is null under Clerk ⇒ functionally deny-all). Cleanup pending.
+> - **Undocumented seed env vars in use:** `GOIKOGRILL_IG_ACCESS_TOKEN`, `INSTAGRAM_USER_ID` (consumed by `auth/instagram/seed`).
 
 > **2026-06-07 launch-audit corrections (verified against live infra, not assumed):**
 > - **Stripe self-service was broken** — `checkout-public` passed `customer_creation:'always'` in subscription mode (invalid → 500 on every call). **Fixed** (param removed + try/catch). Operator route was always fine.

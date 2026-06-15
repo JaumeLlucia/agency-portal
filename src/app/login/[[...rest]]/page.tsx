@@ -27,17 +27,17 @@ export default function LoginPage() {
         signUpUrl="/"
         appearance={{
           variables: {
-            colorBackground:      '#ffffff',
-            colorText:            '#1C1C1A',
-            colorPrimary:         '#2D4530',
-            colorTextSecondary:   '#8A8580',
-            colorInputBackground: '#F8F5EF',
-            colorInputText:       '#1C1C1A',
-            colorTextOnPrimaryBackground: '#F8F5EF',
-            borderRadius:         '12px',
+            colorBackground:        '#ffffff',
+            colorForeground:        '#1C1C1A',
+            colorPrimary:           '#2D4530',
+            colorMutedForeground:   '#8A8580',
+            colorInput:             '#F8F5EF',
+            colorInputForeground:   '#1C1C1A',
+            colorPrimaryForeground: '#F8F5EF',
+            borderRadius:           '12px',
             fontFamily:           'var(--font-body), system-ui, sans-serif',
             fontSize:             '15px',
-            spacingUnit:          '18px',
+            spacing:              '18px',
           },
           elements: {
             rootBox: {
@@ -105,10 +105,6 @@ export default function LoginPage() {
             identityPreviewText: { color: '#1C1C1A' },
             identityPreviewEditButtonIcon: { color: '#2D4530' },
             alertText: { color: '#9b3b2f', fontSize: '13px' },
-          },
-          layout: {
-            logoPlacement: 'none',
-            showOptionalFields: false,
           },
         }}
       />
