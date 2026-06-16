@@ -43,6 +43,7 @@
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^9",
     "eslint-config-next": "^16.2.9",
+    "puppeteer-core": "^25.1.0",
     "supabase": "^2.84.5",
     "tailwindcss": "^4",
     "typescript": "^5"

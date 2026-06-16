@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Skapa — How it works</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg:     #F5F2EB;
+      --linen:  #E1DBC9;
+      --slate:  #6B7B84;
+      --bark:   #5E4B3B;
+      --fg:     #3C3C3C;
+      --forest: #2D4530;
+      --dark:   #1C2420;
+      --border: #CEC8B5;
+      --sage:   #9DAE9F;
+      --ease:   cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    *, *::before, *::after { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: var(--bg);
+      font-family: 'Inter', system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* ── SLIDE ───────────────────────────────────────── */
+    .slide {
+      width: 100vw; height: 100vh;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--bg);
+      cursor: pointer; user-select: none;
+    }
+
+    .slide-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      align-items: center;
+      gap: clamp(32px, 5vw, 80px);
+      max-width: 1200px; width: 100%;
+      padding: 0 clamp(28px, 5vw, 60px);
+    }
+
+    /* ── COPY COLUMN ─────────────────────────────────── */
+    .copy-col { display: flex; gap: clamp(18px, 2.5vw, 34px); }
+
+    /* Rail */
+    .rail {
+      display: flex; flex-direction: column;
+      align-items: center; gap: 10px;
+      align-self: stretch; padding-top: 4px; flex-shrink: 0;
+    }
+    .rail-counter {
+      font-size: 12px; color: var(--slate);
+      font-variant-numeric: tabular-nums; white-space: nowrap;
+    }
+    .rail-line {
+      position: relative; flex: 1; width: 2px;
+      background: rgba(45,69,48,0.12); border-radius: 2px;
+    }
+    .rail-fill {
+      position: absolute; top: 0; left: 0; right: 0;
+      height: 0%; background: var(--forest); border-radius: 2px;
+      transition: height 0.55s var(--ease);
+    }
+    .rail-dot {
+      position: absolute; left: 50%;
+      transform: translate(-50%, -50%);
+      width: 8px; height: 8px; border-radius: 50%;
+      background: var(--bg); border: 1.5px solid rgba(45,69,48,0.3);
+      transition: background 0.4s, border-color 0.4s;
+    }
+    .rail-dot.on { background: var(--forest); border-color: var(--forest); }
+
+    /* Copy text */
+    .copy-text { flex: 1; min-width: 0; }
+
+    .overline {
+      display: inline-flex; align-items: center; gap: 10px;
+      font-size: 11.5px; letter-spacing: 0.2em;
+      text-transform: uppercase; color: var(--slate);
+      font-weight: 500; margin-bottom: 20px;
+    }
+    .overline-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--forest); flex-shrink: 0; }
+
+    .steps-wrap { position: relative; min-height: clamp(190px, 27vh, 270px); }
+
+    .step-copy {
+      position: absolute; inset: 0;
+      opacity: 0; transform: translateY(18px);
+      transition: opacity 0.4s var(--ease), transform 0.4s var(--ease);
+      pointer-events: none;
+    }
+    .step-copy.on { opacity: 1; transform: translateY(0); pointer-events: auto; }
+
+    .step-row { display: flex; align-items: flex-start; gap: clamp(12px, 2vw, 22px); }
+
+    .step-num {
+      font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+      font-weight: 700;
+      font-size: clamp(54px, 8.5vw, 108px);
+      line-height: 0.8; letter-spacing: -0.04em;
+      color: var(--forest); opacity: 0.15; flex-shrink: 0;
+    }
+    .step-body { padding-top: 6px; }
+    .step-title {
+      font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+      font-weight: 600;
+      font-size: clamp(28px, 4.2vw, 54px);
+      line-height: 1.0; letter-spacing: -0.033em;
+      color: var(--forest); margin-bottom: 14px;
+    }
+    .step-desc {
+      font-size: clamp(13.5px, 1.45vw, 16.5px);
+      line-height: 1.65; color: var(--fg); max-width: 390px;
+    }
+
+    .cue {
+      margin-top: 28px;
+      display: flex; align-items: center; gap: 9px;
+      font-size: 11.5px; letter-spacing: 0.16em;
+      text-transform: uppercase; color: var(--slate);
+      transition: opacity 0.5s;
+    }
+    .cue.gone { opacity: 0; pointer-events: none; }
+
+    /* ── PHONE ────────────────────────────────────────── */
+    .phone-col { display: flex; justify-content: center; }
+
+    .phone-wrap {
+      --ph: min(68vh, 530px);
+      height: var(--ph);
+      width: calc(var(--ph) * 300 / 620);
+      position: relative;
+      filter: drop-shadow(0 40px 80px rgba(28,36,32,0.28));
+    }
+
+    .phone-shell {
+      position: absolute; inset: 0;
+      background: var(--dark); border-radius: 40px; padding: 11px;
+    }
+    .phone-inner {
+      position: relative; width: 100%; height: 100%;
+      background: var(--bg); border-radius: 30px; overflow: hidden;
+    }
+    .phone-notch {
+      position: absolute; top: 7px; left: 50%;
+      transform: translateX(-50%);
+      width: 82px; height: 19px;
+      background: var(--dark); border-radius: 20px; z-index: 20;
+    }
+
+    /* ── PHONE SCREENS ───────────────────────────────── */
+    .pscreen {
+      position: absolute; inset: 0;
+      padding: 38px 15px 16px;
+      display: flex; flex-direction: column;
+      font-family: 'Inter', sans-serif;
+      opacity: 0; transform: translateX(22px);
+      transition: opacity 0.38s var(--ease), transform 0.38s var(--ease);
+      pointer-events: none;
+    }
+    .pscreen.on { opacity: 1; transform: translateX(0); pointer-events: auto; }
+
+    .p-head { font-size: 12px; font-weight: 600; color: var(--fg); margin-bottom: 10px; }
+    .p-head.green { color: var(--forest); }
+    .p-h2 {
+      font-family: 'Bricolage Grotesque', sans-serif;
+      font-size: 21px; color: var(--forest); line-height: 1.15; margin-bottom: 12px;
+    }
+
+    /* Info cards */
+    .icard { background: #fff; border: 1px solid var(--border); border-radius: 11px; padding: 8px 11px; margin-bottom: 6px; }
+    .icard-lbl { font-size: 8.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--slate); }
+    .icard-val { font-size: 11.5px; color: var(--fg); margin-top: 2px; }
+    .p-cta {
+      margin-top: auto; background: var(--forest); color: var(--bg);
+      text-align: center; border-radius: 11px; padding: 10px;
+      font-size: 11.5px; font-weight: 500;
+    }
+
+    /* Calendar */
+    .cal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+    .cal-c { aspect-ratio: 1; border-radius: 5px; background: var(--linen); opacity: 0; }
+    .pscreen.on .cal-c { animation: cell-pop 0.3s var(--ease) var(--d, 0s) forwards; }
+    @keyframes cell-pop { to { opacity: 1; } }
+    .cal-c.f { background: var(--forest); }
+    .cal-leg {
+      display: flex; align-items: center; gap: 6px;
+      font-size: 10px; color: var(--slate); margin-top: 10px;
+    }
+    .leg-dot { width: 9px; height: 9px; border-radius: 3px; background: var(--forest); display: inline-block; }
+    .cal-note {
+      margin-top: auto; background: #fff; border: 1px solid var(--border);
+      border-radius: 11px; padding: 9px 11px; font-size: 10.5px; color: var(--bark);
+    }
+
+    /* Post block (shared) */
+    .pblock { background: #fff; border: 1px solid var(--border); border-radius: 13px; overflow: hidden; }
+    .pblock-head { display: flex; align-items: center; gap: 6px; padding: 7px 9px; }
+    .pblock-av {
+      width: 19px; height: 19px; border-radius: 50%; background: var(--forest);
+      flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+    }
+    .pblock-av span {
+      font-family: 'Bricolage Grotesque', sans-serif;
+      font-size: 7px; color: var(--bg); font-weight: 900; line-height: 1;
+    }
+    .pblock-name { font-size: 10px; font-weight: 600; color: var(--fg); flex: 1; }
+    .pblock-dots { font-size: 12px; color: var(--slate); letter-spacing: 0.1em; }
+
+    .pblock-img { width: 100%; aspect-ratio: 1; background: var(--bg); position: relative; overflow: hidden; }
+    .img-lines { position: absolute; inset: 0; background-image: repeating-linear-gradient(90deg, rgba(94,75,59,0.025) 0px, rgba(94,75,59,0.025) 1px, transparent 1px, transparent 28px); }
+    .img-band { position: absolute; top: 0; left: 0; right: 0; height: 36%; background: var(--dark); }
+    .img-card {
+      position: absolute; top: 22%; left: 50%; transform: translateX(-50%);
+      width: 70%; aspect-ratio: 3/2; background: var(--forest);
+      border-radius: 9px; box-shadow: 0 10px 28px rgba(28,36,32,0.32);
+      display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 2;
+    }
+    .img-brand { font-family: 'Bricolage Grotesque', sans-serif; font-weight: 900; font-size: 22px; color: rgba(245,242,235,0.95); letter-spacing: -0.04em; line-height: 1; }
+    .img-rule { width: 24px; height: 1px; background: rgba(157,174,159,0.45); margin: 5px 0 4px; }
+    .img-sub { font-size: 5.5px; color: rgba(157,174,159,0.72); letter-spacing: 0.18em; text-transform: uppercase; }
+    .img-bottom { position: absolute; bottom: 0; left: 0; right: 0; padding: 8px 10px; display: flex; justify-content: space-between; align-items: center; }
+    .img-label { font-size: 6.5px; color: var(--bark); letter-spacing: 0.12em; text-transform: uppercase; }
+    .img-shop { font-size: 8px; color: var(--slate); }
+
+    /* Create */
+    .p-caption { font-size: 11px; color: var(--fg); line-height: 1.5; margin-top: 8px; }
+    .p-tags { font-size: 10.5px; color: var(--forest); margin-top: 3px; }
+    .prog-wrap { margin-top: auto; height: 4px; border-radius: 3px; background: var(--linen); overflow: hidden; }
+    .prog-fill { height: 100%; border-radius: 3px; background: var(--forest); width: 6%; }
+    .pscreen.on .prog-fill { animation: fill-prog 0.9s var(--ease) 0.3s forwards; }
+    @keyframes fill-prog { to { width: 88%; } }
+    .p-gen { font-size: 10px; color: var(--slate); margin-top: 5px; }
+
+    /* Review */
+    .rev-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
+    .rev-badge { font-size: 9px; background: var(--forest); color: var(--bg); border-radius: 100px; padding: 2.5px 8px; }
+    .rev-btns { display: flex; gap: 7px; margin-top: 10px; }
+    .btn-ok {
+      flex: 1; background: var(--forest); color: var(--bg);
+      display: flex; align-items: center; justify-content: center; gap: 5px;
+      border-radius: 9px; padding: 9px; font-size: 11px; font-weight: 500;
+    }
+    .btn-re { background: #fff; border: 1px solid var(--border); color: var(--bark); border-radius: 9px; padding: 9px 11px; font-size: 11px; }
+    .rev-hint { margin-top: auto; font-size: 10px; color: var(--slate); text-align: center; }
+
+    /* Publish */
+    .pub-metrics { display: flex; align-items: center; gap: 12px; font-size: 11.5px; color: var(--fg); margin-top: 8px; }
+    .pub-m { display: inline-flex; align-items: center; gap: 4px; opacity: 0; }
+    .pscreen.on .pub-m.m1 { animation: m-in 0.4s ease 0.5s forwards; }
+    .pscreen.on .pub-m.m2 { animation: m-in 0.4s ease 0.7s forwards; }
+    .pscreen.on .pub-m.m3 { animation: m-in 0.4s ease 0.9s forwards; }
+    @keyframes m-in { to { opacity: 1; } }
+    .pub-live {
+      margin-top: auto; background: var(--forest); color: var(--bg);
+      text-align: center; border-radius: 11px; padding: 10px;
+      font-size: 11px; font-weight: 500;
+      display: flex; align-items: center; justify-content: center; gap: 7px;
+    }
+    .live-pip { width: 7px; height: 7px; border-radius: 50%; background: var(--sage); }
+
+    /* ── NAV HINT ─────────────────────────────────────── */
+    .nav-hint {
+      position: fixed; bottom: 22px; right: 32px;
+      display: flex; align-items: center; gap: 8px;
+      font-size: 11px; letter-spacing: 0.14em;
+      text-transform: uppercase; color: var(--border);
+      pointer-events: none;
+    }
+    kbd {
+      border: 1px solid var(--border); border-radius: 4px;
+      padding: 2px 7px; font-size: 11px;
+      background: rgba(255,255,255,0.4);
+      font-family: 'Inter', sans-serif;
+    }
+  </style>
+</head>
+<body>
+
+<div class="slide" onclick="advance()">
+  <div class="slide-grid">
+
+    <!-- LEFT: COPY -->
+    <div class="copy-col">
+
+      <div class="rail">
+        <div class="rail-counter" id="counter">01 / 05</div>
+        <div class="rail-line">
+          <div class="rail-fill" id="rail-fill"></div>
+          <div class="rail-dot" id="d0" style="top:0%"></div>
+          <div class="rail-dot" id="d1" style="top:25%"></div>
+          <div class="rail-dot" id="d2" style="top:50%"></div>
+          <div class="rail-dot" id="d3" style="top:75%"></div>
+          <div class="rail-dot" id="d4" style="top:100%"></div>
+        </div>
+      </div>
+
+      <div class="copy-text">
+        <div class="overline"><div class="overline-dot"></div>How Skapa works</div>
+
+        <div class="steps-wrap">
+          <div class="step-copy" id="c0">
+            <div class="step-row">
+              <div class="step-num">01</div>
+              <div class="step-body">
+                <h2 class="step-title">Hand us your brand.</h2>
+                <p class="step-desc">One conversation. Your voice, your audience, your look — and you never write a brief again.</p>
+              </div>
+            </div>
+          </div>
+          <div class="step-copy" id="c1">
+            <div class="step-row">
+              <div class="step-num">02</div>
+              <div class="step-body">
+                <h2 class="step-title">We map your month.</h2>
+                <p class="step-desc">A full calendar, plotted across your platforms. Themes, formats, timing — engineered for reach.</p>
+              </div>
+            </div>
+          </div>
+          <div class="step-copy" id="c2">
+            <div class="step-row">
+              <div class="step-num">03</div>
+              <div class="step-body">
+                <h2 class="step-title">We make all of it.</h2>
+                <p class="step-desc">Posts, carousels, reels. Written, designed, shot and scripted — in your world, not a template.</p>
+              </div>
+            </div>
+          </div>
+          <div class="step-copy" id="c3">
+            <div class="step-row">
+              <div class="step-num">04</div>
+              <div class="step-body">
+                <h2 class="step-title">You just say yes.</h2>
+                <p class="step-desc">It all lands in one queue. Tap approve. Skapa studies every call and sharpens with each one.</p>
+              </div>
+            </div>
+          </div>
+          <div class="step-copy" id="c4">
+            <div class="step-row">
+              <div class="step-num">05</div>
+              <div class="step-body">
+                <h2 class="step-title">It posts itself.</h2>
+                <p class="step-desc">On schedule. On brand. On every platform. You run the business — Skapa runs the feed.</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="cue" id="cue">
+          <svg width="20" height="24" viewBox="0 0 26 30" fill="none" aria-hidden="true">
+            <path d="M3 4L13 14L23 4" stroke="#2D4530" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.6"/>
+            <path d="M3 14L13 24L23 14" stroke="#2D4530" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" opacity="0.2"/>
+          </svg>
+          Click or → to continue
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT: PHONE -->
+    <div class="phone-col">
+      <div class="phone-wrap">
+        <div class="phone-shell">
+          <div class="phone-inner">
+            <div class="phone-notch"></div>
+
+            <!-- Screen 0: Brand Brief -->
+            <div class="pscreen" id="s0">
+              <div class="p-head">Brand setup</div>
+              <div class="p-h2">Tell us about your brand</div>
+              <div class="icard"><div class="icard-lbl">Brand voice</div><div class="icard-val">Warm · Confident · Direct</div></div>
+              <div class="icard"><div class="icard-lbl">Audience</div><div class="icard-val">Founders &amp; SMEs, 28–45</div></div>
+              <div class="icard"><div class="icard-lbl">Platforms</div><div class="icard-val">Instagram · TikTok</div></div>
+              <div class="icard"><div class="icard-lbl">Pillars</div><div class="icard-val">Craft · Behind-the-scenes</div></div>
+              <div class="p-cta">Build my brand brain</div>
+            </div>
+
+            <!-- Screen 1: Content Plan -->
+            <div class="pscreen" id="s1">
+              <div class="p-head">June · content plan</div>
+              <div class="p-h2">20 posts, scheduled</div>
+              <div class="cal" id="cal"></div>
+              <div class="cal-leg"><span class="leg-dot"></span>Post day</div>
+              <div class="cal-note">Reels on Tue · Carousels on Fri · balanced for reach</div>
+            </div>
+
+            <!-- Screen 2: Create -->
+            <div class="pscreen" id="s2">
+              <div class="p-head">Creating post 04</div>
+              <div class="pblock">
+                <div class="pblock-head"><div class="pblock-av"><span>A</span></div><span class="pblock-name">arcaestudio</span><span class="pblock-dots">•••</span></div>
+                <div class="pblock-img">
+                  <div class="img-lines"></div><div class="img-band"></div>
+                  <div class="img-card"><div class="img-brand">ARCA</div><div class="img-rule"></div><div class="img-sub">Spring Collection</div></div>
+                  <div class="img-bottom"><span class="img-label">New arrivals</span><span class="img-shop">↗ Shop</span></div>
+                </div>
+              </div>
+              <p class="p-caption">Slow mornings, considered work. The new collection is here. 🌿</p>
+              <div class="p-tags">#craft #slowliving #design</div>
+              <div class="prog-wrap"><div class="prog-fill"></div></div>
+              <div class="p-gen">Generating image · caption · hashtags…</div>
+            </div>
+
+            <!-- Screen 3: Review -->
+            <div class="pscreen" id="s3">
+              <div class="rev-top">
+                <div class="p-head" style="margin-bottom:0">Ready for review</div>
+                <div class="rev-badge">3 ready</div>
+              </div>
+              <div class="pblock">
+                <div class="pblock-head"><div class="pblock-av"><span>A</span></div><span class="pblock-name">arcaestudio</span><span class="pblock-dots">•••</span></div>
+                <div class="pblock-img">
+                  <div class="img-lines"></div><div class="img-band"></div>
+                  <div class="img-card"><div class="img-brand">ARCA</div><div class="img-rule"></div><div class="img-sub">Spring Collection</div></div>
+                  <div class="img-bottom"><span class="img-label">New arrivals</span><span class="img-shop">↗ Shop</span></div>
+                </div>
+              </div>
+              <div class="rev-btns">
+                <div class="btn-ok">✓ Approve</div>
+                <div class="btn-re">Revise</div>
+              </div>
+              <div class="rev-hint">Skapa learns from every approval ↑</div>
+            </div>
+
+            <!-- Screen 4: Publish -->
+            <div class="pscreen" id="s4">
+              <div class="p-head green">✓ Published automatically</div>
+              <div class="pblock">
+                <div class="pblock-head"><div class="pblock-av"><span>A</span></div><span class="pblock-name">arcaestudio</span><span class="pblock-dots">•••</span></div>
+                <div class="pblock-img">
+                  <div class="img-lines"></div><div class="img-band"></div>
+                  <div class="img-card"><div class="img-brand">ARCA</div><div class="img-rule"></div><div class="img-sub">Spring Collection</div></div>
+                  <div class="img-bottom"><span class="img-label">New arrivals</span><span class="img-shop">↗ Shop</span></div>
+                </div>
+              </div>
+              <div class="pub-metrics">
+                <span class="pub-m m1">♥ 412</span>
+                <span class="pub-m m2">💬 31</span>
+                <span class="pub-m m3">↗ 3,840</span>
+              </div>
+              <div class="pub-live"><div class="live-pip"></div>Live on Instagram · 09:00</div>
+            </div>
+
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div class="nav-hint"><kbd>←</kbd><kbd>→</kbd> navigate &nbsp;·&nbsp; <kbd>Esc</kbd> reset</div>
+
+<script>
+  var N = 5, step = 0;
+  var FILLED = new Set([1, 3, 4, 7, 9, 11, 14, 16, 18, 20]);
+
+  // Build calendar cells
+  var cal = document.getElementById('cal');
+  for (var i = 0; i < 21; i++) {
+    var c = document.createElement('div');
+    c.className = 'cal-c' + (FILLED.has(i) ? ' f' : '');
+    c.style.setProperty('--d', (0.04 + i * 0.016) + 's');
+    cal.appendChild(c);
+  }
+
+  function updateRail(s) {
+    document.getElementById('counter').textContent = '0' + (s + 1) + ' / 05';
+    document.getElementById('rail-fill').style.height = (s / (N - 1) * 100) + '%';
+    for (var j = 0; j < N; j++) {
+      document.getElementById('d' + j).classList.toggle('on', j <= s);
+    }
+  }
+
+  function goTo(s) {
+    for (var i = 0; i < N; i++) {
+      document.getElementById('c' + i).classList.remove('on');
+      document.getElementById('s' + i).classList.remove('on');
+    }
+    // Force reflow so CSS animations restart cleanly
+    void document.getElementById('s' + s).offsetWidth;
+    document.getElementById('c' + s).classList.add('on');
+    document.getElementById('s' + s).classList.add('on');
+    updateRail(s);
+    document.getElementById('cue').classList.toggle('gone', s === N - 1);
+    step = s;
+  }
+
+  function advance() { if (step < N - 1) goTo(step + 1); }
+  function retreat() { if (step > 0) goTo(step - 1); }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowRight' || e.key === ' ' || e.key === 'Enter') { e.preventDefault(); advance(); }
+    if (e.key === 'ArrowLeft') { e.preventDefault(); retreat(); }
+    if (e.key === 'Escape' || e.key === 'Home') goTo(0);
+  });
+
+  goTo(0);
+</script>
+</body>
+</html>
